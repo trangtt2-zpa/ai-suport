@@ -5,9 +5,9 @@
       "args": [],
       "env": {
         "CONFLUENCE_URL": "https://confluence.zalopay.vn",
-        "CONFLUENCE_PERSONAL_TOKEN": "NDc3MjUxNjg4NTM2OuFhOs8t0HJZUVRATvzxhSSw/TiP",
+        "CONFLUENCE_PERSONAL_TOKEN": "...",
         "JIRA_URL": "https://jira.zalopay.vn",
-        "JIRA_PERSONAL_TOKEN": "OTYzMDM4NjgyNjk2Oq1FnS1AOAM2YqwicSm1N1QrpUp/"
+        "JIRA_PERSONAL_TOKEN": "..."
       }
     }
   }
