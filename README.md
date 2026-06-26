@@ -9,6 +9,8 @@ Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay,
 | Thành phần | Mô tả |
 |---|---|
 | `ce-knowledge-base.skill` | Custom skill tra cứu kiến thức CE domain |
+| `jira-ce.skill` | Custom skill thao tác Jira cho team CE |
+| `testlink-ce.skill` | Custom skill thao tác TestLink cho team CE |
 | MCP Atlassian | Kết nối Confluence & Jira của ZaloPay |
 | `.claude/settings.json` | Cấu hình Claude Code cho project |
 
@@ -24,6 +26,8 @@ Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay,
   - Refund & Payment flow
   - SLA & Service catalog
   - Stakeholder communication
+- **Jira CE**: Tạo/cập nhật ticket, tìm kiếm JQL, chuyển trạng thái, quản lý sprint
+- **TestLink CE**: Tra cứu test case, tạo plan/build, báo cáo kết quả, xem report
 
 ---
 
@@ -110,6 +114,61 @@ Xem ticket JIRA-1234 và tóm tắt nội dung
 Tìm các issue đang open của project CE trong Jira
 ```
 
+### Skill Jira CE
+
+Gọi `/jira-ce` hoặc mô tả yêu cầu liên quan đến Jira — skill tự nhận diện ý định.
+
+**Ví dụ:**
+
+```
+Tạo bug ticket trong project CE: màn hình thanh toán bị trắng khi chọn ví
+Xem các ticket đang In Progress của tôi trong CE
+Chuyển CE-456 sang status Done
+Thêm CE-789 vào sprint hiện tại
+Tìm tất cả bug High priority của CE chưa xử lý
+```
+
+**Chức năng hỗ trợ:**
+
+| Nhóm | Mô tả |
+|---|---|
+| Tạo ticket | `jira_create_issue`, `jira_batch_create_issues` |
+| Cập nhật ticket | Assignee, priority, label, description |
+| Tìm kiếm | JQL tự động từ ngôn ngữ tự nhiên |
+| Transition | Chuyển status qua `jira_transition_issue` |
+| Sprint & Board | Xem sprint, thêm issue, xem backlog |
+
+---
+
+### Skill TestLink CE
+
+Gọi `/testlink-ce` hoặc mô tả yêu cầu liên quan đến TestLink — skill tự nhận diện ý định.
+
+Script backend: `testlink_api.py` (đọc credentials từ `.env`).
+
+**Ví dụ:**
+
+```
+Xem danh sách test plan của project CE
+Tạo test case mới: kiểm tra refund thất bại khi số dư không đủ
+Báo cáo CE-T42 là Pass trong build v2.1
+Xem report tỷ lệ pass/fail của plan hiện tại
+Audit CI/CD coverage cho plan ID 123
+```
+
+**Chức năng hỗ trợ:**
+
+| Nhóm | Lệnh script |
+|---|---|
+| Tra cứu | `list-projects`, `list-plans`, `list-builds`, `list-cases`, `get-case` |
+| Tạo/cập nhật test case | `create-case`, `update-case` |
+| Tạo test plan / build | `create-plan`, `create-build` |
+| Báo cáo kết quả | `report-result`, `report-bulk` |
+| Report & summary | `get-report`, `sync-report` |
+| CI/CD audit | `audit-cicd` |
+
+**Status codes:** `p` = Pass · `f` = Fail · `b` = Blocked
+
 ---
 
 ## Cấu trúc thư mục
@@ -118,7 +177,10 @@ Tìm các issue đang open của project CE trong Jira
 ai-suport/
 ├── .claude/
 │   └── settings.json          # Cấu hình Claude Code
-├── ce-knowledge-base.skill    # Custom skill CE KB
+├── ce-knowledge-base.skill    # Custom skill tra cứu KB CE
+├── jira-ce.skill              # Custom skill Jira CE
+├── testlink-ce.skill          # Custom skill TestLink CE
+├── testlink_api.py            # Script backend cho TestLink CE
 ├── .mcp.json                  # Cấu hình MCP servers
 ├── .env                       # Credentials (không commit)
 ├── .gitignore
