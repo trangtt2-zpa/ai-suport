@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""TestLink XML-RPC CLI — ZaloPay CE Team"""
+
+import os
+import sys
+import json
+import argparse
+import xmlrpc.client
+from pathlib import Path
+
+
+def load_env():
+    env_path = Path(__file__).parent / ".env"
+    if env_path.exists():
+        for line in env_path.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, _, value = line.partition("=")
+                key = key.strip()
+                value = value.strip()
+                if key not in os.environ:
+                    os.environ[key] = value
+
+
+load_env()
+
+TESTLINK_URL = os.getenv("TESTLINK_URL", "https://testlink.zalopay.vn")
+TESTLINK_API_KEY = os.getenv("TESTLINK_API_KEY", "")
+API_ENDPOINT = f"{TESTLINK_URL.rstrip('/')}/lib/api/xmlrpc/v1/xmlrpc.php"
+DEV_KEY = {"devKey": TESTLINK_API_KEY}
+
+
+import re as _re
+# Bare & not followed by a valid XML entity reference
+_FIX_ENTITY = _re.compile(rb'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)')
+# Control chars invalid in XML 1.0 (all except \t \n \r)
+_FIX_CTRL = _re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f]')
+
+
+def _call(method, params):
+    """Make a TestLink XML-RPC call, sanitising the response before XML parsing."""
+    import urllib.request
+    body = xmlrpc.client.dumps((params,), method).encode('utf-8')
+    req = urllib.request.Request(
+        API_ENDPOINT,
+        data=body,
+        headers={'Content-Type': 'text/xml', 'User-Agent': 'testlink-cli/1.0'},
+    )
+    with urllib.request.urlopen(req) as resp:
+        raw = resp.read()
+    clean = _FIX_ENTITY.sub(rb'&amp;', raw)
+    clean = _FIX_CTRL.sub(b'', clean)
+    result, _ = xmlrpc.client.loads(clean)
+    return result[0]
+
+
+def client():
+    """Return a proxy-like namespace where tl.<method>(params) calls _call."""
+    class _Method:
+        def __init__(self, name): self._name = name
+        def __call__(self, params): return _call(self._name, params)
+    class _NS:
+        def __getattr__(self, name): return _Method(f'tl.{name}')
+    class _Proxy:
+        tl = _NS()
+    return _Proxy()
+
+
+def ok(data):
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+
+
+def err(msg):
+    print(json.dumps({"error": msg}, ensure_ascii=False), file=sys.stderr)
+    sys.exit(1)
+
+
+def guard(result):
+    if isinstance(result, list) and result and isinstance(result[0], dict):
+        code = result[0].get("code")
+        if code and str(code) != "0":
+            err(f"TestLink [{code}]: {result[0].get('message', 'unknown error')}")
+    return result
+
+
+# ── A. Tra cứu ───────────────────────────────────────────────────────────────
+
+def cmd_list_projects(args):
+    ok(guard(client().tl.getProjects(DEV_KEY)))
+
+
+def cmd_list_plans(args):
+    c = client()
+    if args.project_id:
+        ok(guard(c.tl.getProjectTestPlans({**DEV_KEY, "testprojectid": args.project_id})))
+    else:
+        proj = guard(c.tl.getTestProjectByName({**DEV_KEY, "testprojectname": args.project}))
+        if isinstance(proj, dict):
+            proj_id = proj.get("id")
+        elif isinstance(proj, list) and proj:
+            proj_id = proj[0].get("id")
+        else:
+            err(f"Không tìm thấy project: {args.project}")
+        ok(guard(c.tl.getProjectTestPlans({**DEV_KEY, "testprojectid": proj_id})))
+
+
+def cmd_list_builds(args):
+    ok(guard(client().tl.getBuildsForTestPlan({
+        **DEV_KEY, "testplanid": args.plan_id
+    })))
+
+
+def cmd_list_suites(args):
+    ok(guard(client().tl.getTestSuitesForTestPlan({
+        **DEV_KEY, "testplanid": args.plan_id
+    })))
+
+
+def cmd_list_cases(args):
+    params = {**DEV_KEY, "testplanid": args.plan_id}
+    if args.suite_id:
+        params["testsuiteid"] = args.suite_id
+    if args.build_id:
+        params["buildid"] = args.build_id
+    ok(guard(client().tl.getTestCasesForTestPlan(params)))
+
+
+def cmd_get_case(args):
+    params = {**DEV_KEY}
+    if args.external_id:
+        params["testcaseexternalid"] = args.external_id
+    else:
+        params["testcaseid"] = args.case_id
+    ok(guard(client().tl.getTestCase(params)))
+
+
+# ── B. Tạo / Cập nhật Test Case ──────────────────────────────────────────────
+
+def cmd_create_case(args):
+    steps = json.loads(args.steps) if args.steps else []
+    ok(guard(client().tl.createTestCase({
+        **DEV_KEY,
+        "testsuiteid": args.suite_id,
+        "testprojectid": args.project_id,
+        "testcasename": args.name,
+        "authorlogin": args.author or "api",
+        "summary": args.summary or "",
+        "steps": steps,
+        "preconditions": args.preconditions or "",
+        "importance": int(args.importance or 2),
+        "executiontype": int(args.execution_type or 1),
+        "order": 0,
+        "checkduplicatedname": 1,
+        "actiononduplicatedname": "block",
+    })))
+
+
+def cmd_update_case(args):
+    params = {**DEV_KEY, "testcaseid": args.case_id}
+    if args.name:
+        params["testcasename"] = args.name
+    if args.summary:
+        params["summary"] = args.summary
+    if args.steps:
+        params["steps"] = json.loads(args.steps)
+    if args.preconditions:
+        params["preconditions"] = args.preconditions
+    ok(guard(client().tl.updateTestCase(params)))
+
+
+# ── C. Tạo Test Plan ─────────────────────────────────────────────────────────
+
+def cmd_create_plan(args):
+    ok(guard(client().tl.createTestPlan({
+        **DEV_KEY,
+        "testprojectname": args.project,
+        "testplanname": args.name,
+        "notes": args.notes or "",
+        "active": 1,
+        "public": 1,
+    })))
+
+
+# ── D. Tạo Build ─────────────────────────────────────────────────────────────
+
+def cmd_create_build(args):
+    ok(guard(client().tl.createBuild({
+        **DEV_KEY,
+        "testplanid": args.plan_id,
+        "buildname": args.name,
+        "buildnotes": args.notes or "",
+        "active": 1,
+        "open": 1,
+    })))
+
+
+# ── E. Báo cáo kết quả ───────────────────────────────────────────────────────
+
+def cmd_report_result(args):
+    params = {
+        **DEV_KEY,
+        "testplanid": args.plan_id,
+        "buildid": args.build_id,
+        "status": args.status,
+        "notes": args.notes or "",
+        "overwrite": 1,
+    }
+    if args.external_id:
+        params["testcaseexternalid"] = args.external_id
+    else:
+        params["testcaseid"] = args.case_id
+    ok(guard(client().tl.reportTCResult(params)))
+
+
+def cmd_report_bulk(args):
+    """Báo cáo nhiều kết quả từ JSON file hoặc stdin."""
+    raw = sys.stdin.read() if args.file == "-" else Path(args.file).read_text()
+    items = json.loads(raw)
+    results = []
+    c = client()
+    for item in items:
+        params = {
+            **DEV_KEY,
+            "testplanid": item["plan_id"],
+            "buildid": item["build_id"],
+            "status": item["status"],
+            "notes": item.get("notes", ""),
+            "overwrite": 1,
+        }
+        if "external_id" in item:
+            params["testcaseexternalid"] = item["external_id"]
+        else:
+            params["testcaseid"] = item["case_id"]
+        r = c.tl.reportTCResult(params)
+        results.append({"input": item, "result": r})
+    ok(results)
+
+
+# ── F. Test Report & Summary ──────────────────────────────────────────────────
+
+def cmd_get_report(args):
+    ok(guard(client().tl.getTotalsForTestPlan({
+        **DEV_KEY, "testplanid": args.plan_id
+    })))
+
+
+def cmd_sync_report(args):
+    """Lấy toàn bộ execution results và xuất structured report."""
+    c = client()
+    params = {**DEV_KEY, "testplanid": args.plan_id}
+    if args.build_id:
+        params["buildid"] = args.build_id
+
+    cases = guard(c.tl.getTestCasesForTestPlan(params))
+
+    summary = {"pass": 0, "fail": 0, "blocked": 0, "not_run": 0, "total": 0}
+    details = []
+
+    if isinstance(cases, dict):
+        for tc_id, platforms in cases.items():
+            if isinstance(platforms, dict):
+                for _, tc in platforms.items():
+                    status = tc.get("exec_status", "n")
+                    summary["total"] += 1
+                    if status == "p":
+                        summary["pass"] += 1
+                    elif status == "f":
+                        summary["fail"] += 1
+                    elif status == "b":
+                        summary["blocked"] += 1
+                    else:
+                        summary["not_run"] += 1
+                    details.append({
+                        "id": tc_id,
+                        "external_id": tc.get("external_id", ""),
+                        "name": tc.get("tcase_name", ""),
+                        "suite": tc.get("tsuite_name", ""),
+                        "status": status,
+                        "assignee": tc.get("user_id", ""),
+                    })
+
+    pass_rate = round(summary["pass"] / summary["total"] * 100, 1) if summary["total"] else 0
+    ok({
+        "plan_id": args.plan_id,
+        "build_id": args.build_id,
+        "summary": summary,
+        "pass_rate": pass_rate,
+        "details": details,
+    })
+
+
+# ── G. CI/CD Audit ───────────────────────────────────────────────────────────
+
+def cmd_audit_cicd(args):
+    """Kiểm tra coverage theo từng build — dùng để audit CI/CD pipeline."""
+    c = client()
+    builds = guard(c.tl.getBuildsForTestPlan({**DEV_KEY, "testplanid": args.plan_id}))
+
+    audit = []
+    if isinstance(builds, list):
+        for build in builds:
+            bid = build.get("id")
+            cases = c.tl.getTestCasesForTestPlan({
+                **DEV_KEY,
+                "testplanid": args.plan_id,
+                "buildid": bid,
+            })
+            executed = not_run = total = 0
+            failed = blocked = 0
+            if isinstance(cases, dict):
+                for _, platforms in cases.items():
+                    if isinstance(platforms, dict):
+                        for _, tc in platforms.items():
+                            total += 1
+                            s = tc.get("exec_status", "n")
+                            if s == "p":
+                                executed += 1
+                            elif s == "f":
+                                executed += 1
+                                failed += 1
+                            elif s == "b":
+                                executed += 1
+                                blocked += 1
+                            else:
+                                not_run += 1
+            audit.append({
+                "build_id": bid,
+                "build_name": build.get("name", ""),
+                "active": build.get("active", "0") == "1",
+                "release_date": build.get("release_date", ""),
+                "total": total,
+                "executed": executed,
+                "passed": executed - failed - blocked,
+                "failed": failed,
+                "blocked": blocked,
+                "not_run": not_run,
+                "coverage_pct": round(executed / total * 100, 1) if total else 0,
+            })
+
+    ok({"plan_id": args.plan_id, "builds": audit})
+
+
+# ── CLI ───────────────────────────────────────────────────────────────────────
+
+def main():
+    if not TESTLINK_API_KEY:
+        err("TESTLINK_API_KEY chưa được set. Thêm vào file .env.")
+
+    p = argparse.ArgumentParser(description="TestLink CLI — ZaloPay CE")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    # A — Tra cứu
+    sub.add_parser("list-projects")
+
+    sp = sub.add_parser("list-plans")
+    sp.add_argument("--project", default=None)
+    sp.add_argument("--project-id", default=None)
+
+    sp = sub.add_parser("list-builds")
+    sp.add_argument("--plan-id", required=True)
+
+    sp = sub.add_parser("list-suites")
+    sp.add_argument("--plan-id", required=True)
+
+    sp = sub.add_parser("list-cases")
+    sp.add_argument("--plan-id", required=True)
+    sp.add_argument("--suite-id", default=None)
+    sp.add_argument("--build-id", default=None)
+
+    sp = sub.add_parser("get-case")
+    sp.add_argument("--case-id", default=None)
+    sp.add_argument("--external-id", default=None)
+
+    # B — Tạo / Cập nhật Test Case
+    sp = sub.add_parser("create-case")
+    sp.add_argument("--suite-id", required=True)
+    sp.add_argument("--project-id", required=True)
+    sp.add_argument("--name", required=True)
+    sp.add_argument("--summary", default="")
+    sp.add_argument("--steps", default=None, help='JSON: [{"step_number":1,"actions":"...","expected_results":"...","execution_type":1}]')
+    sp.add_argument("--preconditions", default="")
+    sp.add_argument("--importance", default=2)
+    sp.add_argument("--execution-type", default=1, help="1=manual 2=automated")
+    sp.add_argument("--author", default="api")
+
+    sp = sub.add_parser("update-case")
+    sp.add_argument("--case-id", required=True)
+    sp.add_argument("--name", default=None)
+    sp.add_argument("--summary", default=None)
+    sp.add_argument("--steps", default=None)
+    sp.add_argument("--preconditions", default=None)
+
+    # C — Tạo Test Plan
+    sp = sub.add_parser("create-plan")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--name", required=True)
+    sp.add_argument("--notes", default="")
+
+    # D — Tạo Build
+    sp = sub.add_parser("create-build")
+    sp.add_argument("--plan-id", required=True)
+    sp.add_argument("--name", required=True)
+    sp.add_argument("--notes", default="")
+
+    # E — Báo cáo kết quả
+    sp = sub.add_parser("report-result")
+    sp.add_argument("--plan-id", required=True)
+    sp.add_argument("--build-id", required=True)
+    sp.add_argument("--status", required=True, choices=["p", "f", "b"],
+                    help="p=pass f=fail b=blocked")
+    sp.add_argument("--case-id", default=None)
+    sp.add_argument("--external-id", default=None)
+    sp.add_argument("--notes", default="")
+
+    sp = sub.add_parser("report-bulk")
+    sp.add_argument("--file", default="-", help="JSON file hoặc - để đọc stdin")
+
+    # F — Report & Summary
+    sp = sub.add_parser("get-report")
+    sp.add_argument("--plan-id", required=True)
+
+    sp = sub.add_parser("sync-report")
+    sp.add_argument("--plan-id", required=True)
+    sp.add_argument("--build-id", default=None)
+
+    # G — CI/CD Audit
+    sp = sub.add_parser("audit-cicd")
+    sp.add_argument("--plan-id", required=True)
+
+    args = p.parse_args()
+
+    {
+        "list-projects": cmd_list_projects,
+        "list-plans": cmd_list_plans,
+        "list-builds": cmd_list_builds,
+        "list-suites": cmd_list_suites,
+        "list-cases": cmd_list_cases,
+        "get-case": cmd_get_case,
+        "create-case": cmd_create_case,
+        "update-case": cmd_update_case,
+        "create-plan": cmd_create_plan,
+        "create-build": cmd_create_build,
+        "report-result": cmd_report_result,
+        "report-bulk": cmd_report_bulk,
+        "get-report": cmd_get_report,
+        "sync-report": cmd_sync_report,
+        "audit-cicd": cmd_audit_cicd,
+    }[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()
