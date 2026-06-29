@@ -194,6 +194,67 @@ def cmd_create_build(args):
     })))
 
 
+def cmd_add_cases(args):
+    """Thêm một hoặc nhiều test case vào test plan."""
+    c = client()
+    ids = [x.strip() for x in args.external_ids.split(",") if x.strip()]
+    results = []
+    for eid in ids:
+        # Resolve testcase_id and version from external ID
+        tc = c.tl.getTestCase({**DEV_KEY, "testcaseexternalid": eid})
+        if isinstance(tc, list):
+            tc = tc[0]
+        tc_id = tc.get("testcase_id")   # internal ID, NOT "id" which is the version row ID
+        version = int(args.version or tc.get("version", 1))
+        params = {
+            **DEV_KEY,
+            "testprojectid": args.project_id,
+            "testplanid": args.plan_id,
+            "testcaseid": tc_id,
+            "version": version,
+        }
+        r = c.tl.addTestCaseToTestPlan(params)
+        results.append({"external_id": eid, "testcase_id": tc_id, "result": r})
+    ok(results)
+
+
+def cmd_remove_cases(args):
+    """Xóa một hoặc nhiều test case khỏi test plan."""
+    c = client()
+    ids = [x.strip() for x in args.external_ids.split(",") if x.strip()]
+    results = []
+    for eid in ids:
+        params = {
+            **DEV_KEY,
+            "testprojectid": args.project_id,
+            "testplanid": args.plan_id,
+            "testcaseexternalid": eid,
+        }
+        r = c.tl.removeTestCaseFromTestPlan(params)
+        results.append({"external_id": eid, "result": r})
+    ok(results)
+
+
+def cmd_delete_build(args):
+    ok(guard(client().tl.deleteBuild({
+        **DEV_KEY,
+        "buildid": args.build_id,
+    })))
+
+
+def cmd_update_build(args):
+    params = {**DEV_KEY, "buildid": args.build_id}
+    if args.name:
+        params["buildname"] = args.name
+    if args.notes is not None:
+        params["buildnotes"] = args.notes
+    if args.active is not None:
+        params["active"] = int(args.active)
+    if args.open is not None:
+        params["open"] = int(args.open)
+    ok(guard(client().tl.updateBuild(params)))
+
+
 # ── E. Báo cáo kết quả ───────────────────────────────────────────────────────
 
 def cmd_report_result(args):
@@ -396,11 +457,35 @@ def main():
     sp.add_argument("--name", required=True)
     sp.add_argument("--notes", default="")
 
-    # D — Tạo Build
+    # A7 — Add / Remove test cases khỏi plan
+    sp = sub.add_parser("add-cases")
+    sp.add_argument("--plan-id", required=True)
+    sp.add_argument("--project-id", required=True)
+    sp.add_argument("--external-ids", required=True,
+                    help="Danh sách external ID cách nhau bằng dấu phẩy, vd: TEST-1,TEST-2")
+    sp.add_argument("--version", default=None, help="Phiên bản test case (mặc định: mới nhất)")
+
+    sp = sub.add_parser("remove-cases")
+    sp.add_argument("--plan-id", required=True)
+    sp.add_argument("--project-id", required=True)
+    sp.add_argument("--external-ids", required=True,
+                    help="Danh sách external ID cách nhau bằng dấu phẩy, vd: TEST-1,TEST-2")
+
+    # D — Tạo / Xóa / Cập nhật Build
     sp = sub.add_parser("create-build")
     sp.add_argument("--plan-id", required=True)
     sp.add_argument("--name", required=True)
     sp.add_argument("--notes", default="")
+
+    sp = sub.add_parser("delete-build")
+    sp.add_argument("--build-id", required=True)
+
+    sp = sub.add_parser("update-build")
+    sp.add_argument("--build-id", required=True)
+    sp.add_argument("--name", default=None, help="Tên build mới")
+    sp.add_argument("--notes", default=None, help="Ghi chú mới")
+    sp.add_argument("--active", default=None, type=int, choices=[0, 1])
+    sp.add_argument("--open", default=None, type=int, choices=[0, 1])
 
     # E — Báo cáo kết quả
     sp = sub.add_parser("report-result")
@@ -438,8 +523,12 @@ def main():
         "get-case": cmd_get_case,
         "create-case": cmd_create_case,
         "update-case": cmd_update_case,
+        "add-cases": cmd_add_cases,
+        "remove-cases": cmd_remove_cases,
         "create-plan": cmd_create_plan,
         "create-build": cmd_create_build,
+        "delete-build": cmd_delete_build,
+        "update-build": cmd_update_build,
         "report-result": cmd_report_result,
         "report-bulk": cmd_report_bulk,
         "get-report": cmd_get_report,
