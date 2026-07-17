@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ plan_name or plan_id }} — Quick TestLink{% endblock %}
+{% block content %}
+<h1>Test Plan {{ plan_name or ('#' ~ plan_id) }}</h1>
+<p><a href="/plans?project_id={{ project_id }}">← Danh sách Plan</a></p>
+
+<div class="tabs">
+  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=builds" class="{{ 'active' if tab=='builds' }}">Builds</a>
+  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=cases" class="{{ 'active' if tab=='cases' }}">Test Cases</a>
+  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=report" class="{{ 'active' if tab=='report' }}">Report</a>
+  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=result" class="{{ 'active' if tab=='result' }}">Report kết quả</a>
+  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=audit" class="{{ 'active' if tab=='audit' }}">CI/CD Audit</a>
+</div>
+
+{% if tab == "builds" %}
+  {% include "tabs/builds.html" %}
+{% elif tab == "cases" %}
+  {% include "tabs/cases.html" %}
+{% elif tab == "report" %}
+  {% include "tabs/report.html" %}
+{% elif tab == "result" %}
+  {% include "tabs/result.html" %}
+{% elif tab == "audit" %}
+  {% include "tabs/audit.html" %}
+{% endif %}
+{% endblock %}

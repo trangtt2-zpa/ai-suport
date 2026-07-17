@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Test Design Assistant — CE Agent{% endblock %}
+{% block content %}
+<h1>Test Design Assistant</h1>
+<p class="muted">Nhập key 1 Jira ticket (vd: PCPOP-152927) để tự sinh checklist test — dựa trên summary/description của ticket kết hợp KB/Confluence liên quan.</p>
+
+<form class="toolbar" method="get" action="/test-design">
+  <input type="text" name="key" value="{{ key }}" placeholder="PCPOP-152927" style="flex:1">
+  <button class="btn" type="submit">Sinh checklist</button>
+</form>
+
+{% if key %}
+<div class="card">
+  {% if issue %}
+  <h3>Ticket</h3>
+  <p style="margin:0 0 16px;">
+    <a href="{{ issue.url }}" target="_blank" rel="noopener"><code>{{ issue.key }}</code></a>
+    <span class="muted">({{ issue.issue_type }})</span>
+    — <strong>{{ issue.summary }}</strong>
+  </p>
+
+  {% if checklist_html %}
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+    <h3 style="margin:0">Checklist</h3>
+    <button type="button" class="btn secondary small" id="copy-checklist-btn" onclick="copyChecklist()">📋 Copy</button>
+  </div>
+  <div class="answer-prose">{{ checklist_html | safe }}</div>
+  <textarea id="checklist-raw" style="position:absolute; left:-9999px;" readonly>{{ checklist_raw }}</textarea>
+  <script>
+    function copyChecklist() {
+      const text = document.getElementById('checklist-raw').value;
+      const btn = document.getElementById('copy-checklist-btn');
+      const done = () => { btn.textContent = '✅ Đã copy'; setTimeout(() => { btn.textContent = '📋 Copy'; }, 1500); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, done) {
+      const ta = document.getElementById('checklist-raw');
+      ta.style.position = 'fixed';
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      ta.style.position = 'absolute';
+    }
+  </script>
+
+  {% if sections_used %}
+  <h3>Section KB local đã dùng</h3>
+  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
+    {% for s in sections_used %}
+    <span class="badge">{{ s.title }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if confluence_used %}
+  <h3>Trang Confluence đã tra cứu</h3>
+  <div style="display:flex; flex-direction:column; gap:6px;">
+    {% for p in confluence_used %}
+    <a href="{{ p.url }}" target="_blank" rel="noopener">🔗 {{ p.title }} <span class="muted">({{ p.space }})</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted">Chưa sinh được checklist.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">Không tải được ticket.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

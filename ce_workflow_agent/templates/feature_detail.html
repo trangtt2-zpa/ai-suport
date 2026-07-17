@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ feature.title }} — CE Agent{% endblock %}
+{% block content %}
+<p><a href="/kb">← CE Knowledge</a></p>
+<h1>{{ feature.title }}</h1>
+
+{% if curated %}
+<div class="tabs">
+  <a href="#knowledge-section" class="active">📚 Knowledge</a>
+  <a href="#test-section">🧪 Test</a>
+</div>
+
+<div class="card" id="knowledge-section">
+  <h2>📚 Knowledge</h2>
+  <div class="answer-prose">{{ knowledge_html | safe }}</div>
+</div>
+
+<div class="card" id="test-section">
+  <h2>🧪 Test</h2>
+  <div class="answer-prose">{{ test_html | safe }}</div>
+</div>
+
+{% if sources_html %}
+<div class="card">
+  <h3>Nguồn tài liệu</h3>
+  <div class="answer-prose" style="font-size:13px">{{ sources_html | safe }}</div>
+</div>
+{% endif %}
+
+{% else %}
+{% for s in sections %}
+<div class="card">
+  <h3>{{ s.title }}</h3>
+  <div class="answer-prose">{{ s.body_html | safe }}</div>
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">Không tìm thấy nội dung liên quan trong KB local.</p>
+</div>
+{% endfor %}
+{% endif %}
+
+<div class="card">
+  <p class="muted" style="margin:0">Cần thông tin sâu hơn hoặc câu hỏi cụ thể? Dùng <a href="/kb?q={{ (feature.title ~ ' là gì, quy trình thế nào?') | urlencode }}">CE Knowledge</a> để hỏi trực tiếp.<br>Các kiến thức trên là tĩnh nên có thể outdated, cần đọc và xác minh tính đúng đắn ở thời điểm hiện tại.</p>
+</div>
+{% endblock %}

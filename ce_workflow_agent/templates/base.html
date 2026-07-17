@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CE Agent{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+</head>
+<body>
+  {% if user %}
+  <div class="topbar">
+    <div class="brand">
+      <a href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2.2 4.6 5v6.1c0 5.1 3.2 9.4 7.4 10.7 4.2-1.3 7.4-5.6 7.4-10.7V5L12 2.2Z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M8.6 12.1 11 14.5l4.6-4.9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        CE Agent
+      </a>
+    </div>
+    <div class="user">{{ user }} · <a href="/logout">Đăng xuất</a></div>
+  </div>
+  <div class="banner">
+    <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS.
+  </div>
+  {% endif %}
+  <div class="{{ 'layout' if user else 'container' }}">
+    {% if user %}
+    <aside class="sidebar">
+      <nav class="sidenav">
+        <a href="/kb" class="{{ 'active' if section == 'kb' and not slug }}">CE Knowledge</a>
+        <div class="sidenav-group">
+          <span class="sidenav-label">Main Features</span>
+        </div>
+        <div class="sidenav-group">
+          <span class="sidenav-sublabel">CSTool</span>
+          <a href="/features/outapp-ticket" class="{{ 'active' if slug == 'outapp-ticket' }}">Quản lý chứng từ</a>
+          <a href="/features/freeze-balance" class="{{ 'active' if slug == 'freeze-balance' }}">Phong tỏa số dư</a>
+          <a href="/features/money-recovery" class="{{ 'active' if slug == 'money-recovery' }}">Thu hồi tiền</a>
+          <a href="/features/user-query" class="{{ 'active' if slug == 'user-query' }}">Thông tin tài khoản</a>
+          <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}">TPE - Thông tin giao dịch</a>
+        </div>
+        <div class="sidenav-group">
+          <span class="sidenav-sublabel">Inapp</span>
+          <a href="/features/submit-ticket" class="{{ 'active' if slug == 'submit-ticket' }}">Submit ticket</a>
+          <a href="/features/chatbot" class="{{ 'active' if slug == 'chatbot' }}">Chatbot</a>
+          <a href="/features/livechat" class="{{ 'active' if slug == 'livechat' }}">Livechat</a>
+        </div>
+        <a href="/" class="{{ 'active' if section == 'testlink' }}">TestLink</a>
+        <a href="/jira" class="{{ 'active' if section == 'jira' }}">Jira</a>
+        <a href="/test-design" class="{{ 'active' if section == 'test-design' }}">Test Design Assistant</a>
+      </nav>
+    </aside>
+    {% endif %}
+    <main class="{{ 'content' if user }}">
+      {% for f in flashes %}
+        <div class="flash {{ f.category }}">{{ f.message }}</div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

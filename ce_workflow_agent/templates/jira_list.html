@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Jira — CE Agent{% endblock %}
+{% block content %}
+<h1>Jira</h1>
+
+<form class="toolbar" method="get" action="/jira">
+  <input type="text" name="jql" value="{{ jql }}" placeholder="JQL, vd: project = PCPOP AND status != Done" style="flex:1">
+  <button class="btn secondary" type="submit">Tìm</button>
+</form>
+
+<p class="muted" style="font-size:12px; margin-top:-8px">
+  <strong>Field</strong>: project, key, summary, description, status, issuetype, priority, assignee, reporter, created, updated, resolution, "Workstream", "QC PIC"
+  <br><strong>Hàm</strong>: currentUser(), now(), startOfDay(), startOfWeek(), startOfMonth(), endOfWeek()
+  <br>Ví dụ: <code>project = PCPOP AND assignee = currentUser() AND status != Done ORDER BY updated DESC</code>
+</p>
+
+<div class="toolbar" style="margin-top:-8px">
+  <span class="muted" style="font-size:12px">Xem nhanh theo key:</span>
+  <form method="get" action="#" onsubmit="window.location.href='/jira/' + encodeURIComponent(this.key.value.trim()); return false;" style="display:flex; gap:8px;">
+    <input type="text" name="key" placeholder="PCPOP-131375">
+    <button class="btn secondary small" type="submit">Mở</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Kết quả ({{ result.total }})</h2>
+  <table>
+    <thead><tr><th>Type</th><th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>QC PIC</th></tr></thead>
+    <tbody>
+      {% for it in result.issues %}
+      <tr>
+        <td class="muted">{{ it.issue_type }}</td>
+        <td><a href="/jira/{{ it.key }}"><code>{{ it.key }}</code></a></td>
+        <td>{{ it.summary }}</td>
+        <td>{{ it.status }}</td>
+        <td class="muted">{{ it.assignee }}</td>
+        <td class="muted">{{ it.qc_pic }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">Không tìm thấy ticket nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if total_pages > 1 %}
+  <div class="toolbar" style="justify-content:space-between; margin-top:12px">
+    {% if page > 1 %}
+    <a class="btn secondary small" href="/jira?jql={{ jql | urlencode }}&page={{ page - 1 }}">← Trước</a>
+    {% else %}
+    <span></span>
+    {% endif %}
+    <span class="muted" style="font-size:12px">Trang {{ page }} / {{ total_pages }}</span>
+    {% if page < total_pages %}
+    <a class="btn secondary small" href="/jira?jql={{ jql | urlencode }}&page={{ page + 1 }}">Sau →</a>
+    {% else %}
+    <span></span>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

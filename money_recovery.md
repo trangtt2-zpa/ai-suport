@@ -1,0 +1,240 @@
+# Thu hồi tiền (Recover Money)
+
+
+# Knowledge
+
+
+## Tổng quan
+
+
+**Thu hồi tiền (Recover Money / Recall)** là nghiệp vụ cho phép CS/OP **thu hồi lại tiền từ ví user** trong các trường hợp giao dịch lỗi, gian lận, chuyển nhầm, hoặc theo yêu cầu pháp lý — có **quy trình phê duyệt đa cấp** trước khi thực thi thật.
+
+
+Thuộc **System: CS Tool** — 1 trong các tính năng chính của **CXM**.
+
+
+**Loại thu hồi (`RecallType`):**
+
+
+| Value | Ý nghĩa |
+|---|---|
+| `RT_FROM_MERCHANT` (1) | Giao dịch lỗi do Merchant |
+| `RT_FROM_USER` (2) | Giao dịch lỗi do user chuyển nhầm |
+| `RT_FROM_FINAL_SETTLEMENT` (3) | Tất toán tài khoản |
+| `RT_FROM_INTERNAL` (4) | Giao dịch lỗi nội bộ |
+| `RT_FROM_CHEAT` (5) | Giao dịch gian lận |
+| `RT_FROM_LEGAL` (6) | Yêu cầu từ cơ quan thẩm quyền |
+| `RT_FROM_BANK` (7) | Giao dịch lỗi do Bank |
+| `RT_FROM_CLEAR_USER_BALANCE` (8) | Tất toán số dư ví cũ → ví mới |
+| `RT_FROM_USER_MISTAKE` (9) | Người dùng chuyển nhầm |
+| `RT_DIFFERENT` (10) | Yêu cầu khác |
+
+
+## Kiến trúc & Service liên quan
+
+
+```
+CS Agent tạo yêu cầu
+ └─ POST /recover-money/requests:create  (cxm-transaction HTTP)
+        ↓ gRPC CreateRequest
+ └─ RecoverMoney.CreateRequest           (cxm-transaction gRPC)
+
+
+Phê duyệt đa cấp
+ └─ POST /recover-money/requests:approve (cxm-transaction HTTP)
+        ↓ gRPC ApproveRequest (single/multiple/bulk)
+
+
+Thực thi thu tiền về ví
+ └─ POST /regain/create-order            (owl-regain-middleware)
+ └─ POST /regain/submit-trans            (owl-regain-middleware → TPE)
+```
+
+
+### `cxm-transaction` (Quản lý quy trình)
+
+
+- **Vai trò**: service backend CXM Tool xử lý thu hồi tiền, phong tỏa/mở phong tỏa, hoàn tiền, tra cứu lịch sử giao dịch, phát hiện gian lận.
+- **Tech stack**: Go 1.19, go-framework/core, gRPC-gateway, GORM, Sarama (Kafka), go-redis, amqp091-go.
+- **Trách nhiệm với Thu hồi tiền**: quản lý quy trình nhiều bước với **phê duyệt đa cấp** (trưởng bộ phận → trưởng phòng vận hành → kế toán trưởng → CEO), hỗ trợ bulk action qua Excel.
+- Publish fraud log lên **Risk Platform (Helios)**, ghi note vào ticket **Freshdesk**.
+
+
+### `owl-regain-middleware` (Thực thi hoàn tiền qua TPE)
+
+
+- **Vai trò**: middleware trung gian, giao tiếp với **TPE (Transaction Processing Engine)** để tạo wallet order và submit giao dịch hoàn tiền về ví Zalopay.
+- **Tech stack**: Java 8, Spring Boot 2.1.8, Spring WebFlux (Reactor). **Tier level: 3**.
+- **Trách nhiệm chính**:
+ - Xác thực **HMAC-SHA256 signature** trước khi xử lý request
+ - Tạo wallet order (có/không có transID gốc)
+ - Submit giao dịch hoàn tiền lên TPE qua kênh Zalopay Wallet (`pmcid=38`)
+ - Hỗ trợ luồng **compact**: tạo order + submit FA collect money trong 1 request
+ - Truy vấn trạng thái giao dịch theo `appTransID`
+ - Ghi log toàn bộ trạng thái xử lý vào bảng `MoneyReverseLog`
+
+
+### Quy trình phê duyệt đa cấp (`RecallRequestStatus`)
+
+
+```
+INIT → WAITING_FOR_HEAD_CS_APPROVE → WAITING_FOR_HEAD_DEP_APPROVE
+    → WAITING_FOR_HEAD_OP_APPROVE → WAITING_FOR_CHIEF_ACCOUNTANT_APPROVE
+    → WAITING_FOR_CEO_APPROVE → REGAIN_SUCCESSFUL / CLOSED
+```
+
+
+### Liên hệ với Phong tỏa số dư (Freeze Balance)
+
+
+- OP thường **phong tỏa toàn bộ ticket** khi thực hiện thu hồi.
+- Nếu **số tiền thu hồi thực tế < số tiền đã phong tỏa**: hệ thống tự động **mở toàn bộ phong tỏa → thu hồi đúng số tiền cần → phong tỏa lại phần chênh lệch** (loại "Phong tỏa âm", không gửi ZNS, ghi rõ "Phong tỏa do ticket [ID ticket thu hồi]").
+- Nếu recall bị lỗi (kết quả khác `SUCCESS`) → tự động **phong tỏa lại lệnh gỡ phong tỏa trước đó** để tránh mất kiểm soát số dư, đồng thời log lại history.
+
+
+### Service phụ trợ khác (`cxm-transaction`)
+
+
+| Service | Vai trò |
+|---|---|
+| `zas-blockade` | Gọi để mở/phong tỏa lại số dư liên quan tới ticket thu hồi |
+| `user-asset` | Lấy số dư ví hiện tại |
+| `moneytransfer` (MTOrderCoreService) | Hỗ trợ nghiệp vụ chuyển tiền liên quan |
+| `pe-trans` | Tra cứu log giao dịch (PE Trans) |
+| `refund-core` | Nghiệp vụ hoàn tiền liên quan |
+| `risk-platform-helios` | Gửi fraud log, tra cứu kết quả điều tra gian lận |
+| `owl-storage` | Upload/download file bằng chứng (evidence) |
+| `ticket-service` | Cập nhật trạng thái outapp ticket liên quan |
+| Freshdesk | Ghi note ticket khi có liên quan gian lận |
+| MS Teams webhook | Bắn alert khi xử lý bulk approve gặp lỗi |
+
+
+## API Endpoints
+
+
+### `cxm-transaction` — Thu hồi tiền (base path `/v1/cxm/collection/api/cxm-transaction/recover-money`, Bearer token)
+
+
+| Method | Path | Chức năng |
+|---|---|---|
+| POST | `/requests:create` | Tạo yêu cầu thu hồi tiền |
+| POST | `/requests:approve` | Phê duyệt yêu cầu (đơn lẻ/nhiều/bulk) |
+| POST | `/requests:reject` | Từ chối yêu cầu |
+| GET | `/requests:read` | Lấy danh sách yêu cầu |
+| POST | `/bulk-requests:create` | Tạo bulk yêu cầu từ Excel |
+| GET | `/bulk-requests:template` | Tải file template bulk (public, không cần auth) |
+| POST | `/evidence:upload` | Upload file bằng chứng |
+| POST | `/evidence:export` | Tải file bằng chứng |
+
+
+### `owl-regain-middleware` (base path `/regain`)
+
+
+| Method | Path | Chức năng | Auth |
+|---|---|---|---|
+| POST | `/create-order` | Tạo wallet order cho hoàn tiền (cần transID gốc) | HMAC-SHA256 |
+| POST | `/compact-submit-regain-no-trans` | Tạo order + submit FA collect trong 1 bước (không cần transID) | HMAC-SHA256 |
+| POST | `/submit-trans` | Submit giao dịch hoàn tiền lên TPE | HMAC-SHA256 |
+| GET | `/get-transStatus` | Truy vấn trạng thái theo `appTransID` | None |
+
+
+**HMAC signing**: `sig = SHA256_Base64(data_string + "|" + hashKey)`, kèm `clientid` + `reqDate` trong request.
+
+
+## Database
+
+
+### `cstool` (owned bởi `cxm-transaction`)
+
+
+| Table | Mô tả |
+|---|---|
+| `recallRequest` | Yêu cầu thu hồi — transID, recallFromUser, recallToUser, recallAmount, userChargeAmount, reason, currentStatus, currentStep, currentApproveByDepartment, errorCode... |
+| `recallProgress` | Lịch sử tiến trình phê duyệt từng yêu cầu (approveBy, withRole, step, status, comment) |
+| `recallUnfreezeBalance` | Mapping giữa yêu cầu thu hồi và ticket phong tỏa cần mở |
+| `recallUserAction` | Hành động bulk (approve/reject hàng loạt) của user |
+| `recallUserActionLog` | Log chi tiết từng yêu cầu trong 1 bulk action |
+| `recallStep` | Cấu hình các bước trong quy trình |
+| `recallUsers` | User + role trong hệ thống thu hồi tiền |
+| `processProcedureNew` | Cấu hình bước kế tiếp khi success/fail |
+| `TPEBank` | Mapping mã ngân hàng giữa TPE, P123, BC |
+| `userUploadHistory` | Lịch sử upload file |
+
+
+### `zalopaycstoolQC` (owned bởi `owl-regain-middleware`)
+
+
+- `MoneyReverseLog` — log toàn bộ trạng thái xử lý (create order, submit trans, get status).
+
+
+**Lưu ý bảo mật**: không có encryption ở tầng application cho cả 2 DB.
+
+
+# Test
+
+
+## Quy trình test/check qua CXM Tool
+
+QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
+PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
+
+### A. Tạo ticket thu hồi (đơn lẻ)
+
+
+1. Vào CXM Tool → module Thu hồi tiền → **Tạo yêu cầu**.
+2. Nhập **mã giao dịch (transID)** (có thể để trống → không hiện diễn giải mặc định).
+3. Trường **Diễn giải** mặc định điền "Thu hồi cho giao dịch {transid}" (chỉ khi transid ≠ 0), cho phép edit, **bắt buộc** — field này truyền vào `description` khi tạo order qua PE và hiển thị trên Trans History.
+4. Tick **"Loại thu hồi không hoàn trả"** (mặc định tick sẵn) nếu áp dụng.
+5. Chọn **loại thu hồi** (`RecallType`) đúng theo tình huống thực tế (xem bảng enum ở phần Knowledge).
+6. Submit → kỳ vọng: ticket ở status `INIT`, bắt đầu luồng phê duyệt đa cấp.
+
+
+### B. Tạo ticket thu hồi hàng loạt (bulk)
+
+
+1. Từ Table Listing → bấm **"Tạo yêu cầu hàng loạt"** → mở modal upload file.
+2. Download **template**, `Bulk ID` tự generate theo format `RECALL_{timestamp}`.
+3. Điền danh sách theo template — chỉ đọc **sheet đầu tiên**. Các cột: Loại yêu cầu, Bộ phận yêu cầu, Mã giao dịch (không bắt buộc); **UserID cần thu hồi**, **UserID nhận tiền**, **Số tiền thu hồi**, **Loại thu hồi**, **Mô tả chi tiết giao dịch** (map field `reason`) — **bắt buộc**; Chứng từ đi kèm, Ghi chú, Phòng ban/Merchant gây lỗi, Ngày giao dịch — không bắt buộc.
+4. Submit → kỳ vọng: hệ thống báo đã gửi file, **kết quả phản hồi qua email** (danh sách upload + trạng thái thành công/thất bại + `ticketId` nếu thành công hoặc mã lỗi nếu thất bại) — **dòng lỗi không chặn các dòng còn lại xử lý tiếp**.
+
+
+### C. Approve / Reject (đơn lẻ) — liên hệ với Freeze Balance
+
+
+1. Chọn ticket đang chờ duyệt (theo đúng cấp phê duyệt hiện tại của user) → **Chấp nhận/Từ chối**.
+2. Case **số tiền có thể thu hồi thực tế ≥ số tiền cần thu hồi**: hệ thống **thu hồi luôn**, không cần mở phong tỏa.
+3. Case **số tiền có thể thu hồi thực tế < số tiền cần thu hồi**:
+  - Hệ thống **mở toàn bộ phong tỏa** liên quan
+  - **Thu hồi** đúng số tiền yêu cầu
+  - **Phong tỏa lại phần chênh lệch** (Số dư ví − Số tiền thu hồi), loại **Phong tỏa âm**, **không gửi ZNS**, mô tả "Phong tỏa do ticket [ID ticket thu hồi]"
+4. Case **recall thất bại** (kết quả ≠ `SUCCESS`): kỳ vọng hệ thống **tự động phong tỏa lại** lệnh gỡ phong tỏa trước đó (rollback an toàn) và ghi log history — cần verify kỹ đây là điểm rủi ro cao nếu rollback không đúng.
+5. Sau mỗi bước duyệt → verify `recallProgress` được ghi đúng (approveBy, step, status, comment).
+
+
+### D. Approve Bulk (danh sách cần phê duyệt hàng loạt)
+
+
+1. Vào trang **"Danh sách cần phê duyệt"** (gồm 2 bảng: Danh sách cần phê duyệt / Danh sách đề nghị đóng).
+2. Filter theo **Mô tả chi tiết** (điều kiện LIKE) → nút **Xử lý** chỉ enable khi có **≥ 2 ticket** được tick.
+3. Test case **chọn toàn bộ trang** → hệ thống bắt buộc yêu cầu nhập **Bulk ID** trước khi xử lý — verify chỉ những ticket đúng Bulk ID đó được xử lý.
+4. Test case xử lý gặp lỗi (ví dụ không mở/phong tỏa lại được) → kỳ vọng: **dừng xử lý các ticket tiếp theo trong batch** + bắn alert qua **MS Teams**.
+5. Verify phân quyền: chỉ user đúng role/department mới thấy & xử lý được ticket ở đúng bước phê duyệt tương ứng.
+
+
+### Case cần lưu ý khi test
+
+
+- Chọn đúng `RecallType` theo tình huống — nhầm loại có thể ảnh hưởng tới workflow phê duyệt và báo cáo.
+- Luồng "thu hồi thiếu tiền" (số tiền thực tế < số tiền cần thu hồi) là luồng phức tạp nhất — cần test kỹ cả 2 nhánh (mở toàn bộ + phong tỏa lại phần chênh lệch).
+- Rollback khi recall fail — đảm bảo không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
+- Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
+- Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
+
+
+# Nguồn tài liệu
+
+- 📄 [Thu hồi tiền - Recover Money (API reference, space PQE)](https://confluence.zalopay.vn/pages/viewpage.action?pageId=339673156)
+- 📄 [[Service] cxm-transaction](https://confluence.zalopay.vn/pages/viewpage.action?pageId=333524424)
+- 📄 [[cxm-transaction] MySQL - cstool](https://confluence.zalopay.vn/pages/viewpage.action?pageId=333524436)
+- 📄 [[Service] owl-regain-middleware](https://confluence.zalopay.vn/pages/viewpage.action?pageId=333525005)
+- 📄 [[CXM] Recall - Thu hồi (PRD)](https://confluence.zalopay.vn/pages/viewpage.action?pageId=285006196)

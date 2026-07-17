@@ -1,0 +1,48 @@
+<div class="grid-2">
+  <div class="card">
+    <h2>Report kết quả 1 Test Case</h2>
+    <form method="post" action="/plans/{{ plan_id }}/report-result">
+      <input type="hidden" name="project_id" value="{{ project_id }}">
+      <div class="form-row">
+        <label>Build</label>
+        <select name="build_id" required>
+          {% for b in builds %}
+          <option value="{{ b.id }}" {{ "selected" if build_id == b.id }}>{{ b.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label>External ID Test Case</label>
+        <input type="text" name="external_id" required placeholder="CE-T42">
+      </div>
+      <div class="form-row">
+        <label>Status</label>
+        <select name="status" required>
+          <option value="p">✅ Pass</option>
+          <option value="f">❌ Fail</option>
+          <option value="b">⚠️ Blocked</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>Ghi chú</label>
+        <textarea name="notes" placeholder="Chỉ cần khi Fail/Blocked"></textarea>
+      </div>
+      <button class="btn" type="submit">Report kết quả</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Report Bulk (≥3 test case)</h2>
+    <form method="post" action="/plans/{{ plan_id }}/report-bulk">
+      <input type="hidden" name="project_id" value="{{ project_id }}">
+      <div class="form-row">
+        <label>JSON array</label>
+        <textarea name="items_json" style="min-height:180px" placeholder='[
+  {"plan_id":"{{ plan_id }}","build_id":"45","external_id":"CE-T1","status":"p"},
+  {"plan_id":"{{ plan_id }}","build_id":"45","external_id":"CE-T2","status":"f","notes":"lỗi timeout"}
+]'></textarea>
+      </div>
+      <button class="btn secondary" type="submit">Report Bulk</button>
+    </form>
+  </div>
+</div>

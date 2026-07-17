@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ key }} — CE Agent{% endblock %}
+{% block content %}
+<p><a href="/jira">← Danh sách Jira</a></p>
+
+{% if issue %}
+<h1>🎫 <a href="{{ issue.url }}" target="_blank" rel="noopener">{{ issue.key }}</a> — {{ issue.summary }}</h1>
+
+<div class="card">
+  <div class="stat-row">
+    <div class="stat"><div class="num" style="font-size:15px">{{ issue.status }}</div><div class="lbl">Status</div></div>
+    <div class="stat"><div class="num" style="font-size:15px">{{ issue.priority }}</div><div class="lbl">Priority</div></div>
+    <div class="stat"><div class="num" style="font-size:15px">{{ issue.issue_type }}</div><div class="lbl">Type</div></div>
+    <div class="stat"><div class="num" style="font-size:13px">{{ issue.assignee }}</div><div class="lbl">Assignee</div></div>
+    <div class="stat"><div class="num" style="font-size:13px">{{ issue.reporter }}</div><div class="lbl">Reporter</div></div>
+  </div>
+
+  <h3>Mô tả</h3>
+  <pre style="white-space:pre-wrap; font-family:inherit; font-size:14px; background:none; padding:0; margin:0 0 20px;">{{ issue.description }}</pre>
+
+  <h3>Comments ({{ issue.comments|length }})</h3>
+  <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:20px;">
+    {% for c in issue.comments %}
+    <div style="border-left:3px solid var(--border); padding-left:12px;">
+      <div style="font-size:12.5px; color:var(--muted); margin-bottom:4px;">
+        <strong style="color:var(--text)">{{ c.author }}</strong> · {{ c.created[:16] }}
+      </div>
+      <pre style="white-space:pre-wrap; font-family:inherit; font-size:13.5px; margin:0;">{{ c.body }}</pre>
+    </div>
+    {% else %}
+    <p class="muted">Chưa có comment nào.</p>
+    {% endfor %}
+  </div>
+
+  <h3>Thêm comment</h3>
+  <form method="post" action="/jira/{{ issue.key }}/comment">
+    <div class="form-row">
+      <textarea name="body" required placeholder="Nội dung comment..." style="min-height:120px"></textarea>
+    </div>
+    <button class="btn" type="submit">Comment</button>
+  </form>
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">Không tải được ticket <code>{{ key }}</code>.</p>
+</div>
+{% endif %}
+{% endblock %}

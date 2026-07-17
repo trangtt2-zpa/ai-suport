@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}CE Knowledge — CE Agent{% endblock %}
+{% block content %}
+<h1>CE Knowledge</h1>
+<p class="muted">Hỏi bất kỳ điều gì về domain Customer Experience của Zalopay — kiến trúc hệ thống, luồng nghiệp vụ, service nào gọi service nào, PRD ở đâu...</p>
+
+<form class="toolbar" method="get" action="/kb">
+  <input type="text" name="q" value="{{ q }}" placeholder="VD: CXM là gì? Freeze Balance chạy qua service nào?" style="flex:1">
+  <button class="btn" type="submit">Hỏi</button>
+</form>
+
+{% if q %}
+<div class="card">
+  <h3>Câu hỏi</h3>
+  <p style="margin:0 0 16px; font-weight:600;">{{ q }}</p>
+
+  {% if answer_html %}
+  <h3>Trả lời</h3>
+  <div class="answer-prose">{{ answer_html | safe }}</div>
+
+  {% if sections_used %}
+  <h3>Section KB local đã dùng</h3>
+  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
+    {% for s in sections_used %}
+    <span class="badge">{{ s.title }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if confluence_used %}
+  <h3>Trang Confluence đã tra cứu</h3>
+  <div style="display:flex; flex-direction:column; gap:6px;">
+    {% for p in confluence_used %}
+    <a href="{{ p.url }}" target="_blank" rel="noopener">🔗 {{ p.title }} <span class="muted">({{ p.space }})</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted">Chưa có câu trả lời.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

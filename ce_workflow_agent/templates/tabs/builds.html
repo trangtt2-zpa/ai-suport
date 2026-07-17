@@ -1,0 +1,52 @@
+<div class="grid-2">
+  <div class="card">
+    <h2>Tạo 3 Build cho 1 Task (QC / STG / PRD)</h2>
+    <form method="post" action="/plans/{{ plan_id }}/builds/triplet">
+      <input type="hidden" name="project_id" value="{{ project_id }}">
+      <div class="form-row">
+        <label>Task ID (Jira key)</label>
+        <input type="text" name="task_id" required placeholder="PCPOP-131375">
+      </div>
+      <div class="form-row">
+        <label>Ghi chú (notes chung cho cả 3 build)</label>
+        <textarea name="notes" placeholder="[TASK-ID] Summary từ Jira"></textarea>
+      </div>
+      <button class="btn" type="submit">Tạo 3 Build (QC F / STG R / PRD F)</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Tạo 1 Build đơn</h2>
+    <form method="post" action="/plans/{{ plan_id }}/builds">
+      <input type="hidden" name="project_id" value="{{ project_id }}">
+      <div class="form-row">
+        <label>Tên Build</label>
+        <input type="text" name="name" required>
+      </div>
+      <div class="form-row">
+        <label>Ghi chú</label>
+        <textarea name="notes"></textarea>
+      </div>
+      <button class="btn secondary" type="submit">Tạo Build</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Danh sách Build</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Tên</th><th>Ghi chú</th><th>Active</th></tr></thead>
+    <tbody>
+      {% for b in builds %}
+      <tr>
+        <td>{{ b.id }}</td>
+        <td>{{ b.name }}</td>
+        <td class="muted">{{ b.notes }}</td>
+        <td>{{ "✅" if b.active == "1" else "—" }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Chưa có build nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

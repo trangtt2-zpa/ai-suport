@@ -1,0 +1,42 @@
+<form class="toolbar" method="get" action="/plans/{{ plan_id }}">
+  <input type="hidden" name="project_id" value="{{ project_id }}">
+  <input type="hidden" name="tab" value="report">
+  <select name="build_id">
+    <option value="">-- Toàn bộ Plan --</option>
+    {% for b in builds %}
+    <option value="{{ b.id }}" {{ "selected" if build_id == b.id }}>{{ b.name }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn secondary" type="submit">Xem Report</button>
+</form>
+
+{% if sync %}
+<div class="card">
+  <h2>Tổng quan {{ "— Build #" ~ build_id if build_id else "— Toàn bộ Plan" }}</h2>
+  <div class="stat-row">
+    <div class="stat"><div class="num">{{ sync.summary.total }}</div><div class="lbl">Tổng cases</div></div>
+    <div class="stat"><div class="num">{{ sync.summary.pass }}</div><div class="lbl">✅ Pass</div></div>
+    <div class="stat"><div class="num">{{ sync.summary.fail }}</div><div class="lbl">❌ Fail</div></div>
+    <div class="stat"><div class="num">{{ sync.summary.blocked }}</div><div class="lbl">⚠️ Blocked</div></div>
+    <div class="stat"><div class="num">{{ sync.summary.not_run }}</div><div class="lbl">⬜ Not Run</div></div>
+    <div class="stat"><div class="num">{{ sync.pass_rate }}%</div><div class="lbl">Pass rate</div></div>
+  </div>
+
+  <h3>Chi tiết case Fail / Blocked</h3>
+  <table>
+    <thead><tr><th>External ID</th><th>Tên</th><th>Suite</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for d in sync.details if d.status in ["f", "b"] %}
+      <tr>
+        <td><code>{{ d.external_id }}</code></td>
+        <td>{{ d.name }}</td>
+        <td class="muted">{{ d.suite }}</td>
+        <td>{{ d.status|status_label }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Không có case Fail/Blocked.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}

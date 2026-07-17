@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Tạo Test Plan — Quick TestLink{% endblock %}
+{% block content %}
+<h1>Tạo Test Plan mới</h1>
+<div class="card" style="max-width:480px">
+  <form method="post" action="/plans/new">
+    <div class="form-row">
+      <label>Tên Project</label>
+      <input type="text" name="project_name" value="{{ project_name }}" required>
+    </div>
+    <div class="form-row">
+      <label>Tên Test Plan</label>
+      <input type="text" name="name" required placeholder="[OPF][UO] - Regression - Sprint 2026.07.B">
+    </div>
+    <div class="form-row">
+      <label>Ghi chú</label>
+      <textarea name="notes"></textarea>
+    </div>
+    <button class="btn" type="submit">Tạo Plan</button>
+    <a class="btn secondary" href="/plans?project_id=&project_name={{ project_name }}">Hủy</a>
+  </form>
+</div>
+{% endblock %}

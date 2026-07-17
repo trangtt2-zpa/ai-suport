@@ -1,0 +1,31 @@
+<div class="card">
+  <h2>CI/CD Audit — Coverage theo Build</h2>
+  <table>
+    <thead>
+      <tr><th>Build</th><th>Active</th><th>Total</th><th>Run</th><th>Pass</th><th>Fail</th><th>Blocked</th><th>Coverage</th></tr>
+    </thead>
+    <tbody>
+      {% for b in audit.builds %}
+      <tr>
+        <td>{{ b.build_name }}</td>
+        <td>{{ "✅" if b.active else "❌" }}</td>
+        <td>{{ b.total }}</td>
+        <td>{{ b.executed }}</td>
+        <td>{{ b.passed }}</td>
+        <td>{{ b.failed }}</td>
+        <td>{{ b.blocked }}</td>
+        <td><span class="badge">{{ b.coverage_pct }}%</span></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">Không có build nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% set incomplete = audit.builds|selectattr("coverage_pct", "lt", 100)|list %}
+  {% if incomplete %}
+  <p style="margin-top:12px">⚠️ Build chưa đạt coverage 100%:
+    {% for b in incomplete %}{{ b.build_name }} (còn {{ b.total - b.executed }} case chưa chạy){{ ", " if not loop.last }}{% endfor %}
+  </p>
+  {% endif %}
+</div>
