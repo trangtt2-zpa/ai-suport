@@ -18,7 +18,7 @@
 | `LIQUIDATE_BALANCE` | Thanh lý số dư ví |
 | `CLOSE_ACCOUNT` | Đóng tài khoản |
 | `TRUST_CARD` | Xác thực thẻ |
-| `IDENTITY_VERIFICATION` | Xác minh chính chủ|
+| `IDENTITY_VERIFICATION` | Xác minh chính chủ |
 
 ## Kiến trúc & Service liên quan
 

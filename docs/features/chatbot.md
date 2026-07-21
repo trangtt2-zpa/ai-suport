@@ -142,6 +142,8 @@ CS Admin (CXM Tool — Chatbot Config Tool)
 
 ## Quy trình test/check
 
+QC: <https://socialdev.zalopay.vn/spa/v2/faq>
+
 ### A. Key/Response cơ bản (Chatbot Config Tool)
 
 1. Vào CXM Tool → Chatbot Config → tạo **Key** mới với nội dung trigger.

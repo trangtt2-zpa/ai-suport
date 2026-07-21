@@ -92,6 +92,8 @@ Dùng chung MySQL `ce_chat_assistant` với Chatbot:
 
 ## Quy trình test/check
 
+QC: <https://socialdev.zalopay.vn/spa/v2/faq>
+
 ### A. Vào hàng đợi (Queue)
 
 1. User bấm bắt đầu Livechat (entry point có thể từ Chatbot key/scenario, theo PRD Phase 4.1) → gọi `queue/enter`.

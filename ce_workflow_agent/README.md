@@ -1,6 +1,7 @@
 # CE Agent
+https://claude.ai/code/artifact/9c5e8d97-9742-4349-bc24-d6e02f9d228f 
 
-Giao diện web cho team CE — gộp thao tác TestLink và Jira vào một chỗ, không cần CLI/Claude Code. Đây là bước mở rộng từ "Quick TestLink" (nay là section **TestLink** bên trong app này).
+Giao diện web cho team Customer Experience (CE) của Zalopay — gộp TestLink, Jira, tài liệu domain và 2 trợ lý AI vào một chỗ, không cần dùng CLI/Claude Code trực tiếp. Đây là bản mở rộng từ "Quick TestLink" (nay là section **TestLink** bên trong app này).
 
 ## Cài đặt
 
@@ -11,23 +12,32 @@ source .venv/bin/activate
 pip install -r ce_workflow_agent/requirements.txt
 ```
 
+> Luôn chạy server bằng `.venv/bin/uvicorn` (không dùng `uvicorn` global qua pyenv) — bản FastAPI/Starlette cài trong `.venv` mới tương thích với code hiện tại; dùng nhầm python global có thể lỗi `TypeError: Router.__init__() got an unexpected keyword argument 'on_startup'`.
+
 ## Cấu hình
 
-Thêm vào file `.env` ở project root (đã có sẵn `TESTLINK_URL`, `TESTLINK_API_KEY`, `JIRA_URL`, `JIRA_USERNAME`, `JIRA_API_TOKEN`):
+Thêm vào file `.env` ở project root:
 
 ```
-WEB_USER=admin
+TESTLINK_URL=...
+TESTLINK_API_KEY=...
+
+JIRA_URL=https://jira.zalopay.vn
+JIRA_API_TOKEN=...            # Personal Access Token (Bearer), KHÔNG phải Basic Auth kiểu Jira Cloud
+
+CONFLUENCE_URL=https://confluence.zalopay.vn
+CONFLUENCE_API_TOKEN=...      # Personal Access Token (Bearer), cùng cơ chế với Jira
+
+WEB_USER=<username chung của team>
 WEB_PASSWORD=<mật khẩu chung của team>
 WEB_SECRET_KEY=<chuỗi ngẫu nhiên bất kỳ, dùng để mã hoá session cookie>
 ```
-
-Lưu ý: `JIRA_API_TOKEN` là **Personal Access Token của Jira Data Center**, dùng qua Bearer auth (không phải Basic Auth email+token như Jira Cloud).
 
 ## Chạy
 
 ```bash
 cd /Users/lap15188/Documents/ai-suport
-uvicorn app:app --host 0.0.0.0 --port 8800 --app-dir ce_workflow_agent
+.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8800 --app-dir ce_workflow_agent
 ```
 
 Sau đó:
@@ -35,60 +45,111 @@ Sau đó:
 - Truy cập từ máy bạn: http://localhost:8800
 - Truy cập từ máy khác trong cùng VPN nội bộ: `http://<IP máy bạn>:8800` (lấy IP bằng `ipconfig getifaddr en0` trên Mac)
 
-Đăng nhập bằng `WEB_USER` / `WEB_PASSWORD` đã cấu hình ở trên.
+Đăng nhập bằng `WEB_USER` / `WEB_PASSWORD` đã cấu hình — mặc định sau khi login sẽ vào thẳng **CE Knowledge**.
+
+## Chia sẻ cho người khác dùng (không cần cài gì)
+
+Người khác trong team **không cần cài đặt gì** — chỉ cần đang ở cùng VPN nội bộ công ty với máy đang chạy server:
+
+1. Người chạy server (bạn) giữ máy **mở và giữ kết nối VPN**, terminal chạy `.venv/bin/uvicorn ...` không được tắt.
+2. Lấy IP máy bạn: `ipconfig getifaddr en0` (Mac).
+3. Gửi cho họ link: `http://<IP máy bạn>:8800`.
+4. Họ đăng nhập bằng `WEB_USER` / `WEB_PASSWORD` chung của team (không phải tài khoản cá nhân).
+
+**Giới hạn cần lưu ý:**
+
+- Server chỉ sống khi máy bạn bật + đang chạy lệnh `uvicorn` — tắt máy/ngủ máy/đóng terminal là mọi người mất quyền truy cập.
+- Toàn team dùng chung 1 tài khoản (`WEB_USER`/`WEB_PASSWORD`) — không phân biệt được ai đang thao tác gì trong log.
+- Riêng tính năng **CE Knowledge** và **Test Design Assistant** chỉ chạy được khi máy bạn (máy chạy server) đã đăng nhập Claude Code — người dùng khác không cần cài Claude Code, chỉ máy host mới cần.
+
+Nếu muốn có 1 địa chỉ cố định, luôn sẵn sàng (không phụ thuộc máy cá nhân bạn bật/tắt) — cần deploy `ce_workflow_agent` lên 1 máy chủ/VM nội bộ luôn bật thay vì chạy từ laptop.
 
 ## Cấu trúc
 
 - `service.py` — tái sử dụng logic XML-RPC từ `testlink_api.py` (không đụng vào CLI gốc), trả về dữ liệu thay vì print/exit.
 - `service_jira.py` — tái sử dụng logic REST từ `jira_api.py`, chuẩn hoá dữ liệu (issue, comment) cho template.
-- `app.py` — FastAPI app: session login, routes cho từng nhóm chức năng (TestLink + Jira).
-- `templates/` — giao diện Jinja2 (không cần build frontend riêng).
-- `static/style.css` — CSS thuần, không phụ thuộc framework ngoài.
+- `service_kb.py` — tra cứu KB local (`references/kb-customer-experience.md`) theo keyword.
+- `service_confluence.py` — tra cứu Confluence (qua `confluence_api.py`), chỉ escalate khi KB local không đủ.
+- `service_docs.py` — parse các file Markdown tài liệu Main Feature (`# Knowledge` / `# Test` / `# Nguồn tài liệu`).
+- `assistant.py` — điều phối 2 tầng KB local (Tier 1) + Confluence (Tier 2) cho CE Knowledge.
+- `llm.py` — bọc `claude -p` (headless Claude Code), dùng chung cho CE Knowledge và Test Design Assistant.
+- `app.py` — FastAPI app: session login, toàn bộ route.
+- `templates/` — giao diện Jinja2 (không cần build frontend riêng), `templates/tabs/` là các tab con của trang chi tiết Test Plan.
+- `static/style.css` — CSS thuần (theme xanh Zalopay, có dark mode), `static/favicon.svg` — logo.
 
 ## Chức năng hiện có
 
-**Section TestLink:**
-
-| Tab | Chức năng |
-|---|---|
-| Builds | Tạo 3 build QC/STG/PRD cho 1 task, tạo build đơn |
-| Test Cases | Xem/lọc theo suite & build, thêm/xóa test case khỏi plan, tạo test case mới |
-| Report | Xem tổng quan pass/fail/blocked theo plan hoặc theo build, chi tiết case fail/blocked |
-| Report kết quả | Report 1 test case (pass/fail/blocked), report bulk qua JSON |
-| CI/CD Audit | Coverage từng build, cảnh báo build chưa đạt 100% |
-
-**Section Jira:**
+### TestLink
 
 | Trang | Chức năng |
 |---|---|
-| `/jira` | Tìm ticket theo JQL, xem nhanh theo key |
+| `/plans` | Danh sách Test Plan, tìm theo tên (mặc định lọc `[OPF][UO]`), phân trang 10 dòng/trang |
+| `/plans/new` | Tạo Test Plan mới — **nếu tên plan chứa `[OPF][UO]`**, tự động thêm toàn bộ test case thuộc suite "63 ES Product - Customer Experience" (và suite con) vào plan vừa tạo |
+| Tab Builds | Tạo 3 build QC/STG/PRD cho 1 task, tạo build đơn |
+| Tab Test Cases | Lọc theo suite (cây lồng nhau, chỉ hiện suite trong nhánh CE để tối ưu tốc độ) & build; ẩn case status "Not Run"; thêm toàn bộ case của 1 suite vào plan; tạo test case mới |
+| Tab Report | Tổng quan pass/fail/blocked theo plan hoặc theo build |
+| Tab Report kết quả | Report 1 test case (pass/fail/blocked), report bulk qua JSON |
+| Tab CI/CD Audit | Coverage từng build, cảnh báo build chưa đạt 100% |
+
+Nếu chỉ có **1 project** trong TestLink, vào `/` sẽ tự động redirect thẳng vào `/plans` (bỏ qua trang chọn project).
+
+*(Xoá/cập nhật build, và xoá test case khỏi plan đã bị bỏ khỏi UI — TestLink server hiện tại không hỗ trợ các method này qua XML-RPC, hoặc team chủ động không cần dùng.)*
+
+### Jira
+
+| Trang | Chức năng |
+|---|---|
+| `/jira` | Tìm ticket theo JQL — mặc định lọc `Workstream = User Operation`, loại Epic, `QC PIC`/assignee cụ thể, loại trừ status Done/Closed/Live/Cancelled. Có gợi ý field/hàm JQL bên dưới ô tìm. Cột: Type, Key, Summary, Status, Assignee, QC PIC. Phân trang 10 dòng/trang |
 | `/jira/{key}` | Xem chi tiết ticket (mô tả, comment), thêm comment mới |
 
-*(Xoá/cập nhật build TestLink đã bị bỏ khỏi UI — TestLink server không hỗ trợ 2 method này qua XML-RPC.)*
+### CE Knowledge (Domain Knowledge Assistant)
 
-**Section CE Knowledge (Domain Knowledge Assistant):**
+`/kb` — hỏi câu hỏi domain CE (kiến trúc, service, PRD). Kiến trúc 2 tầng (`assistant.py` điều phối):
 
-| Trang | Chức năng |
-|---|---|
-| `/kb` | Hỏi câu hỏi domain CE (kiến trúc, service, PRD) — Tier 1 trả lời từ `kb-customer-experience.md`, tự động escalate sang Confluence (Tier 2) khi KB local không có section nào khớp tiêu đề |
-
-Kiến trúc 2 tầng (`assistant.py` điều phối):
 - **Tier 1 — `service_kb.py`**: keyword search theo section trong KB local (không dùng vector DB, KB chỉ ~400 dòng).
-- **Tier 2 — `service_confluence.py` + `confluence_api.py`**: chỉ kích hoạt khi KB local không có section nào khớp tiêu đề (`kbsvc.has_title_match()` trả về False). Search giới hạn trong space `PD`/`DOCS` (đúng 2 space chứa tài liệu CE theo KB) để tránh lôi nhầm nội dung ngoài phạm vi — đã test thấy search không giới hạn có thể ra kết quả không liên quan/nhạy cảm từ space khác.
-- Query gửi lên Confluence dùng **từ khóa trích xuất** (`kbsvc.extract_keywords()`, ưu tiên từ kỹ thuật/có gạch nối như `owl-freeze-balance`), không phải nguyên câu hỏi — gửi nguyên câu dài thường ra 0 kết quả.
+- **Tier 2 — `service_confluence.py`**: chỉ kích hoạt khi KB local không có section nào khớp tiêu đề. Search giới hạn trong space `PD`/`DOCS` để tránh lôi nhầm nội dung nhạy cảm từ space khác.
 
-`llm.py` gọi `claude -p` (headless Claude Code) thay vì Anthropic API trực tiếp — không cần `ANTHROPIC_API_KEY`, nhưng đổi lại:
-- Mỗi câu hỏi mất **~10-30s** (CLI khởi động lại mỗi lần gọi, lâu hơn nếu có escalate Confluence)
+### Main Features (tài liệu tổng hợp tĩnh)
+
+Sidebar "Main Features" chia 2 nhóm, mỗi trang `/features/{slug}` render sẵn 1 file `.md` trong `docs/features/` ở project root (không gọi AI, không đổi theo câu hỏi):
+
+**CSTool**: Quản lý chứng từ, Phong tỏa số dư, Thu hồi tiền, Thông tin tài khoản, TPE - Thông tin giao dịch
+**Inapp**: Submit ticket, Chatbot, Livechat
+
+Mỗi file gồm `# Knowledge` (Tổng quan, Kiến trúc & Service, API Endpoints, Database) → `# Test` (quy trình test qua CS Tool/CXM Tool, case cần lưu ý) → `# Nguồn tài liệu`.
+
+### Test Design Assistant
+
+`/test-design` — nhập 1 Jira ticket key (vd `PCPOP-152927`) → tự động:
+
+1. Lấy summary/description ticket qua Jira API
+2. Tìm KB local/Confluence liên quan (dùng chung `assistant.gather_context`)
+3. Gọi LLM sinh checklist theo đúng format chuẩn của team: **1/ Feature test** / **2/ Regression test**
+4. Hiển thị kèm nguồn đã dùng, có nút **📋 Copy** để dán thẳng vào comment Jira
+
+Chỉ hiển thị để xem/copy — không tự động post lên Jira.
+
+### `llm.py` — cách CE Knowledge và Test Design Assistant sinh câu trả lời
+
+Gọi `claude -p` (headless Claude Code) thay vì Anthropic API trực tiếp — không cần `ANTHROPIC_API_KEY`, nhưng đổi lại:
+
+- Mỗi câu hỏi mất **~10-30s** (CE Knowledge) hoặc **~1-2 phút** (Test Design Assistant, checklist dài hơn) — CLI khởi động lại mỗi lần gọi
 - Chỉ chạy được trên máy đã đăng nhập Claude Code
 - Tính vào quota Claude cá nhân của người chạy server, không phải billing API riêng
 
 Nếu sau này cần nhanh hơn/ổn định hơn cho nhiều người dùng cùng lúc, có thể chuyển `llm.py` sang gọi thẳng Anthropic API (cần thêm `ANTHROPIC_API_KEY` + package `anthropic`).
 
-## Lộ trình tiếp theo
+## Giới hạn đã biết của TestLink server này
 
-- Tính năng tự sinh checklist Feature/Regression test từ ticket Jira (ghép Jira + KB + `llm.py`), tích hợp thẳng vào `/jira/{key}`.
+Một số method XML-RPC chuẩn không được server này hỗ trợ hoặc có hành vi khác chuẩn — đã xử lý (workaround) trong `service.py`:
+
+- `tl.deleteBuild` / `tl.updateBuild` — không tồn tại → đã bỏ khỏi UI.
+- `tl.getTestPlanByID` — không tồn tại → lấy tên plan bằng cách lọc từ `getProjectTestPlans`.
+- `getTestCasesForTestPlan` — tham số `testsuiteid`/`buildid` bị **bỏ qua**, luôn trả toàn bộ case của plan → phải tự lọc phía client (theo suite: đối chiếu với `getTestCasesForTestSuite`; theo build: lọc theo field `exec_on_build`).
+- `getTestSuitesForTestSuite` — không có tham số `deep` hoạt động thật, phải tự duyệt đệ quy; và tùy số lượng phần tử trả về `''` / dict phẳng 1 suite / dict nhiều suite theo id (xử lý ở `_as_suite_list()`).
+- Project TestLink có ~9,000 suite tổng cộng — duyệt đệ quy toàn bộ mất hàng chục phút, nên dropdown chọn suite (thêm/tạo test case) chỉ giới hạn trong nhánh **"63 ES Product - Customer Experience"** (cache 6 giờ) thay vì toàn project.
 
 ## Lưu ý bảo mật
 
 - App KHÔNG có auth theo từng người dùng — chỉ 1 tài khoản chung cho cả team, phù hợp dùng nội bộ qua VPN, KHÔNG nên public ra internet.
-- `.env` đã nằm trong `.gitignore`, không commit lên git.
+- `.env` và `.mcp.json` đã nằm trong `.gitignore`, không commit lên git.

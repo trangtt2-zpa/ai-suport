@@ -16,7 +16,7 @@
 
 <div class="toolbar" style="margin-top:-8px">
   <span class="muted" style="font-size:12px">Xem nhanh theo key:</span>
-  <form method="get" action="#" onsubmit="window.location.href='/jira/' + encodeURIComponent(this.key.value.trim()); return false;" style="display:flex; gap:8px;">
+  <form method="get" action="#" onsubmit="window.open('{{ jira_url }}/browse/' + encodeURIComponent(this.key.value.trim()), '_blank', 'noopener'); return false;" style="display:flex; gap:8px;">
     <input type="text" name="key" placeholder="PCPOP-131375">
     <button class="btn secondary small" type="submit">Mở</button>
   </form>
@@ -30,7 +30,12 @@
       {% for it in result.issues %}
       <tr>
         <td class="muted">{{ it.issue_type }}</td>
-        <td><a href="/jira/{{ it.key }}"><code>{{ it.key }}</code></a></td>
+        <td>
+          <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer"><code>{{ it.key }}</code></a>
+          {% if it.missing_format or it.missing_impact_analysis %}
+          <span title="Thiếu: {% if it.missing_format %}format Description (Context / Requirement — Front-end Technical / Acceptance Criteria){% endif %}{% if it.missing_format and it.missing_impact_analysis %}; {% endif %}{% if it.missing_impact_analysis %}comment IMPACT ANALYSIS{% endif %}">⚠️</span>
+          {% endif %}
+        </td>
         <td>{{ it.summary }}</td>
         <td>{{ it.status }}</td>
         <td class="muted">{{ it.assignee }}</td>

@@ -317,7 +317,12 @@ async def report_bulk(request: Request, plan_id: str, project_id: str = Form("")
     try:
         items = json.loads(items_json)
         results = svc.report_bulk(items)
-        flash(request, f"Đã report {len(results)} test case")
+        ok_count = sum(1 for r in results if r["ok"])
+        fail_count = len(results) - ok_count
+        if fail_count:
+            flash(request, f"Đã report {ok_count}/{len(results)} test case, {fail_count} lỗi", "error")
+        else:
+            flash(request, f"Đã report {ok_count} test case")
     except Exception as e:
         flash(request, f"Lỗi report bulk: {e}", "error")
     return _back(plan_id, project_id, "result")
@@ -345,7 +350,7 @@ async def jira_list(request: Request, jql: str = "", page: int = 1, user: str = 
         flash(request, f"Lỗi tìm ticket: {e}", "error")
     total_pages = max((result["total"] + JIRA_PAGE_SIZE - 1) // JIRA_PAGE_SIZE, 1)
     return render(request, "jira_list.html", section="jira", jql=jql, result=result,
-                  page=page, total_pages=total_pages, page_size=JIRA_PAGE_SIZE)
+                  page=page, total_pages=total_pages, page_size=JIRA_PAGE_SIZE, jira_url=jsvc.JIRA_URL)
 
 
 @app.get("/jira/{key}")
@@ -443,46 +448,48 @@ async def test_design(request: Request, key: str = "", user: str = Depends(requi
 
 # ── Main Feature (trang tổng hợp tĩnh từ KB local, không gọi AI) ─────────
 
+FEATURE_DOCS_DIR = BASE_DIR.parent / "docs" / "features"
+
 MAIN_FEATURES = {
     "outapp-ticket": {
         "title": "Quản lý chứng từ",
         "query": "Out-App Ticket ticket ngoài ứng dụng owl-out-app-ticket xác minh danh tính",
-        "doc_path": str(BASE_DIR.parent / "outapp_ticket.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "outapp_ticket.md"),
     },
     "freeze-balance": {
         "title": "Phong tỏa số dư",
         "query": "Phong tỏa số dư freeze balance owl-freeze-balance blockade",
-        "doc_path": str(BASE_DIR.parent / "freeze_balance.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "freeze_balance.md"),
     },
     "money-recovery": {
         "title": "Thu hồi tiền",
         "query": "Thu hồi tiền cxm-transaction regain money hoàn tiền",
-        "doc_path": str(BASE_DIR.parent / "money_recovery.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "money_recovery.md"),
     },
     "user-query": {
         "title": "Thông tin tài khoản",
         "query": "Truy vấn thông tin user profile tài khoản owl-user-profile cxm-user-profile",
-        "doc_path": str(BASE_DIR.parent / "user_query.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "user_query.md"),
     },
     "tpe-transaction": {
         "title": "TPE - Thông tin giao dịch",
         "query": "TPE Transaction Processing Engine lịch sử giao dịch thông tin giao dịch",
-        "doc_path": str(BASE_DIR.parent / "tpe_transaction.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "tpe_transaction.md"),
     },
     "submit-ticket": {
         "title": "Submit ticket",
         "query": "In-App Ticket inapp-ticket inapp-support tạo ticket hỗ trợ trong app",
-        "doc_path": str(BASE_DIR.parent / "submit_ticket.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "submit_ticket.md"),
     },
     "chatbot": {
         "title": "Chatbot",
         "query": "Chatbot Toro chat-assistant key-response AI assistant",
-        "doc_path": str(BASE_DIR.parent / "chatbot.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "chatbot.md"),
     },
     "livechat": {
         "title": "Livechat",
         "query": "Live chat FreshChat hàng đợi agent live chat",
-        "doc_path": str(BASE_DIR.parent / "livechat.md"),
+        "doc_path": str(FEATURE_DOCS_DIR / "livechat.md"),
     },
 }
 

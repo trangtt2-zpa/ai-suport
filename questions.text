@@ -1,3 +1,22 @@
 /testlink-ce tạo testplan mới Tên: [OPF][UO] - Regression - Sprint 2026.07.AB
 
 add testcase vào [OPF][UO] - Regression - Sprint 2026.07.A, tất cả testcase này trong testsuit Zalopay 2025/63 ES Product - Customer Experience
+
+
+Bước 1 — Kích hoạt venv (đã cài sẵn fastapi, uvicorn,...):
+
+
+cd /Users/lap15188/Documents/ai-suport
+source .venv/bin/activate
+Bước 2 — Chạy server:
+
+
+uvicorn app:app --host 0.0.0.0 --port 8800 --app-dir testlink_web
+Sau đó:
+
+Bạn tự truy cập: http://localhost:8800
+Người khác trong VPN nội bộ công ty truy cập: http://<IP máy bạn>:8800
+Lấy IP bằng lệnh: ipconfig getifaddr en0
+Đăng nhập bằng WEB_USER=admin / WEB_PASSWORD=1 (đã lưu trong .env).
+
+Để dừng server: nhấn Ctrl+C trong terminal đang chạy.

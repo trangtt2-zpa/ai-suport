@@ -1,4 +1,5 @@
-# AI Support — CE Knowledge Base (ZaloPay)
+
+# AI Support — CE Knowledge Base (Zalopay)
 
 Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay, tích hợp knowledge base nội bộ và kết nối trực tiếp Confluence/Jira để hỗ trợ nghiệp vụ CE.
 
@@ -8,9 +9,10 @@ Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay,
 
 | Thành phần | Mô tả |
 |---|---|
-| `ce-knowledge-base.skill` | Custom skill tra cứu kiến thức CE domain |
-| `jira-ce.skill` | Custom skill thao tác Jira cho team CE |
-| `testlink-ce.skill` | Custom skill thao tác TestLink cho team CE |
+| `skills-export/ce-knowledge-base.skill` | Custom skill tra cứu kiến thức CE domain |
+| `skills-export/jira-ce.skill` | Custom skill thao tác Jira cho team CE |
+| `skills-export/confluence-ce.skill` | Custom skill tìm kiếm/tra cứu Confluence cho team CE |
+| `skills-export/testlink-ce.skill` | Custom skill thao tác TestLink cho team CE |
 | MCP Atlassian | Kết nối Confluence & Jira của ZaloPay |
 | `.claude/settings.json` | Cấu hình Claude Code cho project |
 
@@ -27,6 +29,7 @@ Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay,
   - SLA & Service catalog
   - Stakeholder communication
 - **Jira CE**: Tạo/cập nhật ticket, tìm kiếm JQL, chuyển trạng thái, quản lý sprint
+- **Confluence CE**: Tìm kiếm & tra cứu trang PRD/tech doc, duyệt cây trang, xem comment/lịch sử
 - **TestLink CE**: Tra cứu test case, tạo plan/build, báo cáo kết quả, xem report
 
 ---
@@ -140,6 +143,31 @@ Tìm tất cả bug High priority của CE chưa xử lý
 
 ---
 
+### Skill Confluence CE
+
+Gọi `/confluence-ce` hoặc mô tả yêu cầu tra cứu tài liệu — skill tự nhận diện ý định. Chỉ phục vụ tìm kiếm & đọc (không tạo/sửa/xoá trang).
+
+**Ví dụ:**
+
+```
+Tìm tài liệu về luồng đóng tài khoản Out-app
+Xem nội dung trang [System] CS Ticket
+Trong space DOCS có những service nào được document cho CXM?
+Ai comment gần nhất trên trang PRD Out-App Ticket Management?
+```
+
+**Chức năng hỗ trợ:**
+
+| Nhóm | Mô tả |
+|---|---|
+| Tìm kiếm trang | `confluence_search` — ưu tiên giới hạn space `PD`/`DOCS` |
+| Xem chi tiết trang | `confluence_get_page` (theo `page_id` hoặc `title`+`space_key`) |
+| Duyệt cây trang | `confluence_get_space_page_tree`, `confluence_get_page_children` |
+| Comment & lịch sử | `confluence_get_comments`, `confluence_get_page_history`, `confluence_get_page_diff` |
+| Tìm theo tác giả | `confluence_search_user` |
+
+---
+
 ### Skill TestLink CE
 
 Gọi `/testlink-ce` hoặc mô tả yêu cầu liên quan đến TestLink — skill tự nhận diện ý định.
@@ -177,10 +205,18 @@ Audit CI/CD coverage cho plan ID 123
 ai-suport/
 ├── .claude/
 │   └── settings.json          # Cấu hình Claude Code
-├── ce-knowledge-base.skill    # Custom skill tra cứu KB CE
-├── jira-ce.skill              # Custom skill Jira CE
-├── testlink-ce.skill          # Custom skill TestLink CE
+├── docs/
+│   ├── features/               # Tài liệu tổng hợp từng tính năng CE (Main Features)
+│   └── release-readiness-*.md  # Báo cáo release readiness
+├── skills-export/
+│   ├── ce-knowledge-base.skill # Custom skill tra cứu KB CE
+│   ├── jira-ce.skill           # Custom skill Jira CE
+│   ├── confluence-ce.skill     # Custom skill tìm kiếm Confluence CE
+│   └── testlink-ce.skill       # Custom skill TestLink CE
 ├── testlink_api.py            # Script backend cho TestLink CE
+├── jira_api.py                # Script backend cho Jira CE
+├── confluence_api.py          # Script backend cho Confluence
+├── ce_workflow_agent/          # Web app "CE Agent" (FastAPI)
 ├── .mcp.json                  # Cấu hình MCP servers
 ├── .env                       # Credentials (không commit)
 ├── .gitignore

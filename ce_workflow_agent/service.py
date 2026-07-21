@@ -34,11 +34,11 @@ def _guard(result):
     return result
 
 
-def _as_suite_list(result):
-    """Chuẩn hóa kết quả trả về của các API suite TestLink về list[dict].
+def _as_list(result):
+    """Chuẩn hóa kết quả trả về của các API TestLink (suite/plan/case) về list[dict].
 
     Tùy số lượng phần tử, TestLink trả về: '' (rỗng), dict phẳng của chính
-    1 suite (đúng 1 phần tử), hoặc dict keyed theo id (nhiều phần tử).
+    1 phần tử (đúng 1 phần tử), hoặc dict keyed theo id (nhiều phần tử).
     """
     if isinstance(result, dict):
         if result and all(isinstance(v, dict) for v in result.values()):
@@ -83,14 +83,14 @@ def _find_suite_by_path(project_id, names):
     khớp — không quét toàn cây, số API call = độ dài path."""
     c = _c()
     top = _guard(c.tl.getFirstLevelTestSuitesForTestProject({**DEV_KEY, "testprojectid": project_id}))
-    candidates = _as_suite_list(top)
+    candidates = _as_list(top)
     node = None
     for name in names:
         node = next((s for s in candidates if (s.get("name") or "").strip() == name), None)
         if node is None:
             return None
         children = _guard(c.tl.getTestSuitesForTestSuite({**DEV_KEY, "testsuiteid": node.get("id")}))
-        candidates = _as_suite_list(children)
+        candidates = _as_list(children)
     return node
 
 
@@ -103,7 +103,7 @@ def _fetch_suite_subtree(root_suite):
     def walk(suite):
         flat.append(suite)
         children = _guard(c.tl.getTestSuitesForTestSuite({**DEV_KEY, "testsuiteid": suite.get("id")}))
-        for ch in _as_suite_list(children):
+        for ch in _as_list(children):
             walk(ch)
 
     walk(root_suite)
@@ -155,10 +155,8 @@ def list_plans(project=None, project_id=None):
 def get_plan(plan_id, project_id=None):
     if not project_id:
         return None
-    plans = list_plans(project_id=project_id)
-    if isinstance(plans, dict):
-        plans = list(plans.values()) if all(isinstance(v, dict) for v in plans.values()) else [plans]
-    for p in plans or []:
+    plans = _as_list(list_plans(project_id=project_id))
+    for p in plans:
         if str(p.get("id")) == str(plan_id):
             return p
     return None
@@ -209,9 +207,7 @@ def list_case_ids_for_suite(suite_id):
     """
     result = _guard(_c().tl.getTestCasesForTestSuite(
         {**DEV_KEY, "testsuiteid": suite_id, "deep": True, "details": "simple"}))
-    if isinstance(result, dict):
-        result = [result]
-    return {str(tc.get("id")) for tc in (result or []) if isinstance(tc, dict)}
+    return {str(tc.get("id")) for tc in _as_list(result)}
 
 
 def list_cases(plan_id, suite_id=None, build_id=None):
@@ -294,9 +290,9 @@ def create_build(plan_id, name, notes=""):
 
 def create_build_triplet(plan_id, task_id, notes=""):
     """Tạo 3 build QC/STG/PRD cho 1 task Jira — theo quy ước của skill testlink-ce."""
-    suffixes = [("QC F", "qc"), ("STG R", "staging"), ("PRD F", "production")]
+    labels = ["QC F", "STG R", "PRD F"]
     results = []
-    for label, _env in suffixes:
+    for label in labels:
         name = f"{task_id} {label}"
         r = create_build(plan_id, name, notes)
         results.append({"name": name, "result": r})
@@ -308,12 +304,8 @@ def add_cases_by_suite(plan_id, project_id, suite_id, version=None):
     c = _c()
     suite_cases = _guard(c.tl.getTestCasesForTestSuite(
         {**DEV_KEY, "testsuiteid": suite_id, "deep": True, "details": "simple"}))
-    if isinstance(suite_cases, dict):
-        suite_cases = [suite_cases]
     results = []
-    for tc in suite_cases or []:
-        if not isinstance(tc, dict):
-            continue
+    for tc in _as_list(suite_cases):
         tc_id = tc.get("id")
         eid = tc.get("external_id")
         if version:
@@ -368,8 +360,11 @@ def report_bulk(items):
             params["testcaseexternalid"] = item["external_id"]
         else:
             params["testcaseid"] = item.get("case_id")
-        r = c.tl.reportTCResult(params)
-        results.append({"input": item, "result": r})
+        try:
+            r = _guard(c.tl.reportTCResult(params))
+            results.append({"input": item, "result": r, "ok": True})
+        except TestLinkError as e:
+            results.append({"input": item, "result": None, "ok": False, "error": str(e)})
     return results
 
 

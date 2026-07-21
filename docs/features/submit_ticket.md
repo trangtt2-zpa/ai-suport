@@ -151,6 +151,8 @@ inapp-support (chạy job định kỳ)
 
 ## Quy trình test/check
 
+QC: <https://socialdev.zalopay.vn/spa/v2/faq>
+
 ### A. Tạo ticket (submit) từ app
 
 1. Từ app Zalopay (ZPI) → gọi `create-support-ticket` với transID/loại vấn đề.

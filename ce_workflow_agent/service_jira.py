@@ -56,27 +56,49 @@ def get_issue(key):
 
 QC_PIC_FIELD = "customfield_10418"
 
+# Quy ước checklist cho ticket Story: Description phải có đủ 3 phần, và phải có
+# 1 comment "IMPACT ANALYSIS" — thiếu phần nào thì hiện icon cảnh báo trong /jira.
+STORY_REQUIRED_SECTIONS = ["context", "requirement", "front-end technical", "acceptance criteria"]
+STORY_IMPACT_ANALYSIS_MARKER = "impact analysis"
+
+
+def _story_missing_format(description):
+    text = (description or "").lower()
+    return not all(section in text for section in STORY_REQUIRED_SECTIONS)
+
+
+def _story_missing_impact_analysis(comments):
+    return not any(STORY_IMPACT_ANALYSIS_MARKER in (c.get("body") or "").lower() for c in comments)
+
 
 def search(jql, max_results=50, start_at=0):
     try:
         raw = jra.search(
             jql, max_results=max_results, start_at=start_at,
-            fields=f"summary,status,assignee,priority,issuetype,updated,{QC_PIC_FIELD}",
+            fields=f"summary,status,assignee,priority,issuetype,updated,description,comment,{QC_PIC_FIELD}",
         )
     except jra.JiraError as e:
         raise JiraError(str(e)) from None
     issues = []
     for it in raw.get("issues", []):
         f = it.get("fields", {})
+        issue_type = (f.get("issuetype") or {}).get("name", "")
+        missing_format = missing_impact_analysis = False
+        if issue_type == "Story":
+            missing_format = _story_missing_format(f.get("description"))
+            comments = f.get("comment", {}).get("comments", [])
+            missing_impact_analysis = _story_missing_impact_analysis(comments)
         issues.append({
             "key": it.get("key"),
             "summary": f.get("summary", ""),
             "status": (f.get("status") or {}).get("name", ""),
             "priority": (f.get("priority") or {}).get("name", ""),
-            "issue_type": (f.get("issuetype") or {}).get("name", ""),
+            "issue_type": issue_type,
             "assignee": _person(f.get("assignee")),
             "qc_pic": _person(f.get(QC_PIC_FIELD), empty="—"),
             "url": f"{JIRA_URL}/browse/{it.get('key')}",
+            "missing_format": missing_format,
+            "missing_impact_analysis": missing_impact_analysis,
         })
     return {"total": raw.get("total", len(issues)), "issues": issues}
 
