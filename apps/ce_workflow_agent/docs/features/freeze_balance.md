@@ -31,22 +31,23 @@ Thuộc **System: CS Tool** — 1 trong các tính năng chính của **CXM (Cus
 ## Kiến trúc & Service liên quan
 
 ```
-CS Agent tạo ticket phong tỏa
- └─ POST /freeze-balance/requests:create   (cxm-transaction HTTP)
-        ↓ gRPC CreateRequest
- └─ FreezeBalance.CreateRequest            (cxm-transaction gRPC)
-        ↓
- └─ zas-blockade.Blockade / Unblockade     (thực thi phong tỏa/mở phong tỏa thật trên ví)
+CS Agent tạo ticket phong tỏa (CXM Tool)
+ └─ Bearer token → POST /freeze-balance/ticket:create   (cxm-transaction HTTP)
+        ↓ gọi trực tiếp bằng HTTP (session cookie / client-id-key)
+ └─ owl-freeze-balance   (REST — không qua gRPC)
+        ↓ gRPC BlockadeService/blockadeRecord
+ └─ zas-blockade                           (thực thi phong tỏa/mở phong tỏa thật trên ví)
+        ↓ ZMS qua RabbitMQ (owl-notification)
 ```
 
 ### `owl-freeze-balance` (Service chính)
 
 - **Vai trò**: quản lý toàn bộ nghiệp vụ phong tỏa/mở phong tỏa số dư — tạo ticket (đơn lẻ/hàng loạt), duyệt mở phong tỏa, lưu lịch sử.
-- **Trách nhiệm chính**: validate số tiền phong tỏa so với số dư hiện tại (phân loại dương/âm), gọi `zas-blockade` để thực thi phong tỏa/mở phong tỏa thật, gửi ZMS thông báo, xử lý file Excel bulk và trả kết quả qua email.
+- **Trách nhiệm chính**: validate số tiền phong tỏa so với số dư hiện tại (phân loại dương/âm), gọi `zas-blockade` (gRPC) để thực thi phong tỏa/mở phong tỏa thật, gửi ZMS thông báo, xử lý file Excel bulk và trả kết quả qua email.
 
 ### `cxm-transaction` (Gateway CXM Tool)
 
-- **Vai trò**: expose REST API cho CXM Tool, forward request xuống `owl-freeze-balance` qua gRPC; đây cũng là service đứng sau nghiệp vụ **Thu hồi tiền** (liên hệ trực tiếp: OP thường phong tỏa cả ticket trước khi thu hồi — xem [[Thu hồi tiền]]).
+- **Vai trò**: expose REST API cho CXM Tool, forward request xuống `owl-freeze-balance` qua HTTP (session cookie / client-id-key, **không phải gRPC**); đây cũng là service đứng sau nghiệp vụ **Thu hồi tiền** (liên hệ trực tiếp: OP thường phong tỏa cả ticket trước khi thu hồi — xem [[Thu hồi tiền]]).
 
 ### Service phụ trợ khác
 
@@ -54,9 +55,11 @@ CS Agent tạo ticket phong tỏa
 |---|---|
 | `zas-blockade` | Thực thi phong tỏa/mở phong tỏa thật trên số dư ví |
 | `user-asset` | Lấy số dư ví hiện tại để validate |
-| `bim` | Tra cứu ZAS ID theo UserID |
+| `um-zas` | Tra cứu ZAS Account ID theo UserID |
 | `owl-notification` | Gửi ZMS khi phong tỏa/mở phong tỏa |
 | `owl-storage` | Lưu chứng từ đính kèm |
+| `owl-platform` | Validate session, kiểm tra quyền (RBAC) cho action create/read |
+| `user-profile` | Lấy thông tin user bổ sung |
 
 ## API Endpoints
 
@@ -64,31 +67,36 @@ CS Agent tạo ticket phong tỏa
 
 | Method | Path | Chức năng |
 |---|---|---|
-| POST | `/requests:create` | Tạo ticket phong tỏa (đơn lẻ) |
-| POST | `/bulk-requests:create` | Tạo ticket phong tỏa hàng loạt (upload Excel) |
-| GET | `/bulk-requests:template` | Tải file template bulk |
-| POST | `/requests:unfreeze` | Mở phong tỏa (case by case / hàng loạt) |
-| POST | `/requests:approve-unfreeze` | Duyệt mở phong tỏa |
-| GET | `/requests:read` | Lấy danh sách ticket (filter/pageable) |
-| POST | `/requests:export` | Export danh sách ticket theo filter |
-| GET | `/requests:export-recoverable-users` | Export UserID đang bị phong tỏa và có số dư ví > 0 |
+| POST | `/ticket:create` | Tạo ticket phong tỏa (đơn lẻ) |
+| POST | `/bulk-ticket:create` | Tạo ticket phong tỏa hàng loạt (upload Excel) |
+| POST | `/bulk-unfreeze:create` | Tạo yêu cầu mở phong tỏa hàng loạt (upload Excel) |
+| POST | `/unfreeze:update` | Mở phong tỏa theo ticket |
+| POST | `/update-unfreeze:update` | Duyệt (approve/reject) yêu cầu mở phong tỏa |
+| GET | `/tickets:read` | Lấy danh sách ticket phong tỏa |
+| GET | `/bulks:read` | Lấy danh sách bulk ticket |
+| GET | `/users-can-be-refunded:export` | Export UserID đang bị phong tỏa và có số dư ví > 0 |
+| POST | `/upload-file:create` | Upload file đính kèm (chứng từ) |
 
-### `owl-freeze-balance` (gRPC nội bộ, gọi qua `cxm-transaction`)
+*(Chưa xác nhận được endpoint export danh sách ticket theo filter chung và endpoint tải file template bulk trong tài liệu API hiện tại — cần verify lại với dev nếu 2 thao tác này vẫn tồn tại.)*
 
-| RPC | Chức năng |
-|---|---|
-| `CreateRequest` | Tạo yêu cầu phong tỏa mới, validate số dư |
-| `CreateBulkRequest` | Xử lý batch từ Excel, trả kết quả từng dòng |
-| `UnfreezeRequest` | Mở phong tỏa (đơn lẻ/hàng loạt) |
-| `ApproveUnfreeze` | Xác nhận mở phong tỏa thật, gọi `zas-blockade` |
+### `owl-freeze-balance` (REST/HTTP, gọi trực tiếp bởi `cxm-transaction` — session cookie hoặc client-id/key, **không qua gRPC**)
+
+| Method | Path | Chức năng |
+|---|---|---|
+| POST | `/freeze-balance/create-freeze-balance-ticket` | Tạo ticket phong tỏa (đơn lẻ), validate số dư |
+| POST | `/freeze-balance/create-freeze-bulk-ticket` | Xử lý batch từ Excel, trả kết quả từng dòng |
+| POST | `/freeze-balance/unfreeze-balance` | Mở phong tỏa theo ticket |
+| POST | `/freeze-balance/update-unfreeze-request` | Approve/reject yêu cầu mở phong tỏa, gọi `zas-blockade` |
+| — | `/freeze-balance/internal/unfreeze-balance*` | [Internal, client-id/key] mở phong tỏa theo ticketId / lấy ticket chờ |
 
 ## Database (MySQL — `ce_freezebalance`, owned bởi `owl-freeze-balance`)
 
 | Table | Mô tả |
 |---|---|
-| `freezeRequest` | Ticket phong tỏa — UserID, ZASID, số tiền, loại (dương/âm), lý do, trạng thái, tùy chọn gửi ZMS |
-| `freezeRequestHistory` | Lịch sử thao tác từng ticket (audit trail) |
-| `bulkFreezeUpload` | Lịch sử upload file hàng loạt + kết quả xử lý từng dòng |
+| `ticket` | Ticket phong tỏa/mở phong tỏa — bản ghi chính (UserID, ZASID, số tiền, `blockade_type` dương/âm, lý do, trạng thái, cờ gửi ZMS; lịch sử unfreeze nằm ngay trong bảng này qua các cột `unfreeze_reason`/`handle_unfreeze_desc`/`update_person`, không có bảng lịch sử riêng) |
+| `Department` / `Type` / `Reason` | Reference data phòng ban / loại ticket / lý do phong tỏa |
+| `attachment` | Metadata file đính kèm (file thật lưu ở `owl-storage`) |
+| `error_ticket_info` | Log lỗi khi xử lý bulk ticket (theo `request_id`) — không có bảng lưu lịch sử upload riêng |
 
 **Lưu ý bảo mật**: không có encryption ở tầng application.
 
@@ -140,6 +148,19 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticke
 - Ticket bulk có dòng lỗi (sai format số tiền, UID không tồn tại...) không được làm crash toàn bộ batch — chỉ dòng đó fail, các dòng khác vẫn xử lý.
 - ZMS gửi đúng thời điểm đã chọn (khi phong tỏa / khi mở phong tỏa), không gửi trùng/gửi thiếu.
 - Trạng thái ticket chuyển đúng thứ tự: Chờ phong tỏa → Đã phong tỏa → (nếu có) Chờ mở phong tỏa → Đã mở phong tỏa / Từ chối.
+
+# Regression test
+
+## Checklist regression — Phong tỏa số dư (Freeze Balance)
+
+Chạy lại khi có thay đổi ở `owl-freeze-balance`, `cxm-transaction`, hoặc `zas-blockade` (kể cả thay đổi phục vụ **Thu hồi tiền**, vì 2 nghiệp vụ dùng chung `cxm-transaction` và liên hệ trực tiếp với nhau).
+
+- **Tạo/mở phong tỏa đơn lẻ**: validate phong tỏa dương/âm theo đúng số dư hiện tại — không bị lệch ngưỡng sau khi sửa logic tính số dư hoặc gọi `user-asset`.
+- **Bulk phong tỏa/mở phong tỏa**: 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
+- **Duyệt mở phong tỏa**: trạng thái ticket vẫn chuyển đúng thứ tự Chờ phong tỏa → Đã phong tỏa → Chờ mở phong tỏa → Đã mở/Từ chối.
+- **ZMS thông báo**: vẫn gửi đúng thời điểm đã chọn (khi phong tỏa/khi mở phong tỏa), không gửi trùng/thiếu sau khi refactor `owl-notification`.
+- **Liên hệ với Thu hồi tiền**: khi ticket phong tỏa đang bị 1 ticket thu hồi tham chiếu (`recallUnfreezeBalance`) — verify sửa Freeze Balance không làm sai luồng "mở toàn bộ → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch" phía Thu hồi tiền (xem [[money_recovery]]).
+- **Filter/Export**: filter theo mã định danh/RequestID/trạng thái/thời gian và export vẫn khớp đúng dữ liệu như trước, không bị lệch khi thêm cột/field mới vào bảng `freezeRequest`.
 
 # Nguồn tài liệu
 

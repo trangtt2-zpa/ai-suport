@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packages" / "ce_clients"))
 import jira_api as jra  # noqa: E402  (load_env() chạy khi import)
 
 JIRA_URL = jra.JIRA_URL

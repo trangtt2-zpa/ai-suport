@@ -12,54 +12,62 @@ Thuộc **System: CS Tool**
 
 **TPE** = Transaction Processing Engine.
 
-**Lưu ý phân biệt**: TPE Trans Log (qua `cxm-transaction`/`pe-trans`) là nguồn **dữ liệu giao dịch gốc cấp thấp** dùng cho CS tra soát chi tiết — khác với hệ thống **Transaction History** (domain User, hợp nhất lịch sử giao dịch Zalopay ↔ Zalo cho end user xem trên app). Cả 2 đều liên quan tới "thông tin giao dịch" nhưng phục vụ mục đích và tầng dữ liệu khác nhau.
+**Lưu ý phân biệt**: TPE Trans Log (qua `cxm-transaction`/`pe-trans`) là nguồn **dữ liệu giao dịch gốc cấp thấp** dùng cho CS tra soát chi tiết — khác với hệ thống **Transaction History** (domain User, hợp nhất lịch sử giao dịch Zalopay ↔ Zalo, phục vụ cả end-user xem trên app lẫn CSTool tra cứu nội bộ). Cả 2 đều liên quan tới "thông tin giao dịch" nhưng phục vụ mục đích và tầng dữ liệu khác nhau; `cxm-transaction` cũng có kết nối trực tiếp tới `transaction-history-api` nên 2 nguồn không hoàn toàn tách biệt ở tầng hạ tầng.
 
 ## Kiến trúc & Service liên quan
 
 ```
 CS Agent / Chatbot
- └─ GET /tpe/trans-log:read                 (cxm-transaction HTTP)
-        ↓ gRPC QueryTransLog
+ └─ GET /trans-logs/search                  (cxm-transaction HTTP)
+        ↓ gRPC SearchTransLogs (CXM Auth) / SearchTransactionDetail (public, cho chat-assistant)
  └─ cxm-transaction  ──────────────────────→ pe-trans (TPE — nguồn dữ liệu gốc)
+                     ──────────────────────→ transaction-history-api (gRPC, lấy lịch sử giao dịch từ core)
 
- └─ GET /bank-connector/trans-log:read      → Bank Connector log
- └─ GET /refund-log:read                    → log hoàn tiền
+ └─ POST /bank-connector/trans-log:read     → zasmigrator-logproxy (ZAS log proxy) — Bank Connector log
+ └─ POST /bank-connector/refund-log:read    → log hoàn tiền
 
- └─ POST /risk/fraud-freshdesk:create        → Risk Platform (Helios) + Freshdesk
+ └─ POST /risk/fraud:create                  → Risk Platform (Helios)
+ └─ POST /risk/fraud-freshdesk:create        → ghi private note Freshdesk
  └─ GET  /risk/investigate:read              → kết quả điều tra (Helios)
 
  └─ GET /chat-assistant/trans-log/{info_type}/{info_values}/search:read   (public, không auth)
+ └─ GET /cxm-transaction-chat-assistant/trans-log/{info_type}/{info_values}/search:read   (alias path cũ, cũng public)
 ```
 
 ### `cxm-transaction` (Service chính)
 
 - **Vai trò**: gateway tra cứu thông tin giao dịch cho CXM Tool — cùng service backend với **Thu hồi tiền** và **Phong tỏa số dư** (xem [[money_recovery]]).
-- **Trách nhiệm chính**: forward query xuống `pe-trans` (TPE) theo 4 loại `InfoType` (TransID/UserID/AppUser/AppTransID), tra cứu log Bank Connector + hoàn tiền, gửi/tra fraud log qua Risk Platform (Helios) + Freshdesk, expose endpoint public cho chatbot tra cứu hộ user.
+- **Trách nhiệm chính**: forward query xuống `pe-trans` (TPE) theo 4 loại `InfoType` (TransID/UserID/AppUser/AppTransID), tra cứu log Bank Connector + hoàn tiền, gửi/tra fraud log qua Risk Platform (Helios) + Freshdesk, expose endpoint public cho chatbot tra cứu hộ user. Cũng có kết nối upstream trực tiếp tới `transaction-history-api` (gRPC) để lấy lịch sử giao dịch từ core — nên nguồn dữ liệu này không hoàn toàn tách biệt với TPE Trans Log ở tầng hạ tầng dù mục đích sử dụng khác nhau (xem phần Tổng quan).
 
 ### Service phụ trợ khác
 
 | Service | Vai trò trong luồng TPE |
 |---|---|
 | `pe-trans` (TPE) | Nguồn dữ liệu giao dịch gốc — trans status, thời gian, số tiền, kênh thanh toán |
-| `bank-connector` | Log giao dịch/hoàn tiền qua kênh ngân hàng |
+| `zasmigrator-logproxy` (ZAS log proxy) | Backend thực sự đứng sau endpoint `/bank-connector/*` — log giao dịch/hoàn tiền qua kênh ngân hàng (không phải service riêng tên "bank-connector") |
 | `risk-platform-helios` | Nhận fraud log, trả kết quả điều tra gian lận |
 | Freshdesk | Ghi note ticket khi gửi fraud log |
 | `chat-assistant` | Gọi endpoint public để tra cứu hộ user trong luồng chatbot |
+| `transaction-history-api` | Lịch sử giao dịch từ core, gọi trực tiếp bởi `cxm-transaction` (gRPC) |
 
 ## API Endpoints
 
-### `cxm-transaction` — TPE (base path `/v1/cxm/collection/api/cxm-transaction/tpe`, Bearer token trừ khi ghi chú khác)
+### `cxm-transaction` — TPE (base path `/v1/cxm/collection/api/cxm-transaction`, Bearer token trừ khi ghi chú khác)
 
 | Method | Path | Chức năng | Auth |
 |---|---|---|---|
-| GET | `/trans-log:read` | Tra cứu log giao dịch theo `InfoType` (TransID/UserID/AppUser/AppTransID), filter `start_time`/`end_time`/`pmc_id` | Bearer |
-| GET | `/bank-connector/trans-log:read` | Tra cứu log giao dịch Bank Connector | Bearer |
-| GET | `/refund-log:read` | Tra cứu log hoàn tiền | Bearer |
-| POST | `/risk/fraud-freshdesk:create` | Gửi fraud log lên Risk Platform (Helios) + ghi note Freshdesk | Bearer |
+| GET | `/trans-logs/search` | Tra cứu log giao dịch theo `InfoType` (TransID/UserID/AppUser/AppTransID), filter `start_time`/`end_time`/`pmc_id` | Bearer |
+| POST | `/bank-connector/trans-log:read` | Tra cứu log giao dịch Bank Connector | Bearer |
+| POST | `/bank-connector/refund-log:read` | Tra cứu log hoàn tiền | Bearer |
+| POST | `/risk/fraud:create` | Gửi fraud log lên Risk Platform (Helios) | Bearer |
+| POST | `/risk/fraud-freshdesk:create` | Ghi private note vào ticket Freshdesk | Bearer |
 | GET | `/risk/investigate:read` | Tra cứu kết quả điều tra gian lận từ Helios | Bearer |
 | GET | `/chat-assistant/trans-log/{info_type}/{info_values}/search:read` | Tra cứu giao dịch phục vụ chatbot | **None (public)** |
+| GET | `/cxm-transaction-chat-assistant/trans-log/{info_type}/{info_values}/search:read` | Alias path cũ của endpoint trên | **None (public)** |
 
-**Lưu ý bảo mật**: endpoint chatbot là endpoint duy nhất trong nhóm không yêu cầu Bearer token — cần giới hạn đúng field trả về để tránh lộ thông tin nhạy cảm ngoài phạm vi cần thiết.
+Ngoài ra còn 8 endpoint `GET .../bank-connector/{bank-code,bank-connector-code,sub-trans-type,trans-status,status,app-name,refund-status,payment-channel}:read` (Bearer) — trả danh mục tham chiếu dùng cho hiển thị.
+
+**Lưu ý bảo mật**: endpoint chatbot (và alias path cũ) là các endpoint duy nhất trong nhóm không yêu cầu Bearer token — cần giới hạn đúng field trả về để tránh lộ thông tin nhạy cảm ngoài phạm vi cần thiết.
 
 # Test
 
@@ -111,6 +119,19 @@ PRD: <https://support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
 - Đảm bảo endpoint public (chat assistant) **chỉ trả về thông tin cần thiết** cho use case chatbot, không leak toàn bộ chi tiết giao dịch nhạy cảm (rủi ro bảo mật vì đây là endpoint không auth).
 - Giao dịch Bundle/Multi-Bill dễ gây nhầm lẫn khi CS chưa phân biệt được GD chính vs GD con — test cả 2 chiều tra cứu (từ Bundle ra sub-transactions, và ngược lại từ sub-transaction ra Bundle gốc).
 - Đối chiếu dữ liệu giữa TPE Trans Log (`pe-trans`) và Transaction History (TiDB, domain User) khi cả 2 cùng hiển thị 1 giao dịch — kiểm tra tính nhất quán nếu CS/QC có truy cập cả 2 nguồn.
+
+# Regression test
+
+## Checklist regression — TPE - Thông tin giao dịch
+
+Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi phục vụ riêng **Thu hồi tiền** hoặc **Phong tỏa số dư**, vì cả 3 dùng chung service này).
+
+- **Tra cứu 4 loại `InfoType`** (TransID/UserID/AppUser/AppTransID) vẫn trả đúng log giao dịch từ `pe-trans`; filter `start_time`/`end_time`/`pmc_id` vẫn đúng phạm vi.
+- **Giao dịch Multi-Bill/Bundle**: tra cứu 2 chiều (từ Bundle ra giao dịch con qua `RefTransID`, và ngược lại) vẫn khớp đúng `bundle_trans_id` — không bị lệch sau khi đổi logic phân biệt AppID.
+- **Bank Connector & log hoàn tiền**: `bank-connector/trans-log:read` và `refund-log:read` vẫn trả đúng danh mục tham chiếu (mã ngân hàng, loại giao dịch phụ, trạng thái...).
+- **Endpoint public cho chatbot** (`/chat-assistant/trans-log/{info_type}/{info_values}/search:read`): vẫn **không yêu cầu Bearer token** như thiết kế, nhưng verify không vô tình trả thêm field nhạy cảm mới khi có thay đổi ở response chung với endpoint có auth.
+- **Risk/Fraud**: gửi fraud log lên Helios + ghi note Freshdesk (`fraud-freshdesk:create`) vẫn hoạt động đúng; tra kết quả điều tra (`investigate:read`) vẫn trả đúng trạng thái.
+- **Đối chiếu với Transaction History** (domain User, TiDB): dữ liệu vẫn nhất quán giữa 2 nguồn khi cùng hiển thị 1 giao dịch — kiểm tra lại nếu có thay đổi ở tầng đồng bộ dữ liệu.
 
 # Nguồn tài liệu
 

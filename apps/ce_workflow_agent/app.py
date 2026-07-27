@@ -6,7 +6,7 @@ import asyncio
 import markdown
 from pathlib import Path
 
-from fastapi import FastAPI, Request, Depends, Form
+from fastapi import FastAPI, Request, Depends, Form, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import service as svc
 import service_jira as jsvc
-import service_kb as kbsvc
+import service_confluence as csvc
 import service_docs as docsvc
 import assistant
 import llm
@@ -384,45 +384,42 @@ def _title_used(title, used_labels):
 
 
 def _ask_kb(question):
-    context_blocks, sections, confluence_pages = assistant.gather_context(question)
+    context_blocks, confluence_pages = assistant.gather_context(question)
     answer, used_labels = llm.answer_question(question, context_blocks)
 
     if used_labels is None:
         # Model không tuân thủ format khai báo nguồn -> fallback hiển thị hết để không mất thông tin
-        return answer, sections, confluence_pages
+        return answer, confluence_pages
 
-    sections = [s for s in sections if _title_used(s["title"], used_labels)]
     confluence_pages = [p for p in confluence_pages if _title_used(p["title"], used_labels)]
-    return answer, sections, confluence_pages
+    return answer, confluence_pages
 
 
 @app.get("/kb")
 async def kb_ask(request: Request, q: str = "", user: str = Depends(require_login)):
     answer_html = None
-    sections_used = []
     confluence_used = []
     if q:
         try:
-            answer, sections_used, confluence_used = await asyncio.to_thread(_ask_kb, q)
+            answer, confluence_used = await asyncio.to_thread(_ask_kb, q)
             answer_html = markdown.markdown(answer, extensions=["nl2br", "sane_lists", "fenced_code"])
         except llm.LLMError as e:
             flash(request, f"Lỗi hỏi đáp: {e}", "error")
     return render(request, "kb.html", section="kb", q=q, answer_html=answer_html,
-                  sections_used=sections_used, confluence_used=confluence_used)
+                  confluence_used=confluence_used)
 
 
 # ── Test Design Assistant (sinh checklist test từ Jira ticket) ───────────
 
 def _generate_checklist(key):
     issue = jsvc.get_issue(key)
-    context_blocks, sections, confluence_pages = assistant.gather_context(issue["summary"])
+    context_blocks, confluence_pages = assistant.gather_context(issue["summary"])
     checklist, used_labels = llm.generate_test_checklist(issue, context_blocks)
 
     if used_labels is not None:
-        sections = [s for s in sections if _title_used(s["title"], used_labels)]
         confluence_pages = [p for p in confluence_pages if _title_used(p["title"], used_labels)]
 
-    return issue, checklist, sections, confluence_pages
+    return issue, checklist, confluence_pages
 
 
 @app.get("/test-design")
@@ -430,12 +427,11 @@ async def test_design(request: Request, key: str = "", user: str = Depends(requi
     issue = None
     checklist_html = None
     checklist_raw = None
-    sections_used = []
     confluence_used = []
     key = key.strip()
     if key:
         try:
-            issue, checklist_raw, sections_used, confluence_used = await asyncio.to_thread(_generate_checklist, key)
+            issue, checklist_raw, confluence_used = await asyncio.to_thread(_generate_checklist, key)
             checklist_html = markdown.markdown(checklist_raw, extensions=["nl2br", "sane_lists", "fenced_code"])
         except jsvc.JiraError as e:
             flash(request, f"Lỗi tải ticket: {e}", "error")
@@ -443,12 +439,26 @@ async def test_design(request: Request, key: str = "", user: str = Depends(requi
             flash(request, f"Lỗi sinh checklist: {e}", "error")
     return render(request, "test_design.html", section="test-design", key=key, issue=issue,
                   checklist_html=checklist_html, checklist_raw=checklist_raw,
-                  sections_used=sections_used, confluence_used=confluence_used)
+                  confluence_used=confluence_used)
 
 
-# ── Main Feature (trang tổng hợp tĩnh từ KB local, không gọi AI) ─────────
+@app.post("/test-design/preview")
+async def test_design_preview(body: str = Form(...), user: str = Depends(require_login)):
+    return {"html": markdown.markdown(body, extensions=["nl2br", "sane_lists", "fenced_code"])}
 
-FEATURE_DOCS_DIR = BASE_DIR.parent / "docs" / "features"
+
+@app.post("/test-design/comment")
+async def test_design_comment(key: str = Form(...), body: str = Form(...), user: str = Depends(require_login)):
+    try:
+        jsvc.add_comment(key, body)
+    except jsvc.JiraError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True}
+
+
+# ── Main Feature (trang tổng hợp tĩnh từ file .md có sẵn, không gọi AI) ─────────
+
+FEATURE_DOCS_DIR = BASE_DIR / "docs" / "features"
 
 MAIN_FEATURES = {
     "outapp-ticket": {
@@ -494,6 +504,80 @@ MAIN_FEATURES = {
 }
 
 
+# Test case regression có cấu trúc (Summary/Test Data/Test Step/Expected Result), hiện chỉ có cho
+# Outapp Ticket. Nút "Run" trên UI CHỈ giả lập kết quả để demo giao diện — không gọi hệ thống thật,
+# không lưu lại (xem ghi chú "kết quả giả lập" trong feature_detail.html).
+REGRESSION_CASES = {
+    "outapp-ticket": [
+        {
+            "id": "TC-01",
+            "summary": "Hash link không dùng lại được sau khi ticket đã Hoàn thành",
+            "test_data": "1 ticket Reset PIN đã xử lý xong, status = Hoàn thành; hash link gốc của ticket đó",
+            "test_steps": [
+                "Lấy hash link đã dùng để submit chứng từ cho ticket đã Hoàn thành",
+                "Truy cập lại chính hash link đó sau khi ticket đã Hoàn thành",
+            ],
+            "expected_result": "Hệ thống từ chối truy cập / báo link không còn hiệu lực, không cho submit lại chứng từ hay xem lại dữ liệu nhạy cảm",
+        },
+        {
+            "id": "TC-02",
+            "summary": "Hash link hết hạn đúng thời điểm cấu hình",
+            "test_data": "1 ticket vừa tạo (Chờ xử lý), hash link còn hạn",
+            "test_steps": [
+                "Tạo ticket mới qua CS Tool, lấy hash link",
+                "Chờ đến sau thời điểm hết hạn cấu hình của hash link",
+                "Truy cập lại hash link đó",
+            ],
+            "expected_result": "Link báo hết hạn đúng thời điểm cấu hình, không cho submit chứng từ sau khi hết hạn",
+        },
+        {
+            "id": "TC-03",
+            "summary": "Bàn giao 'Thanh lý về Ví mới' sang ticket Thu hồi khớp đúng UserID/số tiền",
+            "test_data": "1 ticket Thanh lý số dư, chọn option 'Thanh lý về Ví mới'",
+            "test_steps": [
+                "Xử lý ticket Thanh lý số dư, chọn 'Thanh lý về Ví mới'",
+                "Xác nhận hệ thống tự tạo 1 link Thu hồi kèm hyperlink",
+                "Click vào link Thu hồi vừa tạo, đối chiếu UserID và số tiền với ticket Thanh lý gốc",
+            ],
+            "expected_result": "Chỉ tạo đúng 1 ticket Thu hồi, UserID và số tiền khớp chính xác với ticket Thanh lý số dư gốc",
+        },
+        {
+            "id": "TC-04",
+            "summary": "Race condition khi F5/thao tác lại trong lúc chờ IBFT cập nhật status (~10s)",
+            "test_data": "1 ticket Thanh lý số dư, chọn option 'Thanh lý về Bank'",
+            "test_steps": [
+                "Xử lý ticket, chọn 'Thanh lý về Bank' → Chấp nhận (IBFT bắt đầu chạy)",
+                "Trong lúc hệ thống đang chờ ~10s cập nhật status, F5 trang hoặc bấm Chấp nhận lần nữa",
+                "Đợi hệ thống cập nhật xong, kiểm tra trạng thái & lịch sử giao dịch",
+            ],
+            "expected_result": "Không tạo giao dịch IBFT trùng lặp, ticket chuyển đúng 1 trạng thái cuối cùng nhất quán",
+        },
+        {
+            "id": "TC-05",
+            "summary": "link_update chỉ ghi nhận đúng lần submit hợp lệ gần nhất",
+            "test_data": "1 ticket đang chờ bổ sung chứng từ qua link_update",
+            "test_steps": [
+                "CS tạo link_update yêu cầu bổ sung chứng từ",
+                "User submit chứng từ lần 1 (thiếu/sai định dạng)",
+                "User submit lại lần 2 (đúng định dạng) trước khi CS xử lý",
+            ],
+            "expected_result": "Hệ thống chỉ giữ lại đúng bộ chứng từ của lần submit hợp lệ gần nhất (lần 2), không lẫn dữ liệu lần 1",
+        },
+        {
+            "id": "TC-06",
+            "summary": "Ticket bị từ chối chỉ tạo đúng 1 link submit chứng từ mới, không tạo trùng",
+            "test_data": "1 ticket đang ở bước chờ CS Chấp nhận/Từ chối",
+            "test_steps": [
+                "CS chọn Từ chối, nhập lý do",
+                "Kiểm tra số lượng link submit chứng từ mới được tạo cho ticket",
+                "Thử bấm Từ chối thêm lần nữa (nếu UI cho phép) trên cùng ticket",
+            ],
+            "expected_result": "Mỗi lần từ chối chỉ tạo đúng 1 link submit chứng từ mới tương ứng, không phát sinh link trùng lặp gây nhầm lẫn cho user",
+        },
+    ],
+}
+
+
 MD_EXTENSIONS = ["nl2br", "sane_lists", "fenced_code"]
 
 
@@ -509,15 +593,28 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         doc_sections = docsvc.load_curated_doc(doc_path)
         knowledge_html = markdown.markdown(doc_sections.get("Knowledge", ""), extensions=MD_EXTENSIONS)
         test_html = markdown.markdown(doc_sections.get("Test", ""), extensions=MD_EXTENSIONS)
+        regression_html = markdown.markdown(doc_sections.get("Regression test", ""), extensions=MD_EXTENSIONS)
         sources_html = markdown.markdown(doc_sections.get("Nguồn tài liệu", ""), extensions=MD_EXTENSIONS)
         return render(request, "feature_detail.html", section="kb", slug=slug, feature=feature,
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,
-                      sources_html=sources_html)
+                      regression_html=regression_html, sources_html=sources_html,
+                      regression_cases=REGRESSION_CASES.get(slug, []))
 
-    sections = kbsvc.search_relevant(feature["query"], top_k=3)
-    sections_html = [
-        {"title": s["title"], "body_html": markdown.markdown(s["body"], extensions=MD_EXTENSIONS)}
-        for s in sections
-    ]
+    keywords = " ".join(csvc.extract_keywords(feature["query"])) or feature["query"]
+    try:
+        hits = csvc.search_pages(keywords, limit=3)
+    except csvc.ConfluenceError:
+        hits = []
+    sections_html = []
+    for h in hits:
+        try:
+            page = csvc.get_page_text(h["id"])
+        except csvc.ConfluenceError:
+            continue
+        sections_html.append({
+            "title": page["title"],
+            "url": page["url"],
+            "body_html": markdown.markdown(page["text"], extensions=MD_EXTENSIONS),
+        })
     return render(request, "feature_detail.html", section="kb", slug=slug,
                   feature=feature, curated=False, sections=sections_html)

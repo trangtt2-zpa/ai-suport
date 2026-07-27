@@ -11,7 +11,7 @@ import json
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packages" / "ce_clients"))
 import testlink_api as tla  # noqa: E402  (load_env() chạy khi import)
 
 DEV_KEY = tla.DEV_KEY

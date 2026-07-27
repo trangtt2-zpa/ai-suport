@@ -9,7 +9,7 @@ Giao diện web cho team Customer Experience (CE) của Zalopay — gộp TestLi
 cd /Users/lap15188/Documents/ai-suport
 python3 -m venv .venv        # nếu chưa có virtualenv
 source .venv/bin/activate
-pip install -r ce_workflow_agent/requirements.txt
+pip install -r apps/ce_workflow_agent/requirements.txt
 ```
 
 > Luôn chạy server bằng `.venv/bin/uvicorn` (không dùng `uvicorn` global qua pyenv) — bản FastAPI/Starlette cài trong `.venv` mới tương thích với code hiện tại; dùng nhầm python global có thể lỗi `TypeError: Router.__init__() got an unexpected keyword argument 'on_startup'`.
@@ -37,7 +37,7 @@ WEB_SECRET_KEY=<chuỗi ngẫu nhiên bất kỳ, dùng để mã hoá session c
 
 ```bash
 cd /Users/lap15188/Documents/ai-suport
-.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8800 --app-dir ce_workflow_agent
+.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8800 --app-dir apps/ce_workflow_agent
 ```
 
 Sau đó:
@@ -68,10 +68,9 @@ Nếu muốn có 1 địa chỉ cố định, luôn sẵn sàng (không phụ th
 
 - `service.py` — tái sử dụng logic XML-RPC từ `testlink_api.py` (không đụng vào CLI gốc), trả về dữ liệu thay vì print/exit.
 - `service_jira.py` — tái sử dụng logic REST từ `jira_api.py`, chuẩn hoá dữ liệu (issue, comment) cho template.
-- `service_kb.py` — tra cứu KB local (`references/kb-customer-experience.md`) theo keyword.
-- `service_confluence.py` — tra cứu Confluence (qua `confluence_api.py`), chỉ escalate khi KB local không đủ.
+- `service_confluence.py` — tra cứu Confluence (qua `confluence_api.py`), là nguồn kiến thức CE duy nhất; cache TTL 2 giờ cho search/page.
 - `service_docs.py` — parse các file Markdown tài liệu Main Feature (`# Knowledge` / `# Test` / `# Nguồn tài liệu`).
-- `assistant.py` — điều phối 2 tầng KB local (Tier 1) + Confluence (Tier 2) cho CE Knowledge.
+- `assistant.py` — điều phối gọi Confluence cho CE Knowledge (không còn KB local).
 - `llm.py` — bọc `claude -p` (headless Claude Code), dùng chung cho CE Knowledge và Test Design Assistant.
 - `app.py` — FastAPI app: session login, toàn bộ route.
 - `templates/` — giao diện Jinja2 (không cần build frontend riêng), `templates/tabs/` là các tab con của trang chi tiết Test Plan.
@@ -104,14 +103,11 @@ Nếu chỉ có **1 project** trong TestLink, vào `/` sẽ tự động redirec
 
 ### CE Knowledge (Domain Knowledge Assistant)
 
-`/kb` — hỏi câu hỏi domain CE (kiến trúc, service, PRD). Kiến trúc 2 tầng (`assistant.py` điều phối):
-
-- **Tier 1 — `service_kb.py`**: keyword search theo section trong KB local (không dùng vector DB, KB chỉ ~400 dòng).
-- **Tier 2 — `service_confluence.py`**: chỉ kích hoạt khi KB local không có section nào khớp tiêu đề. Search giới hạn trong space `PD`/`DOCS` để tránh lôi nhầm nội dung nhạy cảm từ space khác.
+`/kb` — hỏi câu hỏi domain CE (kiến trúc, service, PRD). `assistant.py` gọi thẳng `service_confluence.py` — không còn KB local (trước đây có nhưng nội dung chỉ copy tay từ chính Confluence nên bỏ để tránh 2 nguồn lệch nhau). Search giới hạn trong space `PD`/`DOCS` để tránh lôi nhầm nội dung nhạy cảm từ space khác, có cache TTL 2 giờ để câu hỏi lặp lại không tốn round-trip API.
 
 ### Main Features (tài liệu tổng hợp tĩnh)
 
-Sidebar "Main Features" chia 2 nhóm, mỗi trang `/features/{slug}` render sẵn 1 file `.md` trong `docs/features/` ở project root (không gọi AI, không đổi theo câu hỏi):
+Sidebar "Main Features" chia 2 nhóm, mỗi trang `/features/{slug}` render sẵn 1 file `.md` trong `docs/features/` của app này (không gọi AI, không đổi theo câu hỏi):
 
 **CSTool**: Quản lý chứng từ, Phong tỏa số dư, Thu hồi tiền, Thông tin tài khoản, TPE - Thông tin giao dịch
 **Inapp**: Submit ticket, Chatbot, Livechat
@@ -123,7 +119,7 @@ Mỗi file gồm `# Knowledge` (Tổng quan, Kiến trúc & Service, API Endpoin
 `/test-design` — nhập 1 Jira ticket key (vd `PCPOP-152927`) → tự động:
 
 1. Lấy summary/description ticket qua Jira API
-2. Tìm KB local/Confluence liên quan (dùng chung `assistant.gather_context`)
+2. Tìm nội dung Confluence liên quan (dùng chung `assistant.gather_context`)
 3. Gọi LLM sinh checklist theo đúng format chuẩn của team: **1/ Feature test** / **2/ Regression test**
 4. Hiển thị kèm nguồn đã dùng, có nút **📋 Copy** để dán thẳng vào comment Jira
 

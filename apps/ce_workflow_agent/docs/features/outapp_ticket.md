@@ -35,7 +35,7 @@ User (không đăng nhập app)
 ### `owl-out-app-ticket` (BFF)
 
 - **Vai trò**: tiếp nhận request từ web page, validate hash link, điều hướng gRPC tới `owl-out-app-ticket-core`.
-- **Trách nhiệm chính**: xác định loại yêu cầu + trạng thái theo hash link, redirect đúng trang xử lý; nhận upload file/ảnh và stream tới core service.
+- **Trách nhiệm chính**: xác định loại yêu cầu + trạng thái theo hash link, redirect đúng trang xử lý; **gửi/xác thực OTP xác minh SĐT user**; nhận upload file/ảnh và stream tới core service; proxy nội dung SPA từ Web Index.
 
 ### `owl-out-app-ticket-core` (Service lõi)
 
@@ -55,6 +55,9 @@ User (không đăng nhập app)
 | `bim` | Danh sách thẻ/tài khoản ngân hàng liên kết |
 | `master-tool` | Xác thực session + phân quyền CS |
 | `owl-storage` | Lưu trữ file trung gian |
+| `Kafka paylater` | Publish sự kiện đổi SĐT cho Paylater khi xử lý Tái sử dụng điện thoại |
+
+Ngoài ra còn Redis (cache/lock OTP, ticket), RabbitMQ `activity-log` (audit), MinIO `ekycv3` (bucket ảnh eKYC riêng, khác bucket `owl/`), và bên thứ ba Infobip ZNS.
 
 ## Luồng xử lý
 
@@ -68,7 +71,7 @@ User (không đăng nhập app)
 
 ## API Endpoints
 
-Base path: `/out-app-ticket-core` (Bearer/Session trừ khi ghi chú `None`)
+Base path: `/out-app-ticket-core` (Session cookie trừ khi ghi chú `None`)
 
 | Method | Path | Mô tả | Auth |
 |---|---|---|---|
@@ -77,7 +80,8 @@ Base path: `/out-app-ticket-core` (Bearer/Session trừ khi ghi chú `None`)
 | GET | `/api/request-type` | Danh sách loại yêu cầu hỗ trợ | Session |
 | GET | `/api/status` | Danh sách trạng thái ticket | Session |
 | POST | `/api/ticket/create` | Tạo ticket hỗ trợ mới | Session + `create` |
-| POST | `/api/ticket/search` / `/pageable-search` | Tìm ticket | Session + `read` |
+| POST | `/api/ticket/search` / `/pageable-search` | Tìm ticket (2 endpoint: search không phân trang, pageable-search có phân trang) | Session + `read` |
+| POST | `/api/ticket/search/status` | Tìm ticket theo ID và trạng thái | Session |
 | POST | `/api/ticket/export` | Xuất danh sách ticket ra Excel | Session + `export` |
 | GET | `/api/ticket/detail` | Chi tiết ticket | Session + `read` |
 | GET | `/api/ticket/detail/bank-binding` | Ngân hàng liên kết của ticket | Session + `read` |
@@ -85,12 +89,15 @@ Base path: `/out-app-ticket-core` (Bearer/Session trừ khi ghi chú `None`)
 | GET | `/api/ticket/detail/history` | Lịch sử thao tác ticket | Session + `read` |
 | POST | `/api/ticket/update` | Cập nhật trạng thái (approve/reject/pending) | Session + `update` |
 | POST | `/api/ticket/link-update` | Tạo link yêu cầu cập nhật tài liệu | Session + `update` |
+| GET | `/api/ticket/{ticketId}/link-update` | Danh sách link update của ticket | Session + `read` |
+| GET | `/api/link-update/{hashLink}` | Thông tin link update theo hash | Session |
 | POST | `/api/ticket/comment` | Thêm bình luận vào ticket | Session + `update` |
+| POST | `/api/ticket/message-queue` | Trigger gửi ZNS theo batch | Session + `create` |
 | POST | `/api/document/audit` | Audit (duyệt/từ chối) tài liệu đã nộp | Session + `update` |
 | POST | `/api/user-balance/liquidate` | Thanh lý số dư ví | Session + `update` |
 | GET | `/api/file/submit-image/{fileId}` | Tải file tài liệu đã nộp | Session + `read` |
 
-**Authentication**: session cookie (`user_token` PRD / `qc_user_token` QC), validate qua `master-tool.queryJwtUserSession`; authorization qua `master-tool.authorityFilter` theo resource path + permission type.
+**Authentication**: session cookie (`user_token` PRD / `qc_user_token` QC), validate qua `master-tool.queryJwtUserSession`; authorization qua `master-tool.authorityFilter` theo resource path + permission type. Validate thất bại → HTTP 403 (bypass path: `/metrics`, `/health`, `/info`). gRPC nội bộ giữa `owl-out-app-ticket` và `owl-out-app-ticket-core` dùng HMAC-MAC (`clientKey` + `reqDate` + `hashLink`...), chống replay với ngưỡng `reqDate` không vượt quá 600 giây.
 
 ## Database (MariaDB — `owl-out-app-ticket-core`)
 
@@ -158,6 +165,21 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
 - **link_update** (CS yêu cầu bổ sung chứng từ) — test case user không submit lại đúng hạn, submit sai định dạng, hoặc submit nhiều lần liên tiếp; verify chỉ lần submit hợp lệ gần nhất được ghi nhận.
 - Mọi thao tác approve/reject/link_update phải được ghi đầy đủ vào `ticket_history` — test để đảm bảo audit trail không bị thiếu khi tra soát sau này.
 - Ticket từ chối phải tự tạo đúng 1 link submit chứng từ mới — test không tạo trùng nhiều link cho cùng 1 ticket gây nhầm lẫn cho user.
+
+# Regression test
+
+## Checklist regression — Outapp Ticket (Out-App Ticket Management)
+
+Chạy lại khi có thay đổi ở `owl-out-app-ticket`, `owl-out-app-ticket-core`, hoặc bất kỳ request type nào (vì cả 7 loại dùng chung service lõi).
+
+- **Tạo link submit chứng từ**: tạo thành công link submit chứng từ cho 7 loại ticket.
+- **User cung cấp chứng từ**: cung cấp chứng từ thành công cho 7 loại ticket
+- **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý
+case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
+- **Race condition Thanh lý về Bank (IBFT)**: độ trễ ~10s chờ update status vẫn được xử lý đúng nếu CS thao tác lại hoặc user F5/thoát trang giữa chừng.
+- **link_update**: user không submit đúng hạn, submit sai định dạng, hoặc submit nhiều lần — vẫn chỉ ghi nhận đúng 1 lần submit hợp lệ gần nhất.
+- **Audit trail**: mọi thao tác approve/reject/link_update vẫn được ghi đầy đủ vào `ticket_history`, không bị thiếu sau khi thêm field/luồng mới.
+- **Không tạo trùng link**: ticket bị từ chối vẫn chỉ tạo đúng 1 link submit chứng từ mới cho mỗi lần từ chối.
 
 # Nguồn tài liệu
 

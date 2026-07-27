@@ -18,15 +18,6 @@
   <h3>Trả lời</h3>
   <div class="answer-prose">{{ answer_html | safe }}</div>
 
-  {% if sections_used %}
-  <h3>Section KB local đã dùng</h3>
-  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
-    {% for s in sections_used %}
-    <span class="badge">{{ s.title }}</span>
-    {% endfor %}
-  </div>
-  {% endif %}
-
   {% if confluence_used %}
   <h3>Trang Confluence đã tra cứu</h3>
   <div style="display:flex; flex-direction:column; gap:6px;">

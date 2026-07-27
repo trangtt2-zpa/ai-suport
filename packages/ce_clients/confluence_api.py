@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def load_env():
-    env_path = Path(__file__).parent / ".env"
+    env_path = Path(__file__).resolve().parent.parent.parent / ".env"
     if env_path.exists():
         for line in env_path.read_text().splitlines():
             line = line.strip()

@@ -105,6 +105,12 @@ inapp-support (chạy job định kỳ)
 | POST | `/support/submit-sim-recycle-ticket` | Tạo ticket thu hồi SIM |
 | GET | `/support/verify-existing-sim-recycle-ticket` | Kiểm tra ticket thu hồi SIM đang mở |
 | POST | `/support/add-campaign-event` | Thêm sự kiện campaign |
+| GET | `/support/delete-campaign-event` | Xóa sự kiện campaign |
+| POST | `/support/update-prioritize-event` | Cập nhật độ ưu tiên sự kiện campaign |
+| POST | `/support/update-event/{eventId}` | Cập nhật thông tin sự kiện campaign |
+| GET | `/support/update-ticket` | Tự động cập nhật trạng thái ticket (internal, riêng trên `inapp-ticket` — cần làm rõ quan hệ với job auto-update của `inapp-support` bên dưới) |
+| GET | `/support/re-commit-failed-ticket` | Retry các ticket submit thất bại (`FailedSubmitTicket`) |
+| GET | `/support/get-failed-ticket` | Lấy danh sách ticket submit thất bại |
 | POST | `/freshdesk/{ticketID}/update` | **Webhook**: Freshdesk cập nhật trạng thái ticket |
 | POST | `/freshdesk/{ticketID}/comments` | **Webhook**: Freshdesk thêm comment từ agent |
 | POST | `/freshdesk/create-ticket` | **Webhook**: Freshdesk tạo ticket trên hệ thống ZaloPay |
@@ -119,7 +125,7 @@ inapp-support (chạy job định kỳ)
 
 ### Authentication & Authorization
 
-- **Endpoint ZPI-facing** (`/ticket/support/*`, `/ticket/create-failed-bank-mapping-ticket`): **miễn xác thực** ở tầng application — bảo mật dựa vào network (chỉ gọi được từ ZPI internal gateway).
+- **Endpoint ZPI-facing** (`/ticket/support/*`, `/ticket/create-failed-bank-mapping-ticket`, `/ticket/metrics`, `/ticket/tickets`): **miễn xác thực** ở tầng application — bảo mật dựa vào network (chỉ gọi được từ ZPI internal gateway).
 - **Webhook Freshdesk** (`/freshdesk/*`): yêu cầu header `apiKey` tĩnh khớp `access.info.apiKeys`.
 - **Không có RBAC/HMAC/replay protection** ở tầng application — an ninh phụ thuộc hoàn toàn vào network boundary + API key tĩnh.
 
@@ -144,6 +150,9 @@ inapp-support (chạy job định kỳ)
 - MySQL `refundlog` — đọc log hoàn tiền/giao dịch từ BC
 - MongoDB `inapp-ticket` — ảnh đính kèm ticket/comment dạng binary
 - MinIO `statics-supportcenter` / `um` — lưu ảnh đính kèm & đọc ảnh profile user
+- Redis `zalopay` — distributed lock, tránh xử lý trùng ticket giữa các pod (`inapp-ticket`) và tránh chạy trùng scheduled job (`inapp-support`)
+
+**Lưu ý**: `inapp-support` cũng truy cập trực tiếp (SQL) vào các bảng `Ticket`/`Comment`/`Rating` để thực hiện job auto-update trạng thái, không thông qua API của `inapp-ticket` — thay đổi schema cần đánh giá tác động cả 2 service.
 
 **Lưu ý bảo mật**: không có encryption ở tầng application.
 
@@ -152,6 +161,8 @@ inapp-support (chạy job định kỳ)
 ## Quy trình test/check
 
 QC: <https://socialdev.zalopay.vn/spa/v2/faq>
+STG: <https://socialstg.zalopay.vn/spa/v2/faq>
+PRD: <https://social.zalopay.vn/spa/v2/faq>
 
 ### A. Tạo ticket (submit) từ app
 
@@ -192,6 +203,20 @@ QC: <https://socialdev.zalopay.vn/spa/v2/faq>
 - Webhook Freshdesk dùng **API key tĩnh, không có HMAC/replay protection** — test riêng khả năng replay request cũ nếu cần đánh giá bảo mật kỹ hơn.
 - Đồng bộ 2 chiều Freshdesk ↔ inapp-ticket dễ lệch trạng thái nếu 1 chiều fail — test các case mất kết nối tạm thời tới Freshdesk.
 - Luồng promotion event (`PromotionEvent`) dùng để phân loại ticket theo campaign — verify ticket tạo trong thời gian campaign active được gắn đúng loại.
+
+# Regression test
+
+## Checklist regression — Submit ticket (In-App Ticket)
+
+Chạy lại khi có thay đổi ở `inapp-ticket`, `inapp-support`, hoặc luồng đồng bộ Freshdesk (kể cả thay đổi ở service khác có ghi field Freshdesk dùng chung, ví dụ hook AI set `cf_cs_manual`).
+
+- **Tạo ticket cơ bản**: `create-support-ticket`, ticket lỗi mapping ngân hàng, ticket thu hồi SIM vẫn tạo đúng status `NEW(0)` và mirror sang Freshdesk thành công như trước.
+- **Đồng bộ 2 chiều Freshdesk ↔ inapp-ticket**: webhook `/freshdesk/{ticketID}/update` và `/freshdesk/{ticketID}/comments` vẫn cập nhật đúng trạng thái/comment nội bộ sau khi có thay đổi liên quan đến field/luồng khác trên cùng ticket Freshdesk.
+- **Job tự động chuyển trạng thái** (`inapp-support`, mỗi 2h): `CLOSE → RESOLVED` (120h), `RESOLVED → DONE` (168h) vẫn chạy đúng lịch, không bị ảnh hưởng bởi các trường mới thêm vào bản ghi ticket.
+- **Reopen** sau khi rating "chưa giải quyết" vẫn đưa ticket về đúng `START_PROCESSING`, không bị kẹt ở `RESOLVED`/`DONE`.
+- **Quota tạo ticket & rate limit comment/ngày** vẫn áp dụng đúng như trước, không bị nới/lỏng do thay đổi không liên quan.
+- Nếu có service khác (ví dụ AI hook) ghi thêm field custom lên cùng ticket Freshdesk (`cf_cs_manual`...): verify việc ghi field đó **không đè/mất** dữ liệu ticket hiện có (status, comment, chứng từ) và không làm gãy webhook đồng bộ ngược lại `inapp-ticket`.
+- **Webhook Freshdesk** vẫn yêu cầu đúng header `apiKey` tĩnh — verify không bị nới lỏng auth khi thêm luồng cập nhật mới vào Freshdesk.
 
 # Nguồn tài liệu
 

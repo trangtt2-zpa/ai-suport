@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ feature.title }} — CE Agent{% endblock %}
+{% block content %}
+<p><a href="/kb">← CE Knowledge</a></p>
+<h1>{{ feature.title }}</h1>
+
+{% if curated %}
+<div class="tabs">
+  <a href="#" class="active" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
+  <a href="#" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test</a>
+  <a href="#" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
+</div>
+
+<div class="card" id="knowledge-section">
+  <h2>📚 Knowledge</h2>
+  <div class="answer-prose">{{ knowledge_html | safe }}</div>
+</div>
+
+<div class="card" id="test-section" style="display:none">
+  <h2>🧪 Test</h2>
+  <div class="answer-prose">{{ test_html | safe }}</div>
+</div>
+
+<div class="card" id="regression-section" style="display:none">
+  <h2>🔁 Regression test</h2>
+  <div class="answer-prose">{{ regression_html | safe }}</div>
+
+  {% if regression_cases %}
+  <h3 style="margin-top:24px">Test case</h3>
+  <p style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px;">
+    ⚠️ Nút <strong>Run</strong> bên dưới chỉ <strong>giả lập kết quả để demo giao diện</strong> — không gọi hệ thống CS Tool thật, không phản ánh trạng thái thực tế, và không được lưu lại.
+  </p>
+
+  {% for tc in regression_cases %}
+  <div class="card" style="margin-bottom:12px; background:var(--sunken)">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap">
+      <div><span class="badge">{{ tc.id }}</span> <strong>{{ tc.summary }}</strong></div>
+      <div style="display:flex; align-items:center; gap:8px; flex-shrink:0">
+        <span id="tc-status-{{ tc.id }}" class="tc-status" style="font-size:12.5px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--border); color:var(--muted)">Chưa chạy</span>
+        <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')">▶ Run</button>
+      </div>
+    </div>
+    <table style="margin-top:10px; font-size:13px">
+      <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Test Data</td><td style="border:none">{{ tc.test_data }}</td></tr>
+      <tr><td class="muted" style="vertical-align:top; border:none">Test Step</td><td style="border:none">
+        <ol style="margin:0; padding-left:18px">{% for step in tc.test_steps %}<li>{{ step }}</li>{% endfor %}</ol>
+      </td></tr>
+      <tr><td class="muted" style="vertical-align:top; border:none">Expected Result</td><td style="border:none">{{ tc.expected_result }}</td></tr>
+      <tr><td class="muted" style="vertical-align:top; border:none">Actual Result</td><td style="border:none" id="tc-actual-{{ tc.id }}">—</td></tr>
+    </table>
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+
+<script>
+  function showFeatureTab(e, name) {
+    e.preventDefault();
+    document.querySelectorAll('.tabs a[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+    ['knowledge', 'test', 'regression'].forEach(id => {
+      document.getElementById(id + '-section').style.display = (id === name) ? '' : 'none';
+    });
+    return false;
+  }
+
+  const REGRESSION_CASES = {{ (regression_cases or []) | tojson }};
+
+  function runTestCase(id) {
+    const tc = REGRESSION_CASES.find(c => c.id === id);
+    const statusEl = document.getElementById('tc-status-' + id);
+    const actualEl = document.getElementById('tc-actual-' + id);
+    const btn = document.getElementById('tc-btn-' + id);
+    btn.disabled = true;
+    statusEl.textContent = '⏳ Đang chạy (giả lập)...';
+    statusEl.style.background = 'var(--border)';
+    statusEl.style.color = 'var(--muted)';
+    setTimeout(() => {
+      const pass = Math.random() < 0.8;
+      if (pass) {
+        actualEl.textContent = tc.expected_result;
+        statusEl.textContent = '✅ Pass (giả lập)';
+        statusEl.style.background = 'var(--success-soft)';
+        statusEl.style.color = 'var(--success)';
+      } else {
+        actualEl.textContent = 'Kết quả khác kỳ vọng — cần kiểm tra lại (lỗi mô phỏng cho mục đích demo)';
+        statusEl.textContent = '❌ Fail (giả lập)';
+        statusEl.style.background = 'var(--danger-soft)';
+        statusEl.style.color = 'var(--danger)';
+      }
+      btn.disabled = false;
+      btn.textContent = '↻ Run lại';
+    }, 700);
+  }
+</script>
+
+{% if sources_html %}
+<div class="card">
+  <h3>Nguồn tài liệu</h3>
+  <div class="answer-prose" style="font-size:13px">{{ sources_html | safe }}</div>
+</div>
+{% endif %}
+
+{% else %}
+{% for s in sections %}
+<div class="card">
+  <h3>{{ s.title }}</h3>
+  {% if s.url %}<p class="muted" style="margin:0 0 8px"><a href="{{ s.url }}" target="_blank" rel="noopener">🔗 Xem trên Confluence</a></p>{% endif %}
+  <div class="answer-prose">{{ s.body_html | safe }}</div>
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">Không tìm thấy nội dung liên quan trên Confluence.</p>
+</div>
+{% endfor %}
+{% endif %}
+
+<div class="card">
+  <p class="muted" style="margin:0">Cần thông tin sâu hơn hoặc câu hỏi cụ thể? Dùng <a href="/kb?q={{ (feature.title ~ ' là gì, quy trình thế nào?') | urlencode }}">CE Knowledge</a> để hỏi trực tiếp.</p>
+</div>
+{% endblock %}

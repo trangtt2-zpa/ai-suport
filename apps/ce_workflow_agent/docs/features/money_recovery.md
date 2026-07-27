@@ -55,7 +55,7 @@ Thực thi thu tiền về ví
 
 
 - **Vai trò**: service backend CXM Tool xử lý thu hồi tiền, phong tỏa/mở phong tỏa, hoàn tiền, tra cứu lịch sử giao dịch, phát hiện gian lận.
-- **Tech stack**: Go 1.19, go-framework/core, gRPC-gateway, GORM, Sarama (Kafka), go-redis, amqp091-go.
+- **Tech stack**: Go 1.19, go-framework/core, cxm-http-server, gRPC-gateway, GORM, Sarama (Kafka), go-redis, amqp091-go.
 - **Trách nhiệm với Thu hồi tiền**: quản lý quy trình nhiều bước với **phê duyệt đa cấp** (trưởng bộ phận → trưởng phòng vận hành → kế toán trưởng → CEO), hỗ trợ bulk action qua Excel.
 - Publish fraud log lên **Risk Platform (Helios)**, ghi note vào ticket **Freshdesk**.
 
@@ -195,7 +195,7 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/req
 1. Từ Table Listing → bấm **"Tạo yêu cầu hàng loạt"** → mở modal upload file.
 2. Download **template**, `Bulk ID` tự generate theo format `RECALL_{timestamp}`.
 3. Điền danh sách theo template — chỉ đọc **sheet đầu tiên**. Các cột: Loại yêu cầu, Bộ phận yêu cầu, Mã giao dịch (không bắt buộc); **UserID cần thu hồi**, **UserID nhận tiền**, **Số tiền thu hồi**, **Loại thu hồi**, **Mô tả chi tiết giao dịch** (map field `reason`) — **bắt buộc**; Chứng từ đi kèm, Ghi chú, Phòng ban/Merchant gây lỗi, Ngày giao dịch — không bắt buộc.
-4. Submit → kỳ vọng: hệ thống báo đã gửi file, **kết quả phản hồi qua email** (danh sách upload + trạng thái thành công/thất bại + `ticketId` nếu thành công hoặc mã lỗi nếu thất bại) — **dòng lỗi không chặn các dòng còn lại xử lý tiếp**.
+4. Submit → kỳ vọng: hệ thống báo đã gửi file, **kết quả phản hồi qua email** (danh sách upload + trạng thái thành công/thất bại + `ticketId` nếu thành công hoặc trạng thái xử lý nếu thất bại, verify thực tế field trả về là trạng thái hay mã lỗi cụ thể) — **dòng lỗi không chặn các dòng còn lại xử lý tiếp**. *(PRD từng ghi nhận cột "Loại thu hồi" trong file bulk chưa được implement ở sprint 12B — cần verify hiện tại field này đã hoạt động đúng hay chưa.)*
 
 
 ### C. Approve / Reject (đơn lẻ) — liên hệ với Freeze Balance
@@ -206,6 +206,7 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/req
 3. Case **số tiền có thể thu hồi thực tế < số tiền cần thu hồi**:
   - Hệ thống **mở toàn bộ phong tỏa** liên quan
   - **Thu hồi** đúng số tiền yêu cầu
+  - Trước khi phong tỏa lại phần chênh lệch, hệ thống yêu cầu **confirm** (xác nhận) — verify bước confirm hiển thị đúng trước khi submit
   - **Phong tỏa lại phần chênh lệch** (Số dư ví − Số tiền thu hồi), loại **Phong tỏa âm**, **không gửi ZNS**, mô tả "Phong tỏa do ticket [ID ticket thu hồi]"
 4. Case **recall thất bại** (kết quả ≠ `SUCCESS`): kỳ vọng hệ thống **tự động phong tỏa lại** lệnh gỡ phong tỏa trước đó (rollback an toàn) và ghi log history — cần verify kỹ đây là điểm rủi ro cao nếu rollback không đúng.
 5. Sau mỗi bước duyệt → verify `recallProgress` được ghi đúng (approveBy, step, status, comment).
@@ -230,6 +231,20 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/req
 - Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
 - Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
 
+
+# Regression test
+
+## Checklist regression — Thu hồi tiền (Recover Money)
+
+Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
+
+- **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
+- **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.
+- **Rollback khi recall fail**: kết quả ≠ `SUCCESS` vẫn tự động phong tỏa lại lệnh gỡ phong tỏa trước đó, không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
+- **Bulk approve**: gặp lỗi vẫn dừng đúng các ticket tiếp theo trong cùng batch + bắn alert MS Teams, không âm thầm tiếp tục xử lý sau lỗi.
+- **HMAC-SHA256** cho `owl-regain-middleware` (`create-order`, `submit-trans`...) vẫn bị từ chối đúng khi chữ ký sai/`reqDate` hết hạn — verify không bị nới lỏng khi thêm luồng gọi mới (ví dụ `compact-submit-regain-no-trans`).
+- **Phân quyền theo cấp phê duyệt** (trưởng bộ phận → ... → CEO): user vẫn chỉ thấy/xử lý được đúng ticket ở bước phê duyệt tương ứng với role của mình.
+- **Fraud log lên Risk Platform (Helios) + Freshdesk**: vẫn ghi note đúng ticket khi recall liên quan gian lận, không bị bỏ sót sau khi refactor.
 
 # Nguồn tài liệu
 

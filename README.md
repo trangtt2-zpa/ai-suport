@@ -172,7 +172,7 @@ Ai comment gần nhất trên trang PRD Out-App Ticket Management?
 
 Gọi `/testlink-ce` hoặc mô tả yêu cầu liên quan đến TestLink — skill tự nhận diện ý định.
 
-Script backend: `testlink_api.py` (đọc credentials từ `.env`).
+Script backend: `packages/ce_clients/testlink_api.py` (đọc credentials từ `.env`).
 
 **Ví dụ:**
 
@@ -205,18 +205,18 @@ Audit CI/CD coverage cho plan ID 123
 ai-suport/
 ├── .claude/
 │   └── settings.json          # Cấu hình Claude Code
-├── docs/
-│   ├── features/               # Tài liệu tổng hợp từng tính năng CE (Main Features)
-│   └── release-readiness-*.md  # Báo cáo release readiness
+├── apps/
+│   └── ce_workflow_agent/      # Web app "CE Agent" (FastAPI) — kèm docs/features/ riêng của app
+├── packages/
+│   └── ce_clients/
+│       ├── testlink_api.py    # Script backend cho TestLink CE
+│       ├── jira_api.py        # Script backend cho Jira CE
+│       └── confluence_api.py  # Script backend cho Confluence
 ├── skills-export/
 │   ├── ce-knowledge-base.skill # Custom skill tra cứu KB CE
 │   ├── jira-ce.skill           # Custom skill Jira CE
 │   ├── confluence-ce.skill     # Custom skill tìm kiếm Confluence CE
 │   └── testlink-ce.skill       # Custom skill TestLink CE
-├── testlink_api.py            # Script backend cho TestLink CE
-├── jira_api.py                # Script backend cho Jira CE
-├── confluence_api.py          # Script backend cho Confluence
-├── ce_workflow_agent/          # Web app "CE Agent" (FastAPI)
 ├── .mcp.json                  # Cấu hình MCP servers
 ├── .env                       # Credentials (không commit)
 ├── .gitignore

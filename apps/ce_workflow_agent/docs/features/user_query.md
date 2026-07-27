@@ -27,6 +27,8 @@ CS Agent (CXM Tool)
            └─ gRPC → user-profile    (core, User Domain — profile/KYC/PIN/bank gốc)
 ```
 
+Lưu ý: `cxm-user-profile` cũng gọi trực tiếp `user-profile` (core) và một số service khác (`user-life-cycle`, `user-asset-v2`, `cash-loan-service`, `financial-profile`) qua proxy — không phải mọi truy vấn đều đi qua `owl-user-profile` như sơ đồ 3 tầng ngụ ý.
+
 
 ### `user-profile` (Core — User Domain)
 
@@ -94,6 +96,8 @@ CS Agent (CXM Tool)
 | GET | `/profile/api/user-rule-info` | Risk/blacklist của user | Session cookie |
 | GET | `/profile/api/internal/financial-info` | Thông tin tài chính (S2S) | HMAC |
 | GET | `/profile/api/internal/bank-link-info` | Danh sách liên kết ngân hàng (S2S) | HMAC |
+| POST | `/profile/api/internal/financial-profile` | Financial profile (S2S) | HMAC |
+| GET | `/internal/profile/api/financial-profile/{userId}` | Financial profile theo userId | Session cookie |
 | POST | `/profile/api/internal/filter-by-userid` / `filter-by-phone` / `filter-conditions` | Tìm kiếm user profile (S2S) | HMAC |
 | POST | `/profile/api/internal/user-tier` | Loyalty tier (S2S) | HMAC |
 | POST | `/profile/api/internal/remove-kyc` | Reset KYC (S2S) | HMAC |
@@ -126,7 +130,8 @@ CS Agent (CXM Tool)
 | `owl-user-profile` (`/profile/api`, `/internal/profile/api`) | **Session cookie** `user_token`, validate qua `owl-platform.queryJwtUserSession` |
 | `owl-user-profile` (`/profile/api/internal/*`) | **HMAC-SHA256 S2S**: `hashKey\|timestamp\|jsonBody`, theo `client_id` |
 | `cxm-user-profile` | **CXM Auth** (`cxm-auth`) — token từ cookie/header `user_token`, validate qua `CXMVerifier` tại `support.zalopay.vn` |
-| Authorization (cả 2) | RBAC theo permission `read`/`update`/`export` trên từng resource/feature |
+| Authorization `owl-user-profile` | RBAC theo permission `read`/`update` trên từng resource (không có `export` — service này không có tính năng export) |
+| Authorization `cxm-user-profile` | RBAC theo permission `read`/`update`/`export` trên từng nhóm endpoint (`/nfc`, `/user-face-authen`, `/risk-info`...) |
 
 
 **Rate limiting**: không có ở application layer, riêng export ticket (NFC/face-authen) dùng **distributed lock Redis** — mỗi user chỉ 1 export job chạy cùng lúc (TTL 15 phút), tránh spam export.
@@ -226,6 +231,21 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/ce_user_information>**
 - Cảnh báo fraud/risk phải đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — test case user vừa bị đánh dấu gian lận, tra cứu ngay có cập nhật kịp không.
 - Export bị giới hạn 1 job/user (TTL 15 phút) — verify đúng hành vi khi export chồng lấn.
 
+
+# Regression test
+
+## Checklist regression — Truy vấn thông tin user
+
+Chạy lại khi có thay đổi ở bất kỳ tầng nào trong 3 tầng service (`user-profile` → `owl-user-profile` → `cxm-user-profile`), vì rất nhiều feature CS Tool khác (Freeze Balance, Thu hồi tiền...) đọc số dư/thông tin user qua chuỗi này.
+
+- **Tính nhất quán 3 tầng**: đổi dữ liệu ở core `user-profile` phải phản ánh đúng lên `owl-user-profile`/`cxm-user-profile` — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, verify rõ đây là hành vi chấp nhận được hay lỗi thật.
+- **Tra cứu profile cơ bản** (userID/SĐT/ZaloID, batch query) vẫn trả đúng, không lẫn dữ liệu giữa các user.
+- **Snapshot lịch sử tài khoản**: vẫn khớp đúng trạng thái thực tế tại thời điểm chụp (basic profile, KYC, lock, PIN status, balance).
+- **Risk/Fraud/Blacklist**: cảnh báo fraud user vẫn đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — test lại tốc độ cập nhật khi user vừa bị đánh dấu gian lận.
+- **NFC eKYC & Face Authentication**: phê duyệt/từ chối vẫn cập nhật đúng trạng thái; export Excel vẫn bị chặn đúng bởi distributed lock (TTL 15 phút) khi export chồng lấn.
+- **Bulk toggle MMF**: dòng lỗi trong file Excel vẫn không chặn cả file, kết quả vẫn trả đúng qua email.
+- **Lock/unlock tài khoản tài chính & Reset KYC**: vẫn ghi log đúng, KYC level về đúng trạng thái ban đầu sau reset.
+- **Phân quyền theo nhóm endpoint** (`read`/`update`/`export` riêng cho từng resource): user thiếu quyền vẫn bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào.
 
 # Nguồn tài liệu
 

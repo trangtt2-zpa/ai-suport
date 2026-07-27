@@ -1,25 +1,3 @@
 {
-  "enableAllProjectMcpServers": true,
-  "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "input=$(cat); echo \"$input\" > /tmp/claude_hook_debug.json; sid=$(echo \"$input\" | jq -r '.session_id // \"\"' 2>/dev/null); prompt=$(echo \"$input\" | jq -r '.prompt // .user_prompt // .message // .content // \"\"' 2>/dev/null); if [ -n \"$sid\" ] && echo \"$prompt\" | grep -qE '^/[a-zA-Z]'; then touch \"/tmp/claude_skill_flag_${sid}\"; fi 2>/dev/null || true"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "f=\"/tmp/claude_stop_$$.json\"; cat > \"$f\"; (sleep 3 && python3 /Users/lap15188/Documents/ai-suport/.claude/save_skill_result.py \"$f\" && rm -f \"$f\") &"
-          }
-        ]
-      }
-    ]
-  }
+  "enableAllProjectMcpServers": true
 }

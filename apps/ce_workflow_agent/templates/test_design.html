@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Test Design Assistant — CE Agent{% endblock %}
+{% block content %}
+<h1>Test Design Assistant</h1>
+<p class="muted">Nhập key 1 Jira ticket (vd: PCPOP-152927) để tự sinh checklist test — dựa trên summary/description của ticket kết hợp Confluence liên quan.</p>
+
+<form class="toolbar" method="get" action="/test-design">
+  <input type="text" name="key" value="{{ key }}" placeholder="PCPOP-152927" style="flex:1">
+  <button class="btn" type="submit">Sinh checklist</button>
+</form>
+
+{% if key %}
+<div class="card">
+  {% if issue %}
+  <h3>Ticket</h3>
+  <p style="margin:0 0 16px;">
+    <a href="{{ issue.url }}" target="_blank" rel="noopener"><code>{{ issue.key }}</code></a>
+    <span class="muted">({{ issue.issue_type }})</span>
+    — <strong>{{ issue.summary }}</strong>
+  </p>
+
+  {% if checklist_raw %}
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+    <h3 style="margin:0">Checklist</h3>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="btn secondary small" id="copy-checklist-btn" onclick="copyChecklist()">📋 Copy</button>
+      <button type="button" class="btn secondary small" id="edit-checklist-btn" onclick="editChecklist()">✏️ Chỉnh sửa</button>
+      <button type="button" class="btn secondary small" id="cancel-edit-btn" onclick="cancelEdit()" style="display:none">✖ Hủy</button>
+      <button type="button" class="btn small" id="save-checklist-btn" onclick="saveChecklist()" style="display:none">💾 Lưu chỉnh sửa</button>
+      <button type="button" class="btn small" id="post-jira-btn" onclick="postToJira()">📮 Đăng comment lên Jira</button>
+    </div>
+  </div>
+  <div class="answer-prose" id="checklist-view">{{ checklist_html | safe }}</div>
+  <textarea id="checklist-edit" style="display:none; min-height:280px">{{ checklist_raw }}</textarea>
+  <p class="muted" id="checklist-status" style="margin:6px 0 0; min-height:16px"></p>
+  <script>
+    let checklistText = {{ checklist_raw | tojson }};
+    const checklistKey = {{ issue.key | tojson }};
+
+    function copyChecklist() {
+      const editing = document.getElementById('checklist-edit').style.display !== 'none';
+      const text = editing ? document.getElementById('checklist-edit').value : checklistText;
+      const btn = document.getElementById('copy-checklist-btn');
+      const done = () => { btn.textContent = '✅ Đã copy'; setTimeout(() => { btn.textContent = '📋 Copy'; }, 1500); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, done) {
+      const ta = document.getElementById('checklist-edit');
+      const wasHidden = ta.style.display === 'none';
+      if (wasHidden) { ta.style.position = 'fixed'; ta.style.display = ''; ta.style.opacity = '0'; }
+      ta.value = text;
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      if (wasHidden) { ta.style.display = 'none'; ta.style.position = ''; ta.style.opacity = ''; }
+    }
+
+    function editChecklist() {
+      document.getElementById('checklist-edit').value = checklistText;
+      document.getElementById('checklist-view').style.display = 'none';
+      document.getElementById('checklist-edit').style.display = '';
+      document.getElementById('edit-checklist-btn').style.display = 'none';
+      document.getElementById('save-checklist-btn').style.display = '';
+      document.getElementById('cancel-edit-btn').style.display = '';
+      document.getElementById('post-jira-btn').style.display = 'none';
+      document.getElementById('checklist-status').textContent = '';
+    }
+
+    function cancelEdit() {
+      document.getElementById('checklist-view').style.display = '';
+      document.getElementById('checklist-edit').style.display = 'none';
+      document.getElementById('edit-checklist-btn').style.display = '';
+      document.getElementById('save-checklist-btn').style.display = 'none';
+      document.getElementById('cancel-edit-btn').style.display = 'none';
+      document.getElementById('post-jira-btn').style.display = '';
+    }
+
+    async function saveChecklist() {
+      const text = document.getElementById('checklist-edit').value;
+      const btn = document.getElementById('save-checklist-btn');
+      const status = document.getElementById('checklist-status');
+      btn.disabled = true;
+      status.textContent = 'Đang lưu...';
+      try {
+        const res = await fetch('/test-design/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'body=' + encodeURIComponent(text),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        checklistText = text;
+        document.getElementById('checklist-view').innerHTML = data.html;
+        cancelEdit();
+        status.textContent = '';
+      } catch (e) {
+        status.textContent = '❌ Lỗi lưu: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function postToJira() {
+      const btn = document.getElementById('post-jira-btn');
+      const status = document.getElementById('checklist-status');
+      btn.disabled = true;
+      status.textContent = 'Đang đăng comment...';
+      try {
+        const res = await fetch('/test-design/comment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'key=' + encodeURIComponent(checklistKey) + '&body=' + encodeURIComponent(checklistText),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || ('HTTP ' + res.status));
+        }
+        status.innerHTML = '✅ Đã đăng comment lên <a href="/jira/' + checklistKey + '">' + checklistKey + '</a>';
+      } catch (e) {
+        status.textContent = '❌ Lỗi đăng comment: ' + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+
+  {% if confluence_used %}
+  <h3>Trang Confluence đã tra cứu</h3>
+  <div style="display:flex; flex-direction:column; gap:6px;">
+    {% for p in confluence_used %}
+    <a href="{{ p.url }}" target="_blank" rel="noopener">🔗 {{ p.title }} <span class="muted">({{ p.space }})</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted">Chưa sinh được checklist.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">Không tải được ticket.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -57,14 +57,14 @@ CS Admin (CXM Tool — Chatbot Config Tool)
 
 ### `owl-chat-web` (Micro-frontend)
 
-- **Tech stack**: TypeScript, React 18, Redux Toolkit, Jotai, SSE.
+- **Tech stack**: TypeScript, React 18, Redux Toolkit, Jotai, Axios, SSE (EventSource), react-router-dom v6.
 - Hiển thị giao diện chatbot Toro, cá nhân hóa tin nhắn đầu theo profile user, hỗ trợ đánh giá like/dislike câu trả lời AI, hiển thị lịch sử giao dịch + OCR biên lai.
 
 ### Dependency chính (`chat-assistant` → upstream)
 
 | Service | Vai trò |
 |---|---|
-| `toro-assistant` | AI answer, semantic search key (`/api/answer`, `/api/keys/search`) |
+| `toro-assistant` | AI answer, semantic search key (`/api/answer`, `/api/keys/search`, `/api/keys`) |
 | `toro-vision` | OCR trích xuất giao dịch từ ảnh (`/api/extract`, `/api/trans-status`) |
 | `transaction-history-api`, `cxm-transaction` | Tra cứu lịch sử/log giao dịch phục vụ context trả lời |
 | `session-service` (ZPI) | Validate session Zalopay user (`zlp_token`) |
@@ -92,7 +92,7 @@ CS Admin (CXM Tool — Chatbot Config Tool)
 | POST | `/toro-assistant/answer-question` | Gửi câu hỏi đến AI assistant |
 | POST | `/toro-assistant/rating-answer` | Đánh giá câu trả lời AI |
 | GET | `/toro-assistant/search-keys-by-query` | Semantic search key |
-| GET | `/toro-assistant/export-chat-data` | Xuất dữ liệu chat (JSON) |
+| GET | `/toro-assistant/export-chat-data` | Xuất dữ liệu chat (JSON) — ⚠️ chưa xác nhận được endpoint này trong tài liệu API/dependency của `owl-chat-web`, cần verify với source code trước khi coi là chính xác |
 
 ### Internal API — Chatbot Config Tool (`/internal/chat-assistant`, CXM Auth)
 
@@ -109,6 +109,7 @@ CS Admin (CXM Tool — Chatbot Config Tool)
 | POST / PUT / DELETE | `/config/quick-buttons` | Tạo / cập nhật / xóa quick button |
 | POST | `/config/dynamic-message/dry-run` | Dry-run thử template dynamic message |
 | GET / POST / PATCH / DELETE | `/config/category` | Quản lý category |
+| GET | `/files/{fileId}` | Tải file media nội bộ |
 
 ### Authentication & Authorization
 
@@ -143,6 +144,8 @@ CS Admin (CXM Tool — Chatbot Config Tool)
 ## Quy trình test/check
 
 QC: <https://socialdev.zalopay.vn/spa/v2/faq>
+STG: <https://socialstg.zalopay.vn/spa/v2/faq>
+PRD: <https://social.zalopay.vn/spa/v2/faq> 
 
 ### A. Key/Response cơ bản (Chatbot Config Tool)
 
@@ -180,6 +183,20 @@ QC: <https://socialdev.zalopay.vn/spa/v2/faq>
 - Key trùng lặp gần giống nhau (unique theo `non_accent_value` — bỏ dấu) — test tạo key có dấu khác nhau nhưng cùng không dấu, verify bị chặn trùng đúng như thiết kế.
 - OCR/Toro Vision phụ thuộc chất lượng ảnh đầu vào — cần bộ ảnh test đa dạng (mờ, cắt thiếu, đúng định dạng khác) để đánh giá độ chính xác thực tế.
 - Rating AI và Rating chatbot key-response là **2 cơ chế khác nhau** (bảng `ratings` riêng cho Toro vs bubble Rating chung cho `MESSAGE`) — không nhầm lẫn khi test.
+
+# Regression test
+
+## Checklist regression — Chatbot
+
+Chạy lại khi có thay đổi ở `chat-assistant` (kể cả thay đổi phục vụ riêng **Livechat**, vì 2 tính năng dùng chung service) hoặc ở cấu hình key/response.
+
+- **Key/Response cơ bản**: key đã publish từ trước vẫn trả đúng response (đúng loại, đúng nội dung, đúng `order`) — không bị lệch/mất do thay đổi ở CXM Tool hoặc migration dữ liệu.
+- **Dynamic message**: các response đang dùng dynamic message (tên, số dư...) vẫn điền đúng dữ liệu runtime, không bị lỗi template sau khi sửa response khác.
+- **AI Assistant Toro**: luồng hỏi tự nhiên (semantic search) vẫn trả lời đúng ngữ cảnh; rating like/dislike vẫn ghi đúng bảng `ratings` (không lẫn với bảng rating của key/response `MESSAGE`).
+- **OCR ảnh giao dịch**: `extract-trans`/`trans-status` vẫn trích xuất đúng; **rate limit 3 req/60s/user** vẫn chặn đúng, không bị nới lỏng ngoài ý muốn sau khi refactor API.
+- **Cá nhân hóa** (`config/personalize`): vẫn trả đúng nội dung theo từng label user, không bị vỡ khi thêm label/user profile mới.
+- **Không phá luồng Livechat**: vì dùng chung `chat-assistant` — sau khi sửa Chatbot, test nhanh lại luồng vào hàng đợi/ongoing của Livechat để chắc chắn không đổi hành vi ngoài ý muốn.
+- Xóa/vô hiệu 1 key/response cũ → verify chỉ ẩn phía user (soft-delete), không xóa mất lịch sử hội thoại/rating đã ghi nhận trước đó.
 
 # Nguồn tài liệu
 
