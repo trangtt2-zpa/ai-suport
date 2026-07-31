@@ -31,6 +31,21 @@ class LoadingUiContractTest(unittest.TestCase):
         self.assertIn('data-loading-container-id="kb-results-workspace"', kb)
         self.assertIn('data-loading-container-id="test-design-results-workspace"', design)
         self.assertIn('data-loading-container-id="qtm-results-workspace"', qtm)
+        self.assertIn('action="/quality-time-machine/analyze"', qtm)
+        self.assertIn("Đang chuẩn bị dữ liệu và phân tích rủi ro", qtm)
+        self.assertIn("Bổ sung dữ liệu phân tích", qtm)
+        self.assertIn('<details class="qtm-supplemental" open>', qtm)
+        self.assertIn('name="mr_reference"', qtm)
+        self.assertIn('class="qtm-mr-reference-input"', qtm)
+        self.assertIn('name="change_context"', qtm)
+        self.assertNotIn("GitLab Merge Request · Change intelligence", qtm)
+        self.assertNotIn("Đọc MR và phân tích", qtm)
+        self.assertNotIn("Áp dụng context thủ công", qtm)
+        self.assertNotIn("group/project!IID", qtm)
+        self.assertIn("skip_auto_mr=true", qtm)
+        self.assertIn('id="qtm-impact-graph-board"', qtm)
+        self.assertIn("drawImpactGraph", qtm)
+        self.assertIn("Rủi ro P0/P1 có test đề xuất", qtm)
 
     def test_regression_and_jira_manual_fetches_are_cancellable(self):
         feature = self.read_template("feature_detail.html")
@@ -40,12 +55,14 @@ class LoadingUiContractTest(unittest.TestCase):
         self.assertIn("window.CELoading?.start", design)
         self.assertIn("signal: loadingHandle?.signal", design)
 
-    def test_regression_ui_distinguishes_real_automation_from_simulation(self):
+    def test_each_feature_exposes_scoped_test_data_factory(self):
         feature = self.read_template("feature_detail.html")
-        self.assertIn("Automation thật · API/Browser", feature)
-        self.assertIn("Automation thật · Browser", feature)
-        self.assertIn("Mô phỏng UI · không phải evidence", feature)
-        self.assertIn("không được dùng làm bằng chứng release", feature)
+        self.assertIn("Test Data Factory", feature)
+        self.assertIn('action="/features/{{ slug }}/test-data"', feature)
+        self.assertIn('data-loading-container-id="datatest-section"', feature)
+        self.assertIn("Tạo test data pack", feature)
+        self.assertIn("Đánh dấu đã xác minh", feature)
+        self.assertIn("chưa tạo account/giao dịch/ticket thật", feature)
 
     def test_data_pages_mark_slow_navigation_links(self):
         for name in ("jira_list.html", "plans_list.html", "plan_detail.html"):

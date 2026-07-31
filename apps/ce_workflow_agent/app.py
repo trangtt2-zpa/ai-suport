@@ -2,12 +2,14 @@
 
 import os
 import json
+import re
 import time
 import asyncio
 import subprocess
 import markdown
 from pathlib import Path
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Depends, Form, HTTPException
 from fastapi.responses import RedirectResponse
@@ -27,6 +29,8 @@ import browser_userquery as buqsvc
 import browser_tpe as btpesvc
 import service_quality_time_machine as qtmsvc
 import service_teams as teamsvc
+import service_gitlab as gitsvc
+import service_test_data_factory as tdfsvc
 import assistant
 import llm
 
@@ -508,24 +512,65 @@ async def quality_time_machine(
     key: str = "",
     refresh: bool = False,
     context_id: str = "",
+    skip_auto_mr: bool = False,
     user: str = Depends(require_login),
 ):
     issue = None
     report = None
     feedback = None
     change_context = ""
+    gitlab_auto_detected = False
+    gitlab_auto_source = ""
+    gitlab_auto_reference_count = 0
+    gitlab_auto_error = ""
     key = key.strip().upper()
     if key:
         try:
+            issue_snapshot = None
             if context_id:
                 change_context = qtmsvc.get_change_context(key, context_id) or ""
                 if not change_context:
                     flash(request, "MR/diff context không tồn tại hoặc không thuộc Jira key này.", "error")
+            elif not skip_auto_mr:
+                issue_snapshot = await asyncio.to_thread(jsvc.get_issue, key)
+                mr_references, gitlab_auto_source = (
+                    gitsvc.find_issue_merge_requests(issue_snapshot)
+                )
+                gitlab_auto_reference_count = len(mr_references)
+                if mr_references:
+                    source_label = (
+                        "Impact Analysis"
+                        if gitlab_auto_source == "impact_analysis"
+                        else "comment Jira"
+                    )
+                    if not gitsvc.status()["configured"]:
+                        gitlab_auto_error = (
+                            f"Đã tìm thấy MR trong {source_label} nhưng web app chưa cấu hình "
+                            "GITLAB_API_TOKEN."
+                        )
+                    else:
+                        try:
+                            change_context, _mr = await asyncio.to_thread(
+                                gitsvc.fetch_merge_request_context,
+                                mr_references[0],
+                            )
+                            context_id = await asyncio.to_thread(
+                                qtmsvc.save_change_context,
+                                key,
+                                change_context,
+                                f"{user} (auto {source_label})",
+                            )
+                            gitlab_auto_detected = True
+                        except gitsvc.GitLabMergeRequestError as exc:
+                            gitlab_auto_error = (
+                                f"Đã tìm thấy MR trong {source_label} nhưng không đọc được: {exc}"
+                            )
             issue, report = await asyncio.to_thread(
                 qtmsvc.analyze,
                 key,
                 force_refresh=refresh,
                 change_context=change_context,
+                issue=issue_snapshot,
             )
             feedback = await asyncio.to_thread(
                 qtmsvc.get_feedback,
@@ -534,6 +579,8 @@ async def quality_time_machine(
             )
         except qtmsvc.QualityTimeMachineError as e:
             flash(request, f"Lỗi phân tích pre-mortem: {e}", "error")
+        except jsvc.JiraError as e:
+            flash(request, f"Lỗi tải ticket để tìm GitLab MR trong comment: {e}", "error")
         except llm.LLMError as e:
             flash(request, f"Lỗi Quality Time Machine: {e}", "error")
     return render(
@@ -546,8 +593,15 @@ async def quality_time_machine(
         feedback=feedback,
         learning_metrics=qtmsvc.learning_metrics(),
         teams_status=teamsvc.status(),
+        gitlab_status=gitsvc.status(),
+        gitlab_mr=gitsvc.context_summary(change_context),
+        gitlab_auto_detected=gitlab_auto_detected,
+        gitlab_auto_source=gitlab_auto_source,
+        gitlab_auto_reference_count=gitlab_auto_reference_count,
+        gitlab_auto_error=gitlab_auto_error,
         context_id=context_id if change_context else "",
         change_context=change_context,
+        skip_auto_mr=skip_auto_mr,
     )
 
 
@@ -579,6 +633,75 @@ async def quality_time_machine_sync_teams(
     )
 
 
+@app.post("/quality-time-machine/analyze")
+async def quality_time_machine_analyze(
+    request: Request,
+    issue_key: str = Form(...),
+    mr_reference: str = Form(""),
+    change_context: str = Form(""),
+    existing_context_id: str = Form(""),
+    refresh: str = Form(""),
+    user: str = Depends(require_login),
+):
+    issue_key = issue_key.strip().upper()
+    mr_reference = mr_reference.strip()
+    change_context = change_context.strip()
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]+-\d+", issue_key):
+        flash(request, "Jira key không hợp lệ.", "error")
+        return RedirectResponse(url="/quality-time-machine", status_code=303)
+    if mr_reference and change_context:
+        flash(
+            request,
+            "Chỉ nhập một nguồn bổ sung: GitLab MR URL hoặc context thủ công.",
+            "error",
+        )
+        return RedirectResponse(
+            url=f"/quality-time-machine?{urlencode({'key': issue_key})}",
+            status_code=303,
+        )
+
+    context_id = existing_context_id.strip()
+    try:
+        if mr_reference:
+            context, mr = await asyncio.to_thread(
+                gitsvc.fetch_merge_request_context,
+                mr_reference,
+            )
+            context_id = await asyncio.to_thread(
+                qtmsvc.save_change_context,
+                issue_key,
+                context,
+                user,
+            )
+            flash(
+                request,
+                (
+                    f"Đã đọc GitLab MR !{mr['iid']}: "
+                    f"{mr['collected_files']} file diff được đưa vào phân tích."
+                ),
+            )
+        elif change_context:
+            context_id = await asyncio.to_thread(
+                qtmsvc.save_change_context,
+                issue_key,
+                change_context,
+                user,
+            )
+    except (gitsvc.GitLabMergeRequestError, qtmsvc.QualityTimeMachineError) as exc:
+        flash(request, f"Không thể chuẩn bị dữ liệu phân tích: {exc}", "error")
+        context_id = existing_context_id.strip()
+
+    query = {"key": issue_key}
+    if context_id:
+        query["context_id"] = context_id
+    if refresh == "true":
+        query["refresh"] = "true"
+    return RedirectResponse(
+        url=f"/quality-time-machine?{urlencode(query)}",
+        status_code=303,
+    )
+
+
 @app.post("/quality-time-machine/context")
 async def quality_time_machine_context(
     request: Request,
@@ -606,6 +729,44 @@ async def quality_time_machine_context(
         ),
         status_code=303,
     )
+
+
+@app.post("/quality-time-machine/gitlab-context")
+async def quality_time_machine_gitlab_context(
+    request: Request,
+    issue_key: str = Form(...),
+    mr_reference: str = Form(...),
+    user: str = Depends(require_login),
+):
+    issue_key = issue_key.strip().upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]+-\d+", issue_key):
+        flash(request, "Jira key không hợp lệ.", "error")
+        return RedirectResponse(url="/quality-time-machine", status_code=303)
+    try:
+        context, mr = await asyncio.to_thread(
+            gitsvc.fetch_merge_request_context,
+            mr_reference,
+        )
+        context_id = await asyncio.to_thread(
+            qtmsvc.save_change_context,
+            issue_key,
+            context,
+            user,
+        )
+        flash(
+            request,
+            (
+                f"Đã đọc GitLab MR !{mr['iid']}: "
+                f"{mr['collected_files']} file diff được đưa vào phân tích."
+            ),
+        )
+        redirect_url = (
+            f"/quality-time-machine?key={issue_key}&context_id={context_id}"
+        )
+    except (gitsvc.GitLabMergeRequestError, qtmsvc.QualityTimeMachineError) as exc:
+        flash(request, f"Không thể đọc GitLab MR: {exc}", "error")
+        redirect_url = f"/quality-time-machine?key={issue_key}" if issue_key else "/quality-time-machine"
+    return RedirectResponse(url=redirect_url, status_code=303)
 
 
 @app.post("/quality-time-machine/feedback")
@@ -1065,6 +1226,67 @@ TEST_DATA_GUIDE = {
                          "ghi note Freshdesk.",
             "prep": "Dùng bất kỳ TransID hợp lệ trên QC — bước gửi fraud log không yêu cầu giao "
                     "dịch phải thật sự đáng ngờ để test kỹ thuật.",
+            "qe_contact": None,
+        },
+    ],
+    "submit-ticket": [
+        {
+            "tc_id": "Case 1", "request_type": "Ticket mới và phản hồi đầu tiên", "documented": True,
+            "condition": "User test tạo được ticket NEW; Freshdesk có contact/ticket mirror để "
+                         "kiểm tra chuyển START_PROCESSING sau reply đầu tiên.",
+            "prep": "Chọn user QC hợp lệ, category có cấu hình và bảo đảm kênh đồng bộ Freshdesk hoạt động.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "Case 2", "request_type": "Pending và tạo Jira", "documented": True,
+            "condition": "Ticket đang xử lý có thể chuyển sang trạng thái chờ kỹ thuật/đối tác/BD.",
+            "prep": "Tạo ticket QC, có quyền CS chuyển trạng thái và chuẩn bị project Jira test phù hợp.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "Case 3", "request_type": "Resolved, survey và reopen", "documented": True,
+            "condition": "Ticket RESOLVED còn trong thời gian survey để user đánh giá hoặc reopen.",
+            "prep": "Resolve ticket test nhưng chưa submit survey; giữ user/session tạo ticket ban đầu.",
+            "qe_contact": None,
+        },
+    ],
+    "chatbot": [
+        {
+            "tc_id": "Case 1", "request_type": "Key → MESSAGE/SUGGESTION", "documented": True,
+            "condition": "Có key active với response MESSAGE và SUGGESTION được cấu hình trên QC.",
+            "prep": "Tạo hoặc chọn key test riêng, ghi lại response order và không sửa key dùng chung.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "Case 2", "request_type": "ANSWER_LINK và dynamic form", "documented": True,
+            "condition": "ANSWER_LINK trỏ tới Form ID test còn active và deeplink dùng được trên client test.",
+            "prep": "Tạo form QC với field bắt buộc/tùy chọn rồi gắn Form ID vào key test.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "Case 3", "request_type": "AI Toro / user segment", "documented": True,
+            "condition": "User test có segment/CRM label phù hợp và AI assistant được enable trên môi trường test.",
+            "prep": "Chọn user test đã gắn label; dùng câu hỏi/ảnh test không chứa dữ liệu khách hàng thật.",
+            "qe_contact": None,
+        },
+    ],
+    "livechat": [
+        {
+            "tc_id": "Case 1", "request_type": "Agent available", "documented": True,
+            "condition": "Queue test có ít nhất một agent AVAILABLE để nhận cuộc hội thoại.",
+            "prep": "Đăng nhập agent test vào đúng queue/skill trước khi user bắt đầu live chat.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "Case 2", "request_type": "Waiting queue / agent offline", "documented": True,
+            "condition": "Toàn bộ agent trong queue test BUSY/OFFLINE để tạo trạng thái chờ.",
+            "prep": "Dùng queue QC riêng hoặc chuyển agent test về offline; không tác động queue vận hành thật.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "Case 3", "request_type": "Bot handover và resolve", "documented": True,
+            "condition": "Conversation bắt đầu ở BOT và có trigger chuyển sang WAITING_AGENT/ASSIGNED.",
+            "prep": "Chọn chatbot key có handover, user test và agent test cùng môi trường.",
             "qe_contact": None,
         },
     ],
@@ -1947,6 +2169,203 @@ REGRESSION_CASES = {
             "automated": "single",
         },
     ],
+    # Inapp (submit-ticket/chatbot/livechat) — CHƯA có automation thật (chưa setup Appium/mobile
+    # driver), nên các TC dưới đây CHỈ là placeholder giữ đúng format hiển thị của CSTool
+    # (test_data/test_steps dạng dict, bảng step riêng từng dòng) để dễ chuyển sang automation
+    # thật sau — KHÔNG có key "automated" nên nút "▶ Run" chỉ gọi runTestCase() mô phỏng
+    # Math.random() (giả lập từng dòng step), không tạo execution evidence thật. Nội dung step
+    # lấy từ checklist "Regression test" có sẵn trong docs/features/{submit_ticket,chatbot,
+    # livechat}.md, chưa verify qua app mobile thật.
+    "submit-ticket": [
+        {
+            "id": "TC-01",
+            "summary": "Tạo ticket hỗ trợ cơ bản từ app — verify status NEW và mirror Freshdesk",
+            "highlight": "mirror Freshdesk",
+            "pre_condition": "1 account Zalopay đã đăng nhập trong app, có 1 giao dịch/transID "
+                              "dùng để gắn vào ticket hỗ trợ",
+            "test_data": [
+                {"label": "Loại vấn đề", "value": "1 issue bất kỳ trong /support/issues"},
+                {"label": "TransID", "value": "1 giao dịch thật của user test"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Từ app, chọn loại vấn đề + transID liên quan, gửi tạo ticket "
+                            "(create-support-ticket)",
+                    "expected": "Ticket được tạo với status NEW(0)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Kiểm tra ticket vừa tạo đã mirror sang Freshdesk",
+                    "expected": "Ticket xuất hiện đúng trên Freshdesk, đồng bộ userID/transID/"
+                                "description",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-02",
+            "summary": "Webhook Freshdesk thiếu/sai apiKey bị từ chối, không cho cập nhật trái phép",
+            "highlight": "apiKey",
+            "pre_condition": "1 ticket in-app đang mở sẵn để làm target cho request webhook",
+            "test_data": [
+                {"label": "Endpoint", "value": "POST /freshdesk/{ticketID}/update"},
+                {"label": "Header apiKey", "value": "thiếu hoặc sai giá trị so với access.info.apiKeys"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Gọi webhook cập nhật trạng thái ticket với apiKey thiếu/sai",
+                    "expected": "Request bị từ chối (401/403), trạng thái ticket KHÔNG bị đổi",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-03",
+            "summary": "Job tự động chuyển trạng thái CLOSE → RESOLVED → DONE đúng lịch",
+            "highlight": "CLOSE → RESOLVED → DONE",
+            "pre_condition": "1 ticket ở status CLOSE đã quá 120h, hoặc dùng trigger thủ công "
+                              "/inapp-support/ticket/auto-update để không cần chờ thật",
+            "test_data": [
+                {"label": "Endpoint", "value": "GET /inapp-support/ticket/auto-update"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Trigger thủ công job auto-update thay vì đợi lịch 2h",
+                    "expected": "Ticket CLOSE quá 120h chuyển đúng sang RESOLVED, ticket "
+                                "RESOLVED quá 168h chuyển đúng sang DONE",
+                    "status": "pending",
+                },
+                {
+                    "step": "Kiểm tra bubble đánh giá (rating) trên app sau khi ticket chuyển DONE",
+                    "expected": "Bubble rating tắt đúng lúc ticket DONE",
+                    "status": "pending",
+                },
+            ],
+        },
+    ],
+    "chatbot": [
+        {
+            "id": "TC-01",
+            "summary": "User chọn 1 key có sẵn — verify trả đúng response đã cấu hình",
+            "highlight": "key có sẵn",
+            "pre_condition": "Đã có sẵn ít nhất 1 key/response được publish trên CXM Tool",
+            "test_data": [
+                {"label": "Key", "value": "1 key đã publish sẵn"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Từ chatbot trong app, chọn 1 key có sẵn",
+                    "expected": "Trả đúng response đã cấu hình (đúng loại, đúng nội dung, đúng "
+                                "thứ tự order)",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-02",
+            "summary": "AI Assistant Toro trả lời đúng ngữ cảnh cho câu hỏi tự nhiên (semantic search)",
+            "highlight": "semantic search",
+            "pre_condition": "Không cần điều kiện đặc biệt — hỏi 1 câu tự nhiên không khớp key cứng",
+            "test_data": [
+                {"label": "Câu hỏi", "value": "1 câu hỏi tự nhiên, không khớp key/response có sẵn"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Khởi tạo conversation với Toro, gửi câu hỏi tự nhiên",
+                    "expected": "AI trả lời đúng ngữ cảnh (qua search-keys-by-query), không chỉ "
+                                "khớp từ khóa chính xác",
+                    "status": "pending",
+                },
+                {
+                    "step": "Rate câu trả lời (like/dislike)",
+                    "expected": "Ghi đúng vào bảng ratings (riêng, không lẫn với rating "
+                                "key/response MESSAGE)",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-03",
+            "summary": "OCR ảnh giao dịch (Toro Vision) — verify rate limit 3 req/60s/user",
+            "highlight": "rate limit 3 req/60s",
+            "pre_condition": "1 ảnh giao dịch (screenshot) hợp lệ dùng làm input cho extract-trans",
+            "test_data": [
+                {"label": "Ảnh", "value": "1 screenshot giao dịch hợp lệ"},
+                {"label": "Số request liên tiếp", "value": "4 request trong 60 giây, cùng 1 user"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Gửi liên tiếp 4 request extract-trans trong vòng 60 giây, cùng 1 user",
+                    "expected": "3 request đầu xử lý bình thường, request thứ 4 bị chặn "
+                                "(429 hoặc tương đương)",
+                    "status": "pending",
+                },
+            ],
+        },
+    ],
+    "livechat": [
+        {
+            "id": "TC-01",
+            "summary": "Vào hàng đợi đúng thứ tự FIFO, chuyển sang Ongoing đúng user đầu hàng",
+            "highlight": "hàng đợi",
+            "pre_condition": "Có ít nhất 2 user cùng vào hàng đợi Livechat để verify thứ tự FIFO",
+            "test_data": [
+                {"label": "Số user vào hàng đợi", "value": "2 user liên tiếp"},
+            ],
+            "test_steps": [
+                {
+                    "step": "2 user liên tiếp vào hàng đợi Livechat",
+                    "expected": "Thứ tự hàng đợi đúng FIFO theo idx/startReq",
+                    "status": "pending",
+                },
+                {
+                    "step": "Agent tiếp nhận — kiểm tra user được chuyển sang Ongoing",
+                    "expected": "User đầu hàng đợi được phân phối đúng, conversation mới liên "
+                                "kết đúng fc_conversation_id từ FreshChat",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-02",
+            "summary": "Webhook FreshChat sai chữ ký HMAC/RSA bị từ chối, không cho cập nhật trái phép",
+            "highlight": "chữ ký HMAC/RSA",
+            "pre_condition": "1 conversation Livechat đang mở để làm target cho request webhook",
+            "test_data": [
+                {"label": "Chữ ký webhook", "value": "sai/thiếu so với HMAC-SHA256/RSA cấu hình"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Gửi request webhook FreshChat với chữ ký sai/thiếu",
+                    "expected": "Request bị middleware ValidateWebhook từ chối, dữ liệu "
+                                "conversation KHÔNG bị cập nhật trái phép",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-03",
+            "summary": "Khảo sát NPS chỉ hiển thị đúng 1 lần/phiên sau khi conversation resolved",
+            "highlight": "1 lần/phiên",
+            "pre_condition": "1 conversation Livechat đã được resolve, user quay lại xem lại "
+                              "conversation đó",
+            "test_data": [
+                {"label": "Conversation", "value": "1 conversation đã resolved"},
+            ],
+            "test_steps": [
+                {
+                    "step": "User quay lại conversation đã resolved lần đầu",
+                    "expected": "Hiện khảo sát NPS đúng 1 lần",
+                    "status": "pending",
+                },
+                {
+                    "step": "User quay lại conversation đó thêm lần nữa",
+                    "expected": "KHÔNG hiện lại khảo sát NPS lần thứ 2 trong cùng phiên",
+                    "status": "pending",
+                },
+            ],
+        },
+    ],
 }
 
 
@@ -2020,6 +2439,21 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         flash(request, f"Không tìm thấy tính năng: {slug}", "error")
         return RedirectResponse(url="/kb", status_code=302)
 
+    test_data_guide = TEST_DATA_GUIDE.get(slug, [])
+    try:
+        test_data_factory = tdfsvc.schema_for(slug, test_data_guide)
+    except tdfsvc.TestDataFactoryError:
+        test_data_factory = None
+    test_data_packs = tdfsvc.list_packs(slug) if test_data_factory else []
+    selected_pack_id = request.query_params.get("pack", "").strip()
+    selected_test_data_pack = (
+        tdfsvc.get_pack(slug, selected_pack_id)
+        if selected_pack_id and test_data_factory else None
+    )
+    initial_tab = request.query_params.get("tab", "knowledge")
+    if initial_tab not in {"knowledge", "test", "datatest", "regression"}:
+        initial_tab = "knowledge"
+
     doc_path = feature.get("doc_path")
     if doc_path:
         doc_sections = docsvc.load_curated_doc(doc_path)
@@ -2033,7 +2467,12 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,
                       regression_html=regression_html, sources_html=sources_html,
                       regression_cases=REGRESSION_CASES.get(slug, []),
-                      test_data_guide=TEST_DATA_GUIDE.get(slug, []), staleness=staleness)
+                      test_data_guide=test_data_guide,
+                      test_data_factory=test_data_factory,
+                      test_data_packs=test_data_packs,
+                      selected_test_data_pack=selected_test_data_pack,
+                      initial_tab=initial_tab,
+                      staleness=staleness)
 
     keywords = " ".join(csvc.extract_keywords(feature["query"])) or feature["query"]
     try:
@@ -2052,7 +2491,84 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
             "body_html": markdown.markdown(page["text"], extensions=MD_EXTENSIONS),
         })
     return render(request, "feature_detail.html", section="kb", slug=slug,
-                  feature=feature, curated=False, sections=sections_html)
+                  feature=feature, curated=False, sections=sections_html,
+                  test_data_factory=test_data_factory,
+                  test_data_packs=test_data_packs,
+                  selected_test_data_pack=selected_test_data_pack,
+                  initial_tab=initial_tab)
+
+
+@app.post("/features/{slug}/test-data")
+async def feature_create_test_data_pack(
+    request: Request,
+    slug: str,
+    user: str = Depends(require_login),
+):
+    feature = MAIN_FEATURES.get(slug)
+    if not feature:
+        raise HTTPException(status_code=404, detail="Feature không tồn tại.")
+    form = await request.form()
+    guide = TEST_DATA_GUIDE.get(slug, [])
+    try:
+        schema = tdfsvc.schema_for(slug, guide)
+        raw_params = {
+            field["key"]: form.get(f"param_{field['key']}", "")
+            for field in schema["fields"]
+        }
+        pack = await asyncio.to_thread(
+            tdfsvc.create_pack,
+            slug,
+            guide,
+            str(form.get("scenario_id") or ""),
+            str(form.get("environment") or "qc"),
+            int(str(form.get("ttl_hours") or "24")),
+            raw_params,
+            user,
+        )
+        flash(
+            request,
+            f"Đã tạo test data pack {pack['pack_id']}. QE cần xác minh trước khi sử dụng.",
+        )
+        query = urlencode({
+            "tab": "datatest",
+            "pack": pack["pack_id"],
+        })
+    except (ValueError, tdfsvc.TestDataFactoryError) as exc:
+        flash(request, f"Không thể tạo test data pack: {exc}", "error")
+        query = urlencode({"tab": "datatest"})
+    return RedirectResponse(
+        url=f"/features/{slug}?{query}",
+        status_code=303,
+    )
+
+
+@app.post("/features/{slug}/test-data/{pack_id}/verify")
+async def feature_verify_test_data_pack(
+    request: Request,
+    slug: str,
+    pack_id: str,
+    user: str = Depends(require_login),
+):
+    if slug not in MAIN_FEATURES:
+        raise HTTPException(status_code=404, detail="Feature không tồn tại.")
+    try:
+        pack = await asyncio.to_thread(
+            tdfsvc.mark_verified,
+            slug,
+            pack_id,
+            user,
+        )
+        flash(request, f"Đã ghi nhận QE xác minh data pack {pack_id}.")
+    except tdfsvc.TestDataFactoryError as exc:
+        flash(request, f"Không thể xác minh data pack: {exc}", "error")
+        pack = {"pack_id": pack_id}
+    return RedirectResponse(
+        url=(
+            f"/features/{slug}?"
+            + urlencode({"tab": "datatest", "pack": pack["pack_id"]})
+        ),
+        status_code=303,
+    )
 
 
 # ── TC-01..TC-07 (7 request type của Out-App Ticket) — case regression chạy thật, 2 chế độ ──

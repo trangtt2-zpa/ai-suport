@@ -97,12 +97,34 @@
       </section>
 
       <section>
+        <h3>Change Impact &amp; Coverage Graph</h3>
+        <p>
+          Graph giúp QE lần theo bốn lớp: <b>file thay đổi → cơ chế tác động → giả thuyết
+          rủi ro → test đề xuất</b>. Nó hỗ trợ review phạm vi, không thay thế việc đọc diff
+          hoặc đánh giá nghiệp vụ.
+        </p>
+        <div class="qtm-guide-grid">
+          <div><b>File thay đổi</b><span>Lấy từ GitLab MR hoặc context thủ công; “chưa có diff” là khoảng trống dữ liệu cần xem lại.</span></div>
+          <div><b>Cơ chế tác động</b><span>Ví dụ retry, state transition, cache hoặc API contract được suy luận từ path/diff; QE cần xác nhận.</span></div>
+          <div><b>Rủi ro</b><span>Giả thuyết R1/R2 có thể xảy ra do cơ chế đó, chưa phải bug đã được xác nhận.</span></div>
+          <div><b>Test đề xuất</b><span>Liên kết trực tiếp T1/T2 với risk ID mà test được thiết kế để phát hiện.</span></div>
+          <div><b>Đường nét đứt</b><span>Liên kết heuristic do hệ thống suy luận; có thể thiếu hoặc chưa chính xác.</span></div>
+          <div><b>Đường liền</b><span>Liên kết risk → test được lấy trực tiếp từ report đã chuẩn hóa.</span></div>
+        </div>
+        <p>
+          “Rủi ro P0/P1 có test đề xuất” chỉ đo <b>coverage ở bước thiết kế</b>. Chỉ số này
+          không chứng minh test đã chạy, đã pass hoặc sản phẩm sẵn sàng release.
+        </p>
+      </section>
+
+      <section>
         <h3>Các thông tin kỹ thuật dễ nhầm</h3>
         <div class="qtm-guide-grid">
           <div><b>Phiên bản #N</b><span>Lần phân tích thứ N của Jira key, không phải version ứng dụng.</span></div>
           <div><b>Snapshot</b><span>Mã nhận diện bộ dữ liệu đã dùng, không phải điểm chất lượng.</span></div>
           <div><b>N nguồn</b><span>Số tài liệu hoặc bằng chứng được đưa vào phân tích, không phải số hệ thống.</span></div>
-          <div><b>MR/diff context</b><span>Thông tin code thay đổi giúp kết nối bug cũ với cơ chế kỹ thuật hiện tại; không bắt buộc.</span></div>
+          <div><b>GitLab MR context</b><span>QTM ưu tiên tìm link trong comment Impact Analysis; nếu không có MR hợp lệ thì quét toàn bộ comment Jira, rồi tự đọc metadata, changed files và diff.</span></div>
+          <div><b>Context thủ công</b><span>Fallback khi chưa kết nối GitLab hoặc QE cần bổ sung thông tin cấu hình/rollout không có trong diff.</span></div>
           <div><b>Bug signal từ Teams</b><span>Tin nhắn có dấu hiệu liên quan bug/incident, chưa phải bug đã xác nhận.</span></div>
           <div><b>Điểm chưa đủ dữ liệu</b><span>Nguồn chưa truy cập được hoặc thông tin còn thiếu; thiếu bằng chứng không chứng minh rằng không có rủi ro.</span></div>
         </div>
@@ -123,6 +145,7 @@
       <aside class="qtm-guide-reminder">
         <b>Luôn nhớ:</b>
         <span>Rủi ro không phải bug đã tồn tại.</span>
+        <span>Code diff không tự chứng minh hành vi runtime.</span>
         <span>Điểm rủi ro không phải phần trăm xác suất.</span>
         <span>PASS không phải phê duyệt release tự động.</span>
       </aside>

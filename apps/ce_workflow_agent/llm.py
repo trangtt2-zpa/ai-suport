@@ -214,7 +214,7 @@ def _premortem_prompt(ticket, evidence_catalog, source_gaps, compact=False, chan
         f"Type: {ticket.get('issue_type', '')}\n"
         f"Summary: {ticket.get('summary', '')}\n"
         f"Description:\n{description or '(không có mô tả)'}\n\n"
-        f"Merge request / diff context supplied by QE:\n"
+        f"Merge request / diff context from GitLab or supplied by QE:\n"
         f"{change_context or '(không được cung cấp)'}\n\n"
         f"Historical evidence catalog:\n\n"
         f"{chr(10).join(evidence_text) if evidence_text else '(không tìm thấy evidence)'}\n\n"

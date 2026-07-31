@@ -441,6 +441,67 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
             context,
         )
 
+    @patch.object(qtm.llm, "generate_release_premortem")
+    @patch.object(qtm, "_collect_evidence")
+    @patch.object(qtm.jsvc, "get_issue")
+    def test_gitlab_context_is_recorded_as_current_change_source(
+        self,
+        get_issue,
+        collect_evidence,
+        generate_release_premortem,
+    ):
+        get_issue.return_value = self.issue
+        collect_evidence.return_value = (self.catalog, ["Jira"], [])
+        generate_release_premortem.return_value = self.valid_llm_report
+        context = "\n".join([
+            qtm.gitsvc.CONTEXT_MARKER,
+            "MR URL: https://gitlab.example/group/project/-/merge_requests/7",
+            "Project: group/project",
+            "MR IID: !7",
+            "Title: Add retry guard",
+            "State: opened",
+            "Branches: feature/retry -> main",
+            "Head SHA: abc123",
+            "Merge status: mergeable",
+            "Changed files reported: 1",
+            "Diff files collected: 1",
+            "Diffs unavailable: 0",
+            "Files truncated by QTM limit: 0",
+            "File names omitted by context limit: 0",
+            "Diff excerpts omitted by context limit: 0",
+            "",
+            "Changed files:",
+            "- [modified] retry.py",
+        ])
+
+        _, report = qtm.analyze("PCPOP-100", change_context=context)
+
+        self.assertIn(
+            "GitLab MR (current change)",
+            report["source_coverage"]["searched"],
+        )
+        self.assertIn(
+            "https://gitlab.example/group/project/-/merge_requests/7",
+            report["change"]["sources"],
+        )
+
+    @patch.object(qtm.llm, "generate_release_premortem")
+    @patch.object(qtm, "_collect_evidence")
+    @patch.object(qtm.jsvc, "get_issue")
+    def test_analyze_reuses_preloaded_jira_snapshot(
+        self,
+        get_issue,
+        collect_evidence,
+        generate_release_premortem,
+    ):
+        collect_evidence.return_value = (self.catalog, ["Jira"], [])
+        generate_release_premortem.return_value = self.valid_llm_report
+
+        issue, _report = qtm.analyze("PCPOP-100", issue=self.issue)
+
+        self.assertEqual(issue, self.issue)
+        get_issue.assert_not_called()
+
     def test_risk_aware_checklist_auto_fills_material_coverage(self):
         report = qtm._normalize_report({
             "summary": "Review retry risk.",
@@ -501,6 +562,105 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
         self.assertIn("[R1] P0 duplicate debit", prompt)
         self.assertIn("[R1] Retry", checklist)
 
+    def test_change_impact_graph_links_files_mechanisms_risks_and_tests(self):
+        report = qtm._normalize_report(
+            qtm._extract_json(self.valid_llm_report),
+            self.issue,
+            self.catalog,
+            ["Jira"],
+            [],
+        )
+        context = "\n".join([
+            qtm.gitsvc.CONTEXT_MARKER,
+            "MR URL: https://gitlab.example/group/project/-/merge_requests/7",
+            "Project: group/project",
+            "MR IID: !7",
+            "Title: Add retry guard",
+            "State: opened",
+            "Branches: feature/retry -> main",
+            "Head SHA: abc123",
+            "Merge status: mergeable",
+            "Changed files reported: 1",
+            "Diff files collected: 1",
+            "Diffs unavailable: 0",
+            "Files truncated by QTM limit: 0",
+            "File names omitted by context limit: 0",
+            "Diff excerpts omitted by context limit: 0",
+            "",
+            "MR description:",
+            "Protect retry with an idempotency guard.",
+            "",
+            "Changed files:",
+            "- [modified] src/retry_handler.py",
+            "",
+            "Diff excerpts (code context only; not proof of runtime behavior):",
+            "### src/retry_handler.py",
+            "+ ensure_idempotency_before_retry()",
+        ])
+
+        graph = qtm.build_change_impact_graph(report, context)
+
+        self.assertEqual(graph["files"][0]["path"], "src/retry_handler.py")
+        self.assertTrue(graph["files"][0]["diff_available"])
+        retry = next(
+            item for item in graph["mechanisms"]
+            if item["key"] == "retry_idempotency"
+        )
+        self.assertIn("F1", retry["file_ids"])
+        self.assertTrue(any(
+            edge["from"] == "R1"
+            and edge["to"] == "T1"
+            and edge["confidence"] == "exact"
+            for edge in graph["edges"]
+        ))
+        self.assertEqual(graph["coverage"]["material_percent"], 100)
+        self.assertEqual(graph["coverage"]["status"], "READY_FOR_QE_REVIEW")
+
+    def test_change_impact_graph_exposes_context_gaps(self):
+        report = qtm._normalize_report(
+            qtm._extract_json(self.valid_llm_report),
+            self.issue,
+            self.catalog,
+            ["Jira"],
+            [],
+        )
+        context = "\n".join([
+            qtm.gitsvc.CONTEXT_MARKER,
+            "MR URL: https://gitlab.example/group/project/-/merge_requests/7",
+            "Project: group/project",
+            "MR IID: !7",
+            "Diffs unavailable: 1",
+            "Files truncated by QTM limit: 2",
+            "File names omitted by context limit: 0",
+            "Diff excerpts omitted by context limit: 1",
+            "",
+            "Changed files:",
+            "- [modified] src/retry_handler.py",
+        ])
+
+        graph = qtm.build_change_impact_graph(report, context)
+
+        self.assertEqual(graph["coverage"]["diff_gap_count"], 4)
+        self.assertEqual(graph["coverage"]["status"], "REVIEW_GAPS")
+
+    def test_change_impact_graph_without_files_is_insufficient_context(self):
+        report = qtm._normalize_report(
+            qtm._extract_json(self.valid_llm_report),
+            self.issue,
+            self.catalog,
+            ["Jira"],
+            [],
+        )
+        report["impact_graph"] = qtm.build_change_impact_graph(report, "")
+
+        self.assertEqual(
+            report["impact_graph"]["coverage"]["status"],
+            "INSUFFICIENT_CONTEXT",
+        )
+        test_design_context = qtm.risk_context_for_test_design(report)
+        self.assertIn("Change Impact & Coverage Graph", test_design_context)
+        self.assertIn("design coverage only", test_design_context)
+
     def test_result_template_renders(self):
         report = qtm._normalize_report({
             "summary": "Review retry risk.",
@@ -532,6 +692,17 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
             }],
             "open_questions": [],
         }, self.issue, self.catalog, ["Jira"], ["TestLink unavailable"])
+        report["impact_graph"] = qtm.build_change_impact_graph(
+            report,
+            "\n".join([
+                "Changed files:",
+                "- [modified] retry_handler.py",
+                "",
+                "Diff excerpts (code context only; not proof of runtime behavior):",
+                "### retry_handler.py",
+                "+ apply idempotency guard before retry",
+            ]),
+        )
         report["regression_copy_text"] = qtm.regression_copy_text(report)
         report["analysis_meta"] = {
             "fingerprint": "abc123def456",
@@ -561,6 +732,32 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
             },
             context_id="",
             change_context="",
+            gitlab_status={
+                "configured": True,
+                "url": "https://gitlab.example.internal",
+                "max_diff_files": 50,
+            },
+            gitlab_mr={
+                "url": "https://gitlab.example.internal/group/project/-/merge_requests/7",
+                "project": "group/project",
+                "iid": 7,
+                "title": "Add retry guard",
+                "state": "opened",
+                "source_branch": "feature/retry",
+                "target_branch": "main",
+                "head_sha": "abc1234567890",
+                "changed_count": "2",
+                "collected_files": "2",
+                "unavailable_diffs": "0",
+                "truncated_files": "0",
+                "file_names_omitted": "0",
+                "context_diffs_omitted": "0",
+            },
+            gitlab_auto_detected=True,
+            gitlab_auto_source="impact_analysis",
+            gitlab_auto_reference_count=1,
+            gitlab_auto_error="",
+            skip_auto_mr=False,
         )
         self.assertIn("Quality Time Machine", html)
         self.assertIn('<span aria-hidden="true">📖</span> Guide', html)
@@ -577,7 +774,17 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
         self.assertIn("Tỷ lệ bắt trúng khi có issue", html)
         self.assertIn("Đăng lên Jira", html)
         self.assertIn("Tạo test case trong TestLink", html)
-        self.assertIn("MR / diff context", html)
+        self.assertNotIn("GitLab Merge Request · Change intelligence", html)
+        self.assertNotIn("Tự phát hiện từ Impact Analysis", html)
+        self.assertIn("Bổ sung dữ liệu phân tích", html)
+        self.assertIn("GitLab Merge Request URL", html)
+        self.assertIn('action="/quality-time-machine/analyze"', html)
+        self.assertNotIn("Đọc MR và phân tích", html)
+        self.assertNotIn("Áp dụng context thủ công", html)
+        self.assertIn("Change Impact &amp; Coverage Graph", html)
+        self.assertIn("File đã nối với cơ chế", html)
+        self.assertIn("Liên kết suy luận — cần QE xác nhận", html)
+        self.assertIn("Graph đo độ bao phủ ở bước thiết kế", html)
 
     def test_risk_aware_test_design_template_renders_flow_and_gates(self):
         env = Environment(loader=FileSystemLoader(str(APP_DIR / "templates")))

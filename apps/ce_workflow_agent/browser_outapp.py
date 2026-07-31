@@ -40,18 +40,21 @@ bắt qua response thật `POST .../api/ticket/comment` (return_code==1) để c
 khi mới cho duyệt tiếp.
 """
 
+import asyncio
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright
 
-OUTAPP_TICKET_CS_URL = os.getenv(
-    "OUTAPP_TICKET_CS_URL",
-    "https://qc-support.zalopay.vn/ce/master/v4/apps/out_app_ticket",
-)
+CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
+OUTAPP_TICKET_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/out_app_ticket"
 STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
 LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000  # 5 phút — thời gian chờ user tự đăng nhập tay lần đầu
+# Tự đóng browser nếu không có action mới (create/submit/approve) trong 2 phút — tránh treo cửa
+# sổ/tốn RAM khi người vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state
+# đã lưu, lần gọi kế tiếp tự mở lại bình thường qua ensure_ready().
+IDLE_CLOSE_SECONDS = 120
 
 MODAL_FORM_NAME = "Tạo yêu cầu cung cấp chứng từ"
 # Text hiển thị đúng như option trong dropdown "Loại yêu cầu" của modal — chỉ "Xác minh chính
@@ -91,8 +94,10 @@ class _Session:
         self.context = None
         self.page = None
         self.submit_page = None  # tab riêng cho trang /submit/... do create_ticket() mở
+        self.idle_close_task = None
 
     async def ensure_ready(self):
+        self._cancel_idle_close()
         if self.page is not None:
             # `page is not None` không có nghĩa là còn dùng được — cửa sổ có thể đã bị đóng/crash
             # (user tự tắt, hết bộ nhớ, ...) giữa các lần gọi. Không check thì mọi lần chạy sau
@@ -110,13 +115,43 @@ class _Session:
             self.submit_page = None
 
         self.playwright = await async_playwright().start()
-        self.browser = await self.playwright.chromium.launch(headless=False)
+        self.browser = await self.playwright.chromium.launch(
+            headless=False, args=["--start-maximized"]
+        )
         storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
-        self.context = await self.browser.new_context(storage_state=storage_state)
+        self.context = await self.browser.new_context(storage_state=storage_state, no_viewport=True)
         self.page = await self.context.new_page()
 
     async def save_state(self):
         await self.context.storage_state(path=str(STATE_PATH))
+
+    def _cancel_idle_close(self):
+        if self.idle_close_task and not self.idle_close_task.done():
+            self.idle_close_task.cancel()
+        self.idle_close_task = None
+
+    def schedule_idle_close(self):
+        self._cancel_idle_close()
+        self.idle_close_task = asyncio.create_task(self._close_after_idle())
+
+    async def _close_after_idle(self):
+        try:
+            await asyncio.sleep(IDLE_CLOSE_SECONDS)
+        except asyncio.CancelledError:
+            return
+        try:
+            if self.browser:
+                await self.browser.close()
+            if self.playwright:
+                await self.playwright.stop()
+        except Exception:
+            pass
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.page = None
+        self.submit_page = None
+        self.idle_close_task = None
 
 
 _session = _Session()
@@ -260,6 +295,8 @@ async def create_ticket(user_id, request_type=DEFAULT_REQUEST_TYPE, request_sour
         except Exception:
             pass
         raise BrowserOutAppError(f"Lỗi khi tạo ticket qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
 
 
 async def _upload_stage(page, file_paths, stage_label):
@@ -475,6 +512,8 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch s�
         except Exception:
             pass
         raise BrowserOutAppError(f"Lỗi khi submit chứng từ qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
 
 
 async def _read_labeled_value(page, label):
@@ -610,3 +649,5 @@ async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_
         raise
     except Exception as e:
         raise BrowserOutAppError(f"Lỗi khi duyệt ticket qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()

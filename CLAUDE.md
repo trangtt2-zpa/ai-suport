@@ -53,7 +53,9 @@ OUTAPP_TICKET_TEST_USER_ID=...  # fixed test Zalopay userid TC-01 creates ticket
 OUTAPP_TICKET_CORE_URL=...      # owl-out-app-ticket-core base URL — "api" mode only
 OUTAPP_TICKET_BFF_URL=...       # owl-out-app-ticket (BFF) base URL — "api" mode only, used for check-link
 OUTAPP_TICKET_SESSION_TOKEN=... # CS Tool session cookie (user_token) — "api" mode only
-OUTAPP_TICKET_CS_URL=...        # CS Tool Out-App Ticket URL — "browser" mode only (defaults to QC)
+CS_URL=...                      # CS Tool ROOT URL, shared by all 5 browser_*.py modules — "browser"
+                                 # mode only (defaults to QC). Each module appends its own hardcoded
+                                 # feature path on top of this (not env-configurable per feature).
 OUTAPP_TICKET_TEST_ZNS_PHONE=... # SĐT nhận ZNS cho TC-01 — "browser" mode only, defaults to
                                  # "84388838362" (an existing test ticket's phone) if unset
 OUTAPP_TICKET_TEST_IMAGE_PATH=... # image file used for every document upload slot in the
@@ -114,7 +116,7 @@ After generation, the checklist is only held client-side (a JS variable in `test
 `TC-01` (`"automated": True`) is the exception, and it runs in **either of 2 independent modes** the operator picks per-run via a radio toggle in `feature_detail.html` (`mode=api` / `mode=browser`, sent as a form field to all 3 routes below):
 
 - **`api`** — calls `owl-out-app-ticket-core` directly via `service_outapp.py` / `packages/ce_clients/outapp_ticket_api.py` (same "Reused-CLI-as-library" pattern as TestLink/Jira/Confluence). Fast, no window, needs `OUTAPP_TICKET_CORE_URL`/`BFF_URL`/`SESSION_TOKEN`. **Never verified against the live system** — `OUTAPP_STATUS_PENDING`/`OUTAPP_STATUS_DONE` in `app.py` and the response field names in `service_outapp.py` are still best guesses from the Confluence API description. It also doesn't support the document-submit step at all (no browser tab to upload files through) — `/submit-documents` returns a 400 immediately for this mode.
-- **`browser`** — drives a real, **visible** Chromium window (`browser_outapp.py`, Playwright `async_api`, `headless=False`) that operates CS Tool exactly like a human tester would. **Fully verified end-to-end against the live QC CS Tool** (2026-07-29), including a complete real run through all 3 buttons in sequence reaching "Hoàn thành" — every selector in `create_ticket()`/`submit_documents()`/`approve_ticket()` was dug out of the real DOM (see the file's own docstring and its detailed function-level comments for what was learned along the way, e.g. the modal needs 4 fields not 2, the hash link only copies via an icon, the approve button is labeled "Chấp thuận" not "Chấp nhận"). Needs `OUTAPP_TICKET_CS_URL` and `playwright install chromium` (one-time, beyond `pip install`).
+- **`browser`** — drives a real, **visible** Chromium window (`browser_outapp.py`, Playwright `async_api`, `headless=False`) that operates CS Tool exactly like a human tester would. **Fully verified end-to-end against the live QC CS Tool** (2026-07-29), including a complete real run through all 3 buttons in sequence reaching "Hoàn thành" — every selector in `create_ticket()`/`submit_documents()`/`approve_ticket()` was dug out of the real DOM (see the file's own docstring and its detailed function-level comments for what was learned along the way, e.g. the modal needs 4 fields not 2, the hash link only copies via an icon, the approve button is labeled "Chấp thuận" not "Chấp nhận"). Needs `CS_URL` and `playwright install chromium` (one-time, beyond `pip install`).
 
 Browser mode renders **3 buttons**, dispatched server-side in `app.py` by the `mode` field:
 

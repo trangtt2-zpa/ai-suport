@@ -17,10 +17,8 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-FREEZE_BALANCE_CS_URL = os.getenv(
-    "FREEZE_BALANCE_CS_URL",
-    "https://qc-support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list",
-)
+CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
+FREEZE_BALANCE_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/freeze_balance_module/ticket-list"
 # Dùng CHUNG file state với browser_outapp.py — cùng domain/session CS Tool, tránh phải đăng
 # nhập tay lần 2 cho module khác trong cùng CS Tool.
 STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
@@ -31,6 +29,9 @@ LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000
 # LOGIN_WAIT_TIMEOUT_MS = 5 phút, nằm trong _ensure_logged_in) CỘNG THÊM buffer cho phần điền
 # form (~10-20s bình thường) — vẫn có giới hạn rõ ràng, không còn treo vô thời hạn như trước.
 CREATE_TICKET_TIMEOUT_S = 360
+# Tự đóng browser nếu không có action mới trong 2 phút — tránh treo cửa sổ/tốn RAM khi người
+# vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state đã lưu.
+IDLE_CLOSE_SECONDS = 120
 
 DEFAULT_AMOUNT = os.getenv("FREEZE_BALANCE_TEST_AMOUNT", "1000")
 DEFAULT_FREEZE_DAYS = os.getenv("FREEZE_BALANCE_TEST_DAYS", "30")
@@ -56,8 +57,10 @@ class _Session:
         self.browser = None
         self.context = None
         self.page = None
+        self.idle_close_task = None
 
     async def ensure_ready(self):
+        self._cancel_idle_close()
         if self.page is not None:
             try:
                 if not self.page.is_closed() and self.browser.is_connected():
@@ -70,13 +73,42 @@ class _Session:
             self.page = None
 
         self.playwright = await async_playwright().start()
-        self.browser = await self.playwright.chromium.launch(headless=False)
+        self.browser = await self.playwright.chromium.launch(
+            headless=False, args=["--start-maximized"]
+        )
         storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
-        self.context = await self.browser.new_context(storage_state=storage_state)
+        self.context = await self.browser.new_context(storage_state=storage_state, no_viewport=True)
         self.page = await self.context.new_page()
 
     async def save_state(self):
         await self.context.storage_state(path=str(STATE_PATH))
+
+    def _cancel_idle_close(self):
+        if self.idle_close_task and not self.idle_close_task.done():
+            self.idle_close_task.cancel()
+        self.idle_close_task = None
+
+    def schedule_idle_close(self):
+        self._cancel_idle_close()
+        self.idle_close_task = asyncio.create_task(self._close_after_idle())
+
+    async def _close_after_idle(self):
+        try:
+            await asyncio.sleep(IDLE_CLOSE_SECONDS)
+        except asyncio.CancelledError:
+            return
+        try:
+            if self.browser:
+                await self.browser.close()
+            if self.playwright:
+                await self.playwright.stop()
+        except Exception:
+            pass
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.page = None
+        self.idle_close_task = None
 
 
 _session = _Session()
@@ -249,3 +281,5 @@ async def create_ticket(user_id, amount=DEFAULT_AMOUNT, freeze_days=DEFAULT_FREE
         except Exception:
             pass
         raise BrowserFreezeError(f"Lỗi khi tạo ticket phong tỏa qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()

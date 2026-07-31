@@ -15,71 +15,185 @@
 
 {% if curated %}
 <div class="tabs">
-  <a href="#" class="active" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
-  <a href="#" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
-  {% if test_data_guide %}
-  <a href="#" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">🗂️ Data Test</a>
+  <a href="#" class="{{ 'active' if initial_tab == 'knowledge' else '' }}" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
+  <a href="#" class="{{ 'active' if initial_tab == 'test' else '' }}" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
+  {% if test_data_factory %}
+  <a href="#" class="{{ 'active' if initial_tab == 'datatest' else '' }}" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">🧬 Data Test</a>
   {% endif %}
-  <a href="#" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
+  <a href="#" class="{{ 'active' if initial_tab == 'regression' else '' }}" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
 </div>
 
-<div class="card" id="knowledge-section">
+<div class="card" id="knowledge-section" style="{{ '' if initial_tab == 'knowledge' else 'display:none' }}">
   <h2>📚 Knowledge</h2>
   <div class="answer-prose">{{ knowledge_html | safe }}</div>
 </div>
 
-<div class="card" id="test-section" style="display:none">
-  <h2>🧪 Test</h2>
+<div class="card" id="test-section" style="{{ '' if initial_tab == 'test' else 'display:none' }}">
+  <h2>🧪 Test Process</h2>
   <div class="answer-prose">{{ test_html | safe }}</div>
 </div>
 
-{% if test_data_guide %}
-<div class="card" id="datatest-section" style="display:none">
-  <h2>🗂️ Data Test</h2>
-  <p class="muted" style="font-size:13px">
-    Checklist điều kiện user cần cho từng testcase — tổng hợp từ Confluence
-    <a href="https://confluence.zalopay.vn/pages/viewpage.action?pageId=305010624" target="_blank" rel="noopener">Test Data Centralization</a>
-    và các phát hiện thật khi chạy live. Đây là tài liệu tham chiếu để tự chuẩn bị data tay —
-    <strong>chưa có API/tool tự động tạo user theo điều kiện</strong>.
-  </p>
-  <table style="margin-top:12px; font-size:13px">
-    <thead>
-      <tr>
-        <th style="width:60px">TC</th>
-        <th style="width:160px">Loại request</th>
-        <th>Điều kiện user cần</th>
-        <th>Cách chuẩn bị</th>
-        <th style="width:100px">QE liên hệ</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for row in test_data_guide %}
-      <tr>
-        <td class="muted">{{ row.tc_id }}</td>
-        <td><strong>{{ row.request_type }}</strong></td>
-        <td>
-          {% if not row.documented %}<span style="color:var(--warn); font-weight:700">❓ </span>{% endif %}
-          {{ row.condition }}
-        </td>
-        <td>{{ row.prep }}</td>
-        <td>{{ row.qe_contact or "—" }}</td>
-      </tr>
+{% if test_data_factory %}
+<div class="card test-data-factory" id="datatest-section" data-loading-container
+     style="{{ '' if initial_tab == 'datatest' else 'display:none' }}">
+  <div class="test-data-factory-head">
+    <div>
+      <div class="qtm-section-label">Test Data Factory</div>
+      <h2>🧬 Data Test</h2>
+      <p class="muted">Chọn scenario để tạo một data pack có tham số, cách chuẩn bị và checklist xác minh dùng riêng cho feature này.</p>
+    </div>
+    <span class="test-data-provider">{{ test_data_factory.provider_label }}</span>
+  </div>
+
+  <div class="test-data-factory-grid">
+    <form method="post" action="/features/{{ slug }}/test-data" class="test-data-form"
+          data-loading-container-id="datatest-section"
+          data-loading-message="Đang tạo test data pack cho {{ feature.title }}…"
+          data-cancel-label="Hủy tạo data pack">
+      <div class="form-row">
+        <label for="tdf-scenario">Scenario</label>
+        <select id="tdf-scenario" name="scenario_id" required>
+          {% for scenario in test_data_factory.scenarios %}
+          <option value="{{ scenario.id }}">{{ scenario.id }} · {{ scenario.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="test-data-form-meta">
+        <div class="form-row">
+          <label for="tdf-environment">Môi trường</label>
+          <select id="tdf-environment" name="environment" required>
+            {% for environment in test_data_factory.environments %}
+            <option value="{{ environment }}" {{ 'selected' if environment == 'qc' else '' }}>{{ environment | upper }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="tdf-ttl">Hết hạn sau</label>
+          <select id="tdf-ttl" name="ttl_hours">
+            <option value="8">8 giờ</option>
+            <option value="24" selected>24 giờ</option>
+            <option value="72">3 ngày</option>
+            <option value="168">7 ngày</option>
+          </select>
+        </div>
+      </div>
+      <div class="test-data-fields">
+        {% for field in test_data_factory.fields %}
+        <div class="form-row">
+          <label for="tdf-{{ field.key }}">
+            {{ field.label }}
+            {% if field.recommended %}<span class="test-data-recommended">nên có</span>{% endif %}
+          </label>
+          {% if field.type == 'select' %}
+          <select id="tdf-{{ field.key }}" name="param_{{ field.key }}">
+            <option value="">Chưa chọn</option>
+            {% for option in field.options %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
+          </select>
+          {% else %}
+          <input id="tdf-{{ field.key }}" name="param_{{ field.key }}"
+                 type="{{ field.type }}" placeholder="{{ field.placeholder }}" min="0">
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="btn">Tạo test data pack</button>
+      <p class="test-data-safe-note">Không hỗ trợ production. Pack không chứa secret và chưa tạo account/giao dịch/ticket thật.</p>
+    </form>
+
+    <div class="test-data-output">
+      {% if selected_test_data_pack %}
+      {% set pack = selected_test_data_pack %}
+      <div class="test-data-pack-topline">
+        <div>
+          <span class="test-data-pack-id">{{ pack.pack_id }}</span>
+          <h3>{{ pack.scenario.id }} · {{ pack.scenario.name }}</h3>
+        </div>
+        <span class="test-data-status test-data-status-{{ pack.status | lower }}">{{ pack.status }}</span>
+      </div>
+      <div class="test-data-pack-meta">
+        <span>{{ pack.environment | upper }}</span>
+        <span>Tạo {{ pack.created_display }}</span>
+        <span>Hết hạn {{ pack.expires_display }}</span>
+      </div>
+      {% if pack.parameters %}
+      <dl class="test-data-params">
+        {% for key, value in pack.parameters.items() %}
+        <div><dt>{{ key }}</dt><dd>{{ value }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+      {% if pack.gaps %}
+      <div class="test-data-gaps"><b>Cần bổ sung trước khi dùng</b><ul>{% for gap in pack.gaps %}<li>{{ gap }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <details open>
+        <summary>Cách chuẩn bị</summary>
+        <ol>{% for step in pack.preparation_steps %}<li>{{ step }}</li>{% endfor %}</ol>
+      </details>
+      <details>
+        <summary>Checklist xác minh</summary>
+        <ul>{% for item in pack.verification_checklist %}<li>{{ item }}</li>{% endfor %}</ul>
+      </details>
+      <p class="test-data-disclaimer">{{ pack.disclaimer }}</p>
+      {% if pack.status == 'SPEC_READY' %}
+      <form method="post" action="/features/{{ slug }}/test-data/{{ pack.pack_id }}/verify"
+            class="test-data-verify-form"
+            data-confirm-submit="Xác nhận bạn đã kiểm tra data thật trên {{ pack.environment | upper }} và pack này đáp ứng scenario?">
+        <button type="submit" class="btn small">✓ Đánh dấu đã xác minh</button>
+      </form>
+      {% elif pack.status == 'QE_VERIFIED' %}
+      <p class="test-data-verified">✓ QE đã xác minh {{ pack.verified_at | replace('T', ' ') }} bởi {{ pack.verified_by }}</p>
+      {% endif %}
+      <button type="button" class="btn secondary small" id="copy-test-data-pack">📋 Copy pack JSON</button>
+      <textarea id="test-data-pack-json" hidden>{{ pack.copy_json }}</textarea>
+      {% else %}
+      <div class="test-data-empty">
+        <span aria-hidden="true">◇</span>
+        <strong>Test data pack sẽ hiển thị ở đây</strong>
+        <p>Chọn scenario và nhập các identifier bạn đã có. Trường “nên có” còn trống sẽ được ghi thành data gap.</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if test_data_packs %}
+  <details class="test-data-history">
+    <summary>Lịch sử data pack ({{ test_data_packs | length }})</summary>
+    <div class="test-data-history-list">
+      {% for item in test_data_packs %}
+      <a href="/features/{{ slug }}?tab=datatest&amp;pack={{ item.pack_id }}" data-loading-link>
+        <b>{{ item.pack_id }}</b>
+        <span>{{ item.scenario.name }}</span>
+        <small>{{ item.status }} · {{ item.created_display }}</small>
+      </a>
       {% endfor %}
-    </tbody>
-  </table>
+    </div>
+  </details>
+  {% endif %}
+
+  <details class="test-data-reference">
+    <summary>Điều kiện tham chiếu cho QE</summary>
+    <table>
+      <thead><tr><th>TC</th><th>Scenario</th><th>Điều kiện</th><th>Cách chuẩn bị</th><th>QE</th></tr></thead>
+      <tbody>
+        {% for row in test_data_guide %}
+        <tr>
+          <td>{{ row.tc_id }}</td><td><b>{{ row.request_type }}</b></td>
+          <td>{% if not row.documented %}<span class="test-data-unknown">❓</span>{% endif %} {{ row.condition }}</td>
+          <td>{{ row.prep }}</td><td>{{ row.qe_contact or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
 </div>
 {% endif %}
 
-<div class="card" id="regression-section" data-loading-container style="display:none">
+<div class="card" id="regression-section" data-loading-container style="{{ '' if initial_tab == 'regression' else 'display:none' }}">
   <h2>🔁 Regression test</h2>
   <div class="answer-prose">{{ regression_html | safe }}</div>
 
   {% if regression_cases %}
   <h3 style="margin-top:24px">Test case</h3>
-  <p class="muted" style="font-size:13px">
-    Case có nhãn <strong>Mô phỏng UI</strong> chỉ minh họa trải nghiệm chạy test;
-    kết quả Pass/Fail không được dùng làm bằng chứng release.
-  </p>
 
   <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
     <button type="button" class="btn small" id="btn-run-all-tc" onclick="runAllTestCases()">▶ Run tất cả</button>
@@ -96,20 +210,25 @@
     <div style="display:flex; align-items:center; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:8px">
       <span id="tc-status-{{ tc.id }}" class="tc-status" style="flex-shrink:0; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--border); color:var(--muted); white-space:nowrap">⏳ Not run</span>
       {% if tc.automated == true %}
-      <span class="badge" title="Thực thi qua API hoặc browser và trả về kết quả từ hệ thống">Automation thật · API/Browser</span>
       <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
-        <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">Gọi API</label>
-        <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Browser thật</label>
+        <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">API</label>
+        <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Web</label>
       </span>
       <button type="button" class="btn small" id="tc-btnall-{{ tc.id }}" onclick="outappRunAll('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run all</button>
       <button type="button" class="btn small" id="tc-btn1-{{ tc.id }}" onclick="outappCreateTicket('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">① Tạo ticket</button>
       <button type="button" class="btn small" id="tc-btn3-{{ tc.id }}" onclick="outappSubmitDocuments('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">② Submit chứng từ</button>
       <button type="button" class="btn small" id="tc-btn2-{{ tc.id }}" onclick="outappCheckAndApprove('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">③ Kiểm tra &amp; Duyệt</button>
       {% elif tc.automated == "single" %}
-      <span class="badge" title="Thực thi browser automation và trả về kết quả từ hệ thống">Automation thật · Browser</span>
+      <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
+        <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">API</label>
+        <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Web</label>
+      </span>
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runSingleAutomatedCase('{{ tc.id }}', '{{ slug }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% else %}
-      <span class="badge" title="Chỉ mô phỏng UI, không tạo execution evidence">Mô phỏng UI · không phải evidence</span>
+      <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
+        <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">Mobile</label>
+        <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Web</label>
+      </span>
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% endif %}
     </div>
@@ -185,6 +304,23 @@
 
   const REGRESSION_CASES = {{ (regression_cases or []) | tojson }};
   const SLUG = {{ slug | tojson }};
+  const copyTestDataPackButton = document.getElementById('copy-test-data-pack');
+  if (copyTestDataPackButton) {
+    copyTestDataPackButton.addEventListener('click', async () => {
+      const source = document.getElementById('test-data-pack-json');
+      try {
+        await navigator.clipboard.writeText(source.value);
+        copyTestDataPackButton.textContent = '✅ Đã copy';
+      } catch (_) {
+        source.hidden = false;
+        source.select();
+        document.execCommand('copy');
+        source.hidden = true;
+        copyTestDataPackButton.textContent = '✅ Đã copy';
+      }
+      window.setTimeout(() => { copyTestDataPackButton.textContent = '📋 Copy pack JSON'; }, 1500);
+    });
+  }
 
   function startRegressionLoading(message, cancelLabel = 'Hủy regression') {
     return window.CELoading?.start({
@@ -306,11 +442,54 @@
   }
 
   function runTestCase(id) {
+    const mode = outappSelectedMode(id);
+    if (mode === 'api') {
+      // Chế độ "Mobile" hiện chỉ là placeholder UI cho case chưa có automation thật (kể cả
+      // "Web" cũng đang mô phỏng, chưa phải automation thật) — không giả kết quả API.
+      markLastRun(id);
+      setStatusPill(id, '⏳ Not run', 'var(--border)', 'var(--muted)');
+      const stepsTableGuard = document.getElementById('tc-steps-' + id);
+      const msg = 'Chế độ "Mobile" chưa được triển khai cho case này — chọn "Web" để chạy (mô phỏng).';
+      if (stepsTableGuard) {
+        stepsTableGuard.querySelectorAll('.tc-step-actual').forEach(td => { td.textContent = msg; });
+      } else {
+        const actualElGuard = document.getElementById('tc-actual-' + id);
+        if (actualElGuard) actualElGuard.textContent = msg;
+      }
+      return;
+    }
     markLastRun(id);
+    const btn = document.getElementById('tc-btn-' + id);
+    const stepsTable = document.getElementById('tc-steps-' + id);
+    btn.disabled = true;
+    if (stepsTable) {
+      // TC "giả" nhưng dùng bảng step dạng dict giống CStool (test_data/test_steps có cấu
+      // trúc, không phải string đơn giản) — mô phỏng random Pass/Fail cho TỪNG dòng step
+      // (không phải 1 kết quả chung), rồi dùng lại recomputeStatus()/saveStepResults() có sẵn
+      // để badge tổng + localStorage nhất quán với cách CStool đang làm.
+      setStatusPill(id, '⏳ Đang chạy (giả lập)...', 'var(--border)', 'var(--muted)');
+      return new Promise(resolve => {
+        setTimeout(() => {
+          stepsTable.querySelectorAll('tbody tr').forEach(row => {
+            const stepStatusEl = row.querySelector('.tc-step-status');
+            const stepActualEl = row.querySelector('.tc-step-actual');
+            if (!stepStatusEl || !stepActualEl) return;
+            const pass = Math.random() < 0.8;
+            stepStatusEl.value = pass ? 'pass' : 'fail';
+            stepActualEl.textContent = pass
+              ? 'Kết quả khớp kỳ vọng (giả lập)'
+              : 'Kết quả khác kỳ vọng — cần kiểm tra lại (lỗi mô phỏng cho mục đích demo)';
+          });
+          recomputeStatus(id);
+          saveStepResults(id);
+          btn.disabled = false;
+          btn.textContent = '↻ Run lại';
+          resolve();
+        }, 700);
+      });
+    }
     const statusEl = document.getElementById('tc-status-' + id);
     const actualEl = document.getElementById('tc-actual-' + id);
-    const btn = document.getElementById('tc-btn-' + id);
-    btn.disabled = true;
     statusEl.textContent = '⏳ Đang chạy (giả lập)...';
     statusEl.style.background = 'var(--border)';
     statusEl.style.color = 'var(--muted)';
@@ -338,6 +517,14 @@
   // TC "single" (vd Freeze Balance) — 1 hành động chính, không tách ①②③ như Out-App Ticket vì
   // đây là luồng 1 tác nhân (CS tự điền form), không có hash link cho bên thứ 2 submit riêng.
   async function runSingleAutomatedCase(id, slug) {
+    const mode = outappSelectedMode(id);
+    if (mode === 'api') {
+      // Chế độ "API" hiện chỉ là placeholder UI — feature này chưa có API client thật
+      // (mới có browser automation), sẽ triển khai sau. Không gọi backend để tránh giả kết quả.
+      markLastRun(id);
+      setRowsByKey(id, 'run', 'pending', 'Chế độ "API" chưa được triển khai cho case này — chọn "Web" để chạy automation thật.');
+      return;
+    }
     const loadingHandle = startRegressionLoading('Bot đang chạy regression ' + id + '…');
     markLastRun(id);
     const btn = document.getElementById('tc-btn-' + id);
@@ -523,7 +710,7 @@
     try {
       const okCreate = await outappCreateTicket(id);
       if (!okCreate) return;
-      if (mode === 'api') return;  // mode Gọi API không có nút ②③ để chạy tiếp
+      if (mode === 'api') return;  // mode API không có nút ②③ để chạy tiếp
 
       const okSubmit = await outappSubmitDocuments(id);
       if (!okSubmit) return;

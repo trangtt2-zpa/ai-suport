@@ -1,242 +1,183 @@
+# AI Support — CE Quality Intelligence
 
-# AI Support — CE Knowledge Base (Zalopay)
+Repository hỗ trợ Quality Engineering cho mảng Customer Experience (CE) của Zalopay. Sản phẩm
+chính là **CE Agent**, một web app nội bộ kết nối Jira, Confluence, TestLink, Microsoft Teams
+evidence và browser automation để đưa QE đi theo một luồng thống nhất:
 
-Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay, tích hợp knowledge base nội bộ và kết nối trực tiếp Confluence/Jira để hỗ trợ nghiệp vụ CE.
+`Jira → Phân tích rủi ro → Test Design → QE review/execution → Học sau phát hành`
 
-> Phân biệt hai luồng: skill export `ce-knowledge-base` vẫn có KB local đóng gói;
-> web app `apps/ce_workflow_agent` không dùng KB local mà truy vấn Confluence
-> trực tiếp để tránh hai nguồn nội dung bị lệch.
+## Thành phần chính
 
----
-
-## Tổng quan
-
-| Thành phần | Mô tả |
+| Thành phần | Vai trò |
 |---|---|
-| `skills-export/ce-knowledge-base.skill` | Custom skill tra cứu kiến thức CE domain |
-| `skills-export/jira-ce.skill` | Custom skill thao tác Jira cho team CE |
-| `skills-export/confluence-ce.skill` | Custom skill tìm kiếm/tra cứu Confluence cho team CE |
-| `skills-export/testlink-ce.skill` | Custom skill thao tác TestLink cho team CE |
-| MCP Atlassian | Kết nối Confluence & Jira của ZaloPay |
-| `.claude/settings.json` | Cấu hình Claude Code cho project |
+| `apps/ce_workflow_agent/` | Web app FastAPI/Jinja2 dành cho QE và CE |
+| `packages/ce_clients/` | Client dùng chung cho Jira, Confluence, TestLink và Out-App Ticket |
+| `.agents/skills/quality-time-machine/` | Skill release pre-mortem có risk model và report validator |
+| `skills-export/*.skill` | Các skill đóng gói để tra cứu CE, Jira, Confluence và TestLink |
+| `.env.example` | Template cấu hình, không chứa credential thật |
+| `.gitlab-ci.yml` | Pipeline chạy unit test và compile check |
 
----
+Skill `ce-knowledge-base` đóng gói một KB local và có thể mở rộng tìm kiếm qua connector.
+Web app không dùng bản KB local này; CE Knowledge trên web truy vấn trực tiếp Confluence để
+tránh hai nguồn nội dung bị lệch.
 
-## Tính năng
+## Chức năng hiện tại
 
-- **Tra cứu KB nội bộ**: Tìm kiếm trong knowledge base CE local trước khi escalate
-- **Escalate lên Confluence/Jira**: Tự động lấy tài liệu cập nhật nhất khi KB local không đủ
-- **Hỗ trợ các nghiệp vụ CE**:
-  - Help Center & Ticket management
-  - CXM & Chatbot
-  - Refund & Payment flow
-  - SLA & Service catalog
-  - Stakeholder communication
-- **Jira CE**: Tạo/cập nhật ticket, tìm kiếm JQL, chuyển trạng thái, quản lý sprint
-- **Confluence CE**: Tìm kiếm & tra cứu trang PRD/tech doc, duyệt cây trang, xem comment/lịch sử
-- **TestLink CE**: Tra cứu test case, tạo plan/build, báo cáo kết quả, xem report
+### Quality Intelligence
 
----
+- **Quality Time Machine** đọc Jira story/task/bug mới và GitLab Merge Request, sau đó tìm
+  evidence liên quan từ Jira, Confluence, TestLink, Teams đã đồng bộ và Quality Learning.
+- Tách rõ sự kiện lịch sử, mối liên hệ với thay đổi hiện tại và giả thuyết rủi ro; không coi
+  bug cũ là bằng chứng change hiện tại chắc chắn có lỗi.
+- Chấm risk, sinh regression pack, lưu report theo fingerprint/version và cho phép phân tích lại.
+- Dựng **Change Impact & Coverage Graph** theo luồng changed file → cơ chế tác động → giả thuyết
+  rủi ro → test đề xuất. Liên kết suy luận được phân biệt với mapping risk → test trực tiếp;
+  coverage chỉ phản ánh bước thiết kế, không phải bằng chứng test đã pass hoặc đủ điều kiện release.
+- Ưu tiên tìm GitLab MR trong comment **Impact Analysis** của Jira; nếu không có MR hợp lệ thì
+  quét toàn bộ comment, rồi đọc metadata, changed files và diff. Nếu ticket chưa có link, QE nhập
+  MR/context thủ công. Context tham gia fingerprint nhưng không xuất hiện trực tiếp trên URL.
+- UI chỉ có một hành động **Phân tích**; MR URL và context thủ công là hai nguồn tùy chọn trong
+  mục **Bổ sung dữ liệu phân tích** và không được nhập đồng thời.
+- Có thể chuyển đúng report version sang Test Design, đồng bộ regression pack lên Jira hoặc tạo
+  test case trong TestLink sau thao tác xác nhận của người dùng.
+- Ghi nhận kết quả thực tế sau release và tái sử dụng feedback có trace thành Quality Learning.
 
-## Cài đặt
+### Knowledge và Test Design
 
-### Yêu cầu
+- **CE Knowledge** trả lời câu hỏi domain từ các trang Confluence liên quan trong space cho phép.
+- **Test Design** kết hợp Jira description, Confluence và Quality Time Machine report có version
+  để sinh checklist feature/regression.
+- Coverage gate kiểm tra mapping rủi ro P0/P1 sang test; QE vẫn là người review, execute và quyết
+  định release.
+- Checklist có thể copy, chỉnh sửa, preview và đăng thành Jira comment sau khi xác nhận.
 
-- [Claude Code CLI](https://claude.ai/code) đã cài đặt
-- Python 3.11+ (cho MCP Atlassian server)
-- `mcp-atlassian` đã cài: `pip install mcp-atlassian`
+### Jira, TestLink và regression
 
-### Bước 1 — Clone và vào thư mục
+- Tìm Jira bằng JQL, xem ticket/comment và điều hướng thẳng sang phân tích rủi ro hoặc Test Design.
+- Quản lý TestLink plan, build, test case, execution result, report và CI/CD audit.
+- Tài liệu Main Features cho CSTool/Inapp được render từ Markdown trong app.
+- Mỗi Main Feature có tab **Data Test** với Test Data Factory: chọn scenario, nhập identifier,
+  tạo data pack có TTL, data gaps, hướng dẫn chuẩn bị và checklist xác minh. Provider hiện là
+  `SPEC_ONLY`, chưa gọi API tạo account/giao dịch/ticket thật và không cho chọn production.
+  Pack chỉ chuyển sang `QE_VERIFIED` sau xác nhận thủ công và khi không còn data gap.
+- Regression automation thật hiện có cho Out-App Ticket, Phong tỏa số dư, Thu hồi tiền,
+  Thông tin tài khoản và TPE. UI phân biệt rõ automation thật với mô phỏng; kết quả mô phỏng
+  không được dùng làm release evidence.
+
+### Trải nghiệm xử lý tác vụ dài
+
+- Bot đứng tại banner CE khi rảnh và di chuyển vào đúng content container khi trang đang xử lý.
+- Loading chạy ngầm trong vùng kết quả, có nhạc nhẹ và nút hủy.
+- CE Knowledge, Test Design, Quality Time Machine, Jira, TestLink và regression dùng chung cơ chế
+  loading/cancel phù hợp với từng container.
+
+## Cài đặt nhanh
+
+Yêu cầu:
+
+- Python 3.11+
+- Quyền truy cập các hệ thống nội bộ tương ứng
+- Claude Code CLI đã đăng nhập trên máy host để chạy các tính năng AI
+- Chromium của Playwright nếu cần chạy browser regression
 
 ```bash
 cd /path/to/ai-suport
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r apps/ce_workflow_agent/requirements.txt
+python -m playwright install chromium
+cp .env.example .env
 ```
 
-### Bước 2 — Tạo file `.env`
+Điền credential thật vào `.env`. Các biến bắt buộc để khởi động web gồm
+`WEB_USER`, `WEB_PASSWORD` và `WEB_SECRET_KEY`; từng integration cần thêm credential tương ứng.
+Xem cấu hình chi tiết tại [apps/ce_workflow_agent/README.md](apps/ce_workflow_agent/README.md).
 
-Sao chép template và điền thông tin của bạn:
+## Chạy web app
 
 ```bash
-cp .env.example .env   # nếu có file mẫu
+.venv/bin/uvicorn app:app \
+  --host 0.0.0.0 \
+  --port 8800 \
+  --app-dir apps/ce_workflow_agent
 ```
 
-Nội dung `.env` cần có:
+Mở `http://localhost:8800`. Route đúng của Quality Time Machine là
+`http://localhost:8800/quality-time-machine`.
 
-```env
-# Confluence
-CONFLUENCE_URL=https://confluence.zalopay.vn
-CONFLUENCE_USERNAME=your_email@vng.com.vn
-CONFLUENCE_API_TOKEN=your_confluence_token
+Máy khác trong cùng VPN có thể truy cập `http://<IP-máy-host>:8800`. Đây là mô hình chạy nội bộ
+từ laptop; muốn có địa chỉ ổn định cần triển khai lên VM/server nội bộ luôn bật.
 
-# Jira
-JIRA_URL=https://jira.zalopay.vn
-JIRA_USERNAME=your_email@vng.com.vn
-JIRA_API_TOKEN=your_jira_token
-```
-
-> **Lưu ý:** File `.env` đã được thêm vào `.gitignore`. Không commit token lên git.
-
-### Bước 3 — Lấy Personal Access Token
-
-**Confluence:**
-1. Đăng nhập vào `https://confluence.zalopay.vn`
-2. Vào **Profile → Personal Access Tokens → Create token**
-
-**Jira:**
-1. Đăng nhập vào `https://jira.zalopay.vn`
-2. Vào **Profile → Personal Access Tokens → Create token**
-
-### Bước 4 — Khởi động Claude Code
+## Kiểm thử
 
 ```bash
-claude
+.venv/bin/python -m unittest discover \
+  -s apps/ce_workflow_agent \
+  -p 'test_*.py'
+
+.venv/bin/python -m compileall -q \
+  apps/ce_workflow_agent \
+  packages/ce_clients
+
+git diff --check
 ```
 
-MCP Atlassian sẽ được tự động kết nối khi Claude Code khởi động (cấu hình trong `.mcp.json`).
+GitLab CI chạy unit test và compile check bằng Python 3.11 cho mỗi pipeline.
 
----
+## Cấu trúc repository
 
-## Cách sử dụng
-
-### Skill CE Knowledge Base
-
-Skill được kích hoạt tự động khi hỏi về các chủ đề CE. Không cần gọi lệnh thủ công.
-
-**Ví dụ câu hỏi:**
-
-```
-Quy trình xử lý refund của ZaloPay là gì?
-SLA cho ticket loại P1 là bao nhiêu?
-Chatbot đang support những intent nào trong Help Center?
-Service catalog của team CE có những dịch vụ gì?
-```
-
-### Tích hợp Confluence/Jira
-
-Claude Code có thể tìm kiếm, đọc và cập nhật tài liệu trực tiếp:
-
-```
-Tìm tài liệu về quy trình onboard merchant mới trên Confluence
-Xem ticket JIRA-1234 và tóm tắt nội dung
-Tìm các issue đang open của project CE trong Jira
-```
-
-### Skill Jira CE
-
-Gọi `/jira-ce` hoặc mô tả yêu cầu liên quan đến Jira — skill tự nhận diện ý định.
-
-**Ví dụ:**
-
-```
-Tạo bug ticket trong project CE: màn hình thanh toán bị trắng khi chọn ví
-Xem các ticket đang In Progress của tôi trong CE
-Chuyển CE-456 sang status Done
-Thêm CE-789 vào sprint hiện tại
-Tìm tất cả bug High priority của CE chưa xử lý
-```
-
-**Chức năng hỗ trợ:**
-
-| Nhóm | Mô tả |
-|---|---|
-| Tạo ticket | `jira_create_issue`, `jira_batch_create_issues` |
-| Cập nhật ticket | Assignee, priority, label, description |
-| Tìm kiếm | JQL tự động từ ngôn ngữ tự nhiên |
-| Transition | Chuyển status qua `jira_transition_issue` |
-| Sprint & Board | Xem sprint, thêm issue, xem backlog |
-
----
-
-### Skill Confluence CE
-
-Gọi `/confluence-ce` hoặc mô tả yêu cầu tra cứu tài liệu — skill tự nhận diện ý định. Chỉ phục vụ tìm kiếm & đọc (không tạo/sửa/xoá trang).
-
-**Ví dụ:**
-
-```
-Tìm tài liệu về luồng đóng tài khoản Out-app
-Xem nội dung trang [System] CS Ticket
-Trong space DOCS có những service nào được document cho CXM?
-Ai comment gần nhất trên trang PRD Out-App Ticket Management?
-```
-
-**Chức năng hỗ trợ:**
-
-| Nhóm | Mô tả |
-|---|---|
-| Tìm kiếm trang | `confluence_search` — ưu tiên giới hạn space `PD`/`DOCS` |
-| Xem chi tiết trang | `confluence_get_page` (theo `page_id` hoặc `title`+`space_key`) |
-| Duyệt cây trang | `confluence_get_space_page_tree`, `confluence_get_page_children` |
-| Comment & lịch sử | `confluence_get_comments`, `confluence_get_page_history`, `confluence_get_page_diff` |
-| Tìm theo tác giả | `confluence_search_user` |
-
----
-
-### Skill TestLink CE
-
-Gọi `/testlink-ce` hoặc mô tả yêu cầu liên quan đến TestLink — skill tự nhận diện ý định.
-
-Script backend: `packages/ce_clients/testlink_api.py` (đọc credentials từ `.env`).
-
-**Ví dụ:**
-
-```
-Xem danh sách test plan của project CE
-Tạo test case mới: kiểm tra refund thất bại khi số dư không đủ
-Báo cáo CE-T42 là Pass trong build v2.1
-Xem report tỷ lệ pass/fail của plan hiện tại
-Audit CI/CD coverage cho plan ID 123
-```
-
-**Chức năng hỗ trợ:**
-
-| Nhóm | Lệnh script |
-|---|---|
-| Tra cứu | `list-projects`, `list-plans`, `list-builds`, `list-cases`, `get-case` |
-| Tạo/cập nhật test case | `create-case`, `update-case` |
-| Tạo test plan / build | `create-plan`, `create-build` |
-| Báo cáo kết quả | `report-result`, `report-bulk` |
-| Report & summary | `get-report`, `sync-report` |
-| CI/CD audit | `audit-cicd` |
-
-**Status codes:** `p` = Pass · `f` = Fail · `b` = Blocked
-
----
-
-## Cấu trúc thư mục
-
-```
+```text
 ai-suport/
-├── .claude/
-│   └── settings.json          # Cấu hình Claude Code
-├── apps/
-│   └── ce_workflow_agent/      # Web app "CE Agent" (FastAPI) — kèm docs/features/ riêng của app
-├── packages/
-│   └── ce_clients/
-│       ├── testlink_api.py    # Script backend cho TestLink CE
-│       ├── jira_api.py        # Script backend cho Jira CE
-│       └── confluence_api.py  # Script backend cho Confluence
+├── .agents/skills/
+│   ├── find-skills/
+│   └── quality-time-machine/
+├── apps/ce_workflow_agent/
+│   ├── app.py
+│   ├── assistant.py
+│   ├── llm.py
+│   ├── service_*.py
+│   ├── browser_*.py
+│   ├── docs/features/
+│   ├── templates/
+│   ├── static/
+│   └── test_*.py
+├── packages/ce_clients/
+│   ├── confluence_api.py
+│   ├── gitlab_api.py
+│   ├── jira_api.py
+│   ├── outapp_ticket_api.py
+│   └── testlink_api.py
 ├── skills-export/
-│   ├── ce-knowledge-base.skill # Custom skill tra cứu KB CE
-│   ├── jira-ce.skill           # Custom skill Jira CE
-│   ├── confluence-ce.skill     # Custom skill tìm kiếm Confluence CE
-│   └── testlink-ce.skill       # Custom skill TestLink CE
-├── .mcp.json                  # Cấu hình MCP servers
-├── .env                       # Credentials (không commit)
-├── .gitignore
+├── .env.example
+├── .gitlab-ci.yml
+├── CLAUDE.md
 └── README.md
 ```
 
----
+## Skill exports
 
-## Bảo mật
+| Skill | Chức năng |
+|---|---|
+| `ce-knowledge-base.skill` | Tra cứu KB CE local và mở rộng sang nguồn Atlassian khi cần |
+| `jira-ce.skill` | Tra cứu/tạo/cập nhật/transition Jira cho CE |
+| `confluence-ce.skill` | Tìm kiếm và đọc tài liệu Confluence |
+| `testlink-ce.skill` | Thao tác TestLink qua `packages/ce_clients/testlink_api.py` |
 
-- Không commit file `.env` chứa token
-- Personal Access Token của Confluence/Jira có thể bị revoke bất cứ lúc nào tại trang quản lý token
-- Nếu token bị lộ, revoke ngay và tạo token mới
+## Bảo mật và giới hạn
 
----
+- Không commit `.env`, `.mcp.json`, session Playwright, SQLite runtime data hoặc credential.
+- Nếu token/password từng xuất hiện trong Git history, phải revoke/rotate; xóa file ở commit mới
+  không xóa secret khỏi lịch sử cũ.
+- Web app dùng một tài khoản chung, chưa có RBAC/audit theo từng người dùng và không được public
+  ra internet.
+- Microsoft Teams trên web cần Microsoft Graph credential riêng; token của Teams connector trong
+  Codex không được tái sử dụng cho web app.
+- GitLab MR integration cần read-only API token; diff bị collapsed/too-large hoặc vượt giới hạn
+  được báo thành data gap, không được hiểu là file không thay đổi.
+- Report AI, risk score và coverage gate là decision support, không thay thế QE review, execution
+  evidence hoặc release approval.
 
-## Liên hệ
+## Tài liệu chi tiết
 
-Team CE ZaloPay — `trangtt2@vng.com.vn`
+Xem [CE Agent README](apps/ce_workflow_agent/README.md) để biết cấu hình integration, route,
+luồng nghiệp vụ, browser automation, storage và vận hành.

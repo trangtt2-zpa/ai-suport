@@ -34,6 +34,11 @@
   "source_count": 0,
   "sources": []
 }, true) %}
+{% set gitlab = gitlab_status|default({
+  "configured": false,
+  "url": "",
+  "max_diff_files": 50
+}, true) %}
 <div class="qtm-heading">
   <div>
     <div class="qtm-eyebrow">Quality Intelligence</div>
@@ -73,24 +78,61 @@
   </div>
 </div>
 
-<form class="card qtm-input-card" method="get" action="/quality-time-machine" id="qtm-form"
-      data-loading-container-id="qtm-results-workspace">
-  {% if context_id %}<input type="hidden" name="context_id" value="{{ context_id }}">{% endif %}
+<form class="card qtm-input-card" method="post" action="/quality-time-machine/analyze"
+      id="qtm-form" data-loading-container-id="qtm-results-workspace"
+      data-loading-message="Đang chuẩn bị dữ liệu và phân tích rủi ro…">
+  {% if context_id %}
+  <input type="hidden" name="existing_context_id" value="{{ context_id }}">
+  {% endif %}
   <div class="form-row" style="margin:0">
     <label for="qtm-key">Jira key</label>
     <div class="qtm-input-row">
-      <input id="qtm-key" type="text" name="key" value="{{ key }}" placeholder="Ví dụ: PCPOP-152927"
+      <input id="qtm-key" type="text" name="issue_key" value="{{ key }}" placeholder="Ví dụ: PCPOP-152927"
              pattern="[A-Za-z][A-Za-z0-9_]+-[0-9]+" required autocomplete="off">
       <button class="btn" type="submit" id="qtm-submit">Phân tích</button>
       {% if report %}
       <button class="btn secondary" type="submit" name="refresh" value="true"
-              data-clean-query-param="refresh" title="Bỏ qua kết quả đã lưu và tạo phiên bản phân tích mới">
+              title="Bỏ qua kết quả đã lưu và tạo phiên bản phân tích mới">
         Phân tích lại
       </button>
       {% endif %}
     </div>
     <p class="muted qtm-helper">Quá trình đọc Teams evidence đã đồng bộ, Jira, Confluence và TestLink có thể mất khoảng 1–2 phút. Kết quả chỉ để QE xem xét, hệ thống không tự cập nhật Jira hoặc TestLink.</p>
   </div>
+
+  <details class="qtm-supplemental" open>
+    <summary>
+      Bổ sung dữ liệu phân tích
+      {% if context_id %}<span>Đang áp dụng context đã chọn</span>{% endif %}
+    </summary>
+    <p class="muted">
+      Không bắt buộc. Chỉ nhập một trong hai nguồn bên dưới; nếu để trống, QTM sẽ tự tìm MR
+      trong Jira hoặc tiếp tục dùng context đang áp dụng.
+    </p>
+    <div class="qtm-supplemental-inputs">
+      <div class="form-row">
+        <label for="qtm-mr-reference">GitLab Merge Request URL</label>
+        <input id="qtm-mr-reference" type="url" name="mr_reference"
+               class="qtm-mr-reference-input"
+               placeholder="https://gitlab.zalopay.vn/.../-/merge_requests/123"
+               {% if not gitlab.configured %}disabled{% endif %}>
+        {% if not gitlab.configured %}
+        <span class="muted">Chưa cấu hình <code>GITLAB_API_TOKEN</code></span>
+        {% endif %}
+      </div>
+      <div class="qtm-supplemental-or" aria-hidden="true">hoặc</div>
+      <div class="form-row">
+        <label for="qtm-change-context">Changed files, diff hoặc mô tả kỹ thuật</label>
+        <textarea id="qtm-change-context" name="change_context" rows="4" maxlength="12000"
+                  placeholder="Dán changed files, phần diff quan trọng hoặc mô tả kỹ thuật…"></textarea>
+      </div>
+    </div>
+    {% if context_id %}
+    <a class="qtm-remove-context" href="/quality-time-machine?key={{ key }}&skip_auto_mr=true"
+       data-loading-link data-loading-container-id="qtm-results-workspace"
+       data-loading-message="Đang phân tích lại không dùng MR context…">Bỏ context đang áp dụng</a>
+    {% endif %}
+  </details>
 </form>
 
 <div class="card qtm-teams-source">
@@ -127,37 +169,10 @@
   </form>
 </div>
 
-<details class="card qtm-change-context" {{ "open" if change_context }}>
-  <summary>
-    MR / diff context
-    {% if change_context %}<span>Đang áp dụng</span>{% endif %}
-  </summary>
-  <form method="post" action="/quality-time-machine/context"
-        data-loading-container-id="qtm-results-workspace">
-    <div class="form-row">
-      <label for="qtm-context-key">Jira key</label>
-      <input id="qtm-context-key" name="issue_key" value="{{ key }}" required
-             pattern="[A-Za-z][A-Za-z0-9_]+-[0-9]+">
-    </div>
-    <div class="form-row">
-      <label for="qtm-change-context">Changed files, diff hoặc mô tả MR</label>
-      <textarea id="qtm-change-context" name="change_context" rows="5" maxlength="12000"
-                placeholder="Dán danh sách file thay đổi, phần diff quan trọng, idempotency/lock/retry guard...">{{ change_context }}</textarea>
-    </div>
-    <div class="qtm-context-actions">
-      <button class="btn secondary" type="submit">Áp dụng MR/diff context</button>
-      {% if context_id %}
-      <a class="btn secondary" href="/quality-time-machine?key={{ key }}"
-         data-loading-link data-loading-container-id="qtm-results-workspace"
-         data-loading-message="Đang phân tích lại không dùng MR context…">Bỏ context</a>
-      {% endif %}
-    </div>
-  </form>
-</details>
-
 <div class="qtm-results-workspace" id="qtm-results-workspace" data-loading-container>
 {% if report %}
 {% set analysis_meta = report.get("analysis_meta", {}) %}
+{% set impact_graph = report.get("impact_graph") %}
 {% if analysis_meta %}
 <div class="qtm-analysis-meta">
   <div>
@@ -253,6 +268,139 @@
       {% endif %}
     </div>
   </div>
+
+  {% if impact_graph %}
+  {% set graph_coverage = impact_graph.coverage %}
+  {% set graph_status_labels = {
+    "READY_FOR_QE_REVIEW": "Sẵn sàng để QE review",
+    "REVIEW_GAPS": "Còn khoảng trống cần xem",
+    "INSUFFICIENT_CONTEXT": "Chưa đủ change context"
+  } %}
+  <section class="card qtm-impact-graph-card" aria-labelledby="qtm-impact-graph-title">
+    <div class="qtm-impact-graph-head">
+      <div>
+        <div class="qtm-section-label">Change Impact &amp; Coverage Graph</div>
+        <h2 id="qtm-impact-graph-title">Thay đổi này có thể tác động tới đâu?</h2>
+        <p class="muted">
+          Theo dấu từ file thay đổi đến cơ chế có thể bị ảnh hưởng, rủi ro cần kiểm chứng và test được đề xuất.
+        </p>
+      </div>
+      <span class="qtm-graph-status qtm-graph-status-{{ graph_coverage.status | lower | replace('_', '-') }}">
+        {{ graph_status_labels.get(graph_coverage.status, graph_coverage.status) }}
+      </span>
+    </div>
+
+    <div class="qtm-graph-metrics">
+      <div>
+        <strong>{{ graph_coverage.files_mapped }}/{{ graph_coverage.changed_files_total }}</strong>
+        <span>File đã nối với cơ chế</span>
+      </div>
+      <div>
+        <strong>{{ impact_graph.mechanisms | length }}</strong>
+        <span>Cơ chế tác động</span>
+      </div>
+      <div>
+        <strong>
+          {% if graph_coverage.material_percent is not none %}
+          {{ graph_coverage.material_covered }}/{{ graph_coverage.material_total }}
+          {% else %}
+          —
+          {% endif %}
+        </strong>
+        <span>Rủi ro P0/P1 có test đề xuất</span>
+      </div>
+      <div>
+        <strong>{{ graph_coverage.diff_gap_count }}</strong>
+        <span>Khoảng trống diff/context</span>
+      </div>
+    </div>
+
+    {% if impact_graph.files %}
+    <div class="qtm-graph-scroll" tabindex="0"
+         aria-label="Sơ đồ tác động thay đổi, có thể cuộn ngang">
+      <div class="qtm-graph-board" id="qtm-impact-graph-board">
+        <svg class="qtm-graph-edges" id="qtm-impact-graph-edges"
+             aria-hidden="true"></svg>
+        <div class="qtm-graph-column">
+          <h3>1. File thay đổi <small>Dữ kiện từ MR</small></h3>
+          {% for file in impact_graph.files %}
+          <div class="qtm-graph-node qtm-graph-node-file" data-graph-node="{{ file.id }}">
+            <b>{{ file.id }}</b>
+            <span title="{{ file.path }}">{{ file.path }}</span>
+            <small>{{ file.change_type }} · {{ "có diff" if file.diff_available else "chưa có diff" }}</small>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="qtm-graph-column">
+          <h3>2. Cơ chế tác động <small>AI suy luận</small></h3>
+          {% for mechanism in impact_graph.mechanisms %}
+          <div class="qtm-graph-node qtm-graph-node-mechanism"
+               data-graph-node="{{ mechanism.id }}">
+            <b>{{ mechanism.id }}</b>
+            <span>{{ mechanism.label }}</span>
+            <small>Suy luận từ path/diff · cần QE xác nhận</small>
+          </div>
+          {% else %}
+          <div class="qtm-graph-column-empty">Chưa nhận diện được cơ chế.</div>
+          {% endfor %}
+        </div>
+        <div class="qtm-graph-column">
+          <h3>3. Rủi ro <small>Giả thuyết cần kiểm chứng</small></h3>
+          {% for risk in impact_graph.risks %}
+          <div class="qtm-graph-node qtm-graph-node-risk"
+               data-graph-node="{{ risk.id }}">
+            <b>{{ risk.id }} · {{ risk.priority }}</b>
+            <span>{{ risk.label }}</span>
+          </div>
+          {% else %}
+          <div class="qtm-graph-column-empty">Chưa có rủi ro đủ bằng chứng.</div>
+          {% endfor %}
+        </div>
+        <div class="qtm-graph-column">
+          <h3>4. Test đề xuất <small>Liên kết trực tiếp</small></h3>
+          {% for test in impact_graph.tests %}
+          <div class="qtm-graph-node qtm-graph-node-test"
+               data-graph-node="{{ test.id }}">
+            <b>{{ test.id }} · {{ test.priority }}</b>
+            <span>{{ test.label }}</span>
+            <small>Bao phủ {{ test.risk_ids | join(", ") }}</small>
+          </div>
+          {% else %}
+          <div class="qtm-graph-column-empty">Chưa có test liên kết với rủi ro.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="qtm-graph-legend">
+      <span><i class="qtm-graph-line-heuristic"></i> Liên kết suy luận — cần QE xác nhận</span>
+      <span><i class="qtm-graph-line-exact"></i> Liên kết trực tiếp risk → test</span>
+    </div>
+    {% else %}
+    <div class="qtm-graph-no-context">
+      <strong>Chưa có danh sách file thay đổi.</strong>
+      <span>Gắn GitLab MR hoặc thêm changed files trong Context kỹ thuật để dựng graph.</span>
+    </div>
+    {% endif %}
+
+    {% if graph_coverage.unmapped_file_ids or graph_coverage.unmapped_risk_ids or graph_coverage.diff_gap_count %}
+    <details class="qtm-graph-gaps">
+      <summary>Xem các khoảng trống cần QE xử lý</summary>
+      <ul>
+        {% if graph_coverage.unmapped_file_ids %}
+        <li>File chưa nối được với cơ chế: {{ graph_coverage.unmapped_file_ids | join(", ") }}.</li>
+        {% endif %}
+        {% if graph_coverage.unmapped_risk_ids %}
+        <li>Rủi ro chưa nối được với change mechanism: {{ graph_coverage.unmapped_risk_ids | join(", ") }}.</li>
+        {% endif %}
+        {% if graph_coverage.diff_gap_count %}
+        <li>{{ graph_coverage.diff_gap_count }} phần diff/file chưa được thu thập đầy đủ.</li>
+        {% endif %}
+      </ul>
+    </details>
+    {% endif %}
+    <p class="qtm-graph-disclaimer"><b>Giới hạn:</b> {{ impact_graph.disclaimer }}</p>
+  </section>
+  {% endif %}
 
   <div class="qtm-section-head">
     <div>
@@ -512,6 +660,39 @@
       }
       window.setTimeout(() => { copyButton.textContent = '📋 Sao chép checklist'; }, 1500);
     });
+  }
+
+  const impactGraphBoard = document.getElementById('qtm-impact-graph-board');
+  const impactGraphSvg = document.getElementById('qtm-impact-graph-edges');
+  const impactGraphEdges = {{ (impact_graph.edges if impact_graph else []) | tojson }};
+  function drawImpactGraph() {
+    if (!impactGraphBoard || !impactGraphSvg) return;
+    impactGraphSvg.replaceChildren();
+    const boardRect = impactGraphBoard.getBoundingClientRect();
+    impactGraphSvg.setAttribute('viewBox', `0 0 ${impactGraphBoard.clientWidth} ${impactGraphBoard.clientHeight}`);
+    impactGraphEdges.forEach((edge) => {
+      const source = impactGraphBoard.querySelector(`[data-graph-node="${edge.from}"]`);
+      const target = impactGraphBoard.querySelector(`[data-graph-node="${edge.to}"]`);
+      if (!source || !target) return;
+      const sourceRect = source.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const x1 = sourceRect.right - boardRect.left;
+      const y1 = sourceRect.top + sourceRect.height / 2 - boardRect.top;
+      const x2 = targetRect.left - boardRect.left;
+      const y2 = targetRect.top + targetRect.height / 2 - boardRect.top;
+      const curve = Math.max(24, (x2 - x1) * 0.46);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M ${x1} ${y1} C ${x1 + curve} ${y1}, ${x2 - curve} ${y2}, ${x2} ${y2}`);
+      path.setAttribute('class', `qtm-graph-edge qtm-graph-edge-${edge.confidence}`);
+      impactGraphSvg.appendChild(path);
+    });
+  }
+  if (impactGraphBoard && impactGraphSvg) {
+    window.requestAnimationFrame(drawImpactGraph);
+    window.addEventListener('resize', drawImpactGraph);
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(drawImpactGraph).observe(impactGraphBoard);
+    }
   }
 </script>
 {% endblock %}

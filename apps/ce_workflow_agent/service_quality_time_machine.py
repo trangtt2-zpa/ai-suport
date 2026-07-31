@@ -1,8 +1,8 @@
-"""Quality Time Machine: evidence-backed release pre-mortem for CE Jira changes.
+"""Quality Time Machine: evidence-backed release pre-mortem for CE changes.
 
-The service is intentionally read-only. It retrieves a current Jira issue, searches
-historical Jira/Confluence evidence, asks the LLM to connect failure patterns, then
-normalizes and validates the report deterministically before the UI renders it.
+The analysis path is read-only. It retrieves a current Jira issue and optional
+GitLab MR context, searches historical evidence, asks the LLM to connect failure
+patterns, then normalizes and validates the report deterministically.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ import service as tsvc
 import service_confluence as csvc
 import service_jira as jsvc
 import service_teams as teamsvc
+import service_gitlab as gitsvc
 
 
 MAX_JIRA_SEARCH_RESULTS = 20
@@ -33,7 +34,7 @@ MAX_TESTLINK_PLANS_SCANNED = int(os.getenv("QTM_TESTLINK_PLANS_SCANNED", "5"))
 MAX_TESTLINK_EVIDENCE = 3
 MAX_SOURCE_BODY_CHARS = 1600
 TESTLINK_PROJECT = os.getenv("QTM_TESTLINK_PROJECT", "").strip()
-ANALYZER_VERSION = "1.3"
+ANALYZER_VERSION = "1.5"
 CACHE_PATH = Path(os.getenv(
     "QTM_CACHE_PATH",
     str(Path(__file__).resolve().parent / ".data" / "quality_time_machine.sqlite3"),
@@ -49,6 +50,78 @@ _GENERIC_TERMS = {
 _CONFIDENCE = {"low", "medium", "high"}
 _COVERAGE = {"covered", "partial", "missing", "unknown"}
 _CLASSIFICATIONS = {"direct", "analogous", "contextual"}
+
+_IMPACT_MECHANISMS = (
+    {
+        "key": "retry_idempotency",
+        "label": "Retry & idempotency",
+        "patterns": (r"\bretr(?:y|ies|ied)\b", r"idempoten", r"dedup", r"duplicate", r"replay"),
+    },
+    {
+        "key": "concurrency_locking",
+        "label": "Concurrency & locking",
+        "patterns": (r"\block(?:ing|ed|s)?\b", r"mutex", r"concurren", r"atomic", r"race condition", r"parallel"),
+    },
+    {
+        "key": "state_transition",
+        "label": "State transition",
+        "patterns": (r"\bstate\b", r"\bstatus\b", r"transition", r"workflow", r"pending", r"terminal"),
+    },
+    {
+        "key": "callback_event",
+        "label": "Callback & event",
+        "patterns": (r"callback", r"webhook", r"\bevent\b", r"kafka", r"consumer", r"producer", r"message queue"),
+    },
+    {
+        "key": "data_storage",
+        "label": "Database & persistence",
+        "patterns": (r"database", r"\bdb\b", r"\bsql\b", r"migration", r"schema", r"repository", r"\bdao\b"),
+    },
+    {
+        "key": "cache_configuration",
+        "label": "Cache & configuration",
+        "patterns": (r"\bcache\b", r"redis", r"invalidation", r"\bconfig", r"configuration", r"stale"),
+    },
+    {
+        "key": "money_balance",
+        "label": "Money & balance",
+        "patterns": (r"balance", r"\bamount\b", r"debit", r"credit", r"refund", r"payment", r"transaction"),
+    },
+    {
+        "key": "auth_permission",
+        "label": "Authentication & permission",
+        "patterns": (r"\bauth", r"permission", r"\brole\b", r"\bsso\b", r"access control", r"identity"),
+    },
+    {
+        "key": "api_contract",
+        "label": "API & contract",
+        "patterns": (r"\bapi\b", r"\bendpoint\b", r"\bcontroller\b", r"\brequest\b", r"\bresponse\b", r"openapi", r"\bproto\b", r"\bgrpc\b"),
+    },
+    {
+        "key": "external_dependency",
+        "label": "External dependency",
+        "patterns": (r"\bclient\b", r"gateway", r"partner", r"third.party", r"downstream", r"upstream", r"timeout"),
+    },
+    {
+        "key": "notification",
+        "label": "Notification",
+        "patterns": (r"notification", r"\bzns\b", r"\bzms\b", r"\bsms\b", r"\bemail\b", r"push message"),
+    },
+    {
+        "key": "rollout_flag",
+        "label": "Rollout & feature flag",
+        "patterns": (r"feature.?flag", r"rollout", r"cohort", r"platform", r"app.?version", r"percentage"),
+    },
+)
+
+_MANUAL_FILE_PATTERN = re.compile(
+    r"(?<![\w.-])("
+    r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\."
+    r"(?:py|go|java|kt|js|ts|tsx|jsx|sql|proto|yaml|yml|json|xml|properties|"
+    r"gradle|cs|rb|php|vue|html|css|md)"
+    r")(?![\w.-])",
+    re.IGNORECASE,
+)
 
 
 class QualityTimeMachineError(Exception):
@@ -590,6 +663,30 @@ def risk_context_for_test_design(report: dict[str, Any]) -> str:
             f"Side effects: {'; '.join(test.get('side_effects') or [])}; "
             f"Mutation caught: {test.get('mutation_caught') or ''}"
         )
+    graph = report.get("impact_graph")
+    if isinstance(graph, dict):
+        coverage = graph.get("coverage") or {}
+        mechanisms = ", ".join(
+            str(item.get("label") or "")
+            for item in graph.get("mechanisms") or []
+            if item.get("label")
+        ) or "Chưa phân loại được cơ chế tác động"
+        material_percent = coverage.get("material_percent")
+        coverage_text = (
+            f"{material_percent}%"
+            if material_percent is not None
+            else "chưa có P0/P1 để tính"
+        )
+        lines.extend([
+            "Change Impact & Coverage Graph (supporting context):",
+            f"- Graph status: {coverage.get('status') or 'INSUFFICIENT_CONTEXT'}",
+            f"- Impact mechanisms inferred from change context: {mechanisms}",
+            f"- P0/P1 design linkage to proposed tests: {coverage_text}",
+            f"- Unmapped changed files: {len(coverage.get('unmapped_file_ids') or [])}",
+            f"- Diff/context gaps: {coverage.get('diff_gap_count') or 0}",
+            "- This is design coverage only; it is not evidence that tests ran, passed, "
+            "or that the product is ready to release.",
+        ])
     if report.get("open_questions"):
         lines.append("Open questions that must not be invented:")
         lines.extend(f"- {item}" for item in report["open_questions"])
@@ -1234,6 +1331,7 @@ def _normalize_report(
     catalog: list[dict[str, Any]],
     searched: list[str],
     gaps: list[str],
+    change_sources: list[str] | None = None,
 ) -> dict[str, Any]:
     catalog_by_id = {item["id"]: item for item in catalog}
     raw_evidence = {
@@ -1373,7 +1471,7 @@ def _normalize_report(
         "report_version": "1.0",
         "change": {
             "title": f"{issue['key']} — {issue['summary']}",
-            "sources": [issue["url"]],
+            "sources": list(dict.fromkeys([issue["url"], *(change_sources or [])])),
         },
         "summary": summary,
         "change_fingerprint": _as_string_list(raw.get("change_fingerprint")),
@@ -1393,6 +1491,309 @@ def _normalize_report(
         for priority in ("P0", "P1", "P2", "P3")
     }
     return report
+
+
+def _matches_impact_mechanism(text: str, definition: dict[str, Any]) -> bool:
+    return any(
+        re.search(pattern, text, flags=re.IGNORECASE)
+        for pattern in definition.get("patterns") or ()
+    )
+
+
+def _changed_files_from_context(change_context: str) -> list[dict[str, Any]]:
+    """Extract stable file nodes and their available diff excerpts."""
+    content = (change_context or "").strip()
+    if not content:
+        return []
+
+    entries: list[dict[str, Any]] = []
+    by_label: dict[str, dict[str, Any]] = {}
+    lines = content.splitlines()
+    in_file_list = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped == "Changed files:":
+            in_file_list = True
+            continue
+        if in_file_list and (
+            not stripped
+            or stripped.startswith("Diff excerpts ")
+        ):
+            in_file_list = False
+        if not in_file_list:
+            continue
+        match = re.match(r"^-\s+\[([^\]]+)\]\s+(.+?)\s*$", stripped)
+        if not match:
+            continue
+        change_type, path_label = match.groups()
+        if path_label in by_label:
+            continue
+        entry = {
+            "path": path_label,
+            "change_type": change_type.lower(),
+            "diff_available": False,
+            "_scan_text": path_label,
+        }
+        entries.append(entry)
+        by_label[path_label] = entry
+        if len(entries) >= 50:
+            break
+
+    current_diff_label = ""
+    diff_lines: list[str] = []
+
+    def attach_diff() -> None:
+        if not current_diff_label:
+            return
+        entry = by_label.get(current_diff_label)
+        if not entry:
+            return
+        excerpt = "\n".join(diff_lines).strip()
+        entry["_scan_text"] = f"{entry['path']}\n{excerpt}"[:8000]
+        entry["diff_available"] = bool(
+            excerpt and not excerpt.startswith("[Diff unavailable:")
+        )
+
+    for line in lines:
+        if line.startswith("### "):
+            attach_diff()
+            current_diff_label = line[4:].strip()
+            diff_lines = []
+        elif current_diff_label:
+            diff_lines.append(line)
+    attach_diff()
+
+    if not entries:
+        for match in _MANUAL_FILE_PATTERN.finditer(content):
+            path = match.group(1)
+            if path in by_label:
+                continue
+            entry = {
+                "path": path,
+                "change_type": "mentioned",
+                "diff_available": False,
+                "_scan_text": path,
+            }
+            entries.append(entry)
+            by_label[path] = entry
+            if len(entries) >= 50:
+                break
+
+    for index, entry in enumerate(entries, start=1):
+        entry["id"] = f"F{index}"
+    return entries
+
+
+def _change_context_gap_count(change_context: str) -> int:
+    summary = gitsvc.context_summary(change_context)
+    if not summary:
+        return 0
+
+    def number(value: Any) -> int:
+        match = re.search(r"\d+", str(value or ""))
+        return int(match.group()) if match else 0
+
+    return sum(
+        number(summary.get(field))
+        for field in (
+            "unavailable_diffs",
+            "truncated_files",
+            "file_names_omitted",
+            "context_diffs_omitted",
+        )
+    )
+
+
+def build_change_impact_graph(
+    report: dict[str, Any],
+    change_context: str,
+) -> dict[str, Any]:
+    """Build a transparent design-coverage graph without claiming runtime proof."""
+    internal_files = _changed_files_from_context(change_context)
+    description_match = re.search(
+        r"(?:^|\n)MR description:\n(.*?)(?:\n\nChanged files:|\Z)",
+        change_context or "",
+        flags=re.DOTALL,
+    )
+    global_text = "\n".join([
+        (
+            description_match.group(1)
+            if description_match
+            else (change_context or "")
+        ),
+        " ".join(str(item) for item in report.get("change_fingerprint") or []),
+    ])
+
+    selected_definitions = [
+        definition
+        for definition in _IMPACT_MECHANISMS
+        if _matches_impact_mechanism(global_text, definition)
+    ]
+    if internal_files and not selected_definitions:
+        selected_definitions = [{
+            "key": "unclassified",
+            "label": "Cơ chế chưa phân loại",
+            "patterns": (),
+        }]
+
+    mechanisms: list[dict[str, Any]] = []
+    mechanism_definition_by_id: dict[str, dict[str, Any]] = {}
+    for index, definition in enumerate(selected_definitions, start=1):
+        mechanism_id = f"M{index}"
+        matching_files = [
+            item["id"]
+            for item in internal_files
+            if (
+                definition["key"] == "unclassified"
+                or _matches_impact_mechanism(item["_scan_text"], definition)
+            )
+        ]
+        mechanism = {
+            "id": mechanism_id,
+            "key": definition["key"],
+            "label": definition["label"],
+            "file_ids": matching_files,
+            "basis": "heuristic",
+        }
+        mechanisms.append(mechanism)
+        mechanism_definition_by_id[mechanism_id] = definition
+
+    risks: list[dict[str, Any]] = []
+    for risk in report.get("risks") or []:
+        risk_text = "\n".join(
+            str(risk.get(field) or "")
+            for field in (
+                "hypothesis",
+                "change_connection",
+                "business_impact",
+            )
+        )
+        mechanism_ids = [
+            mechanism["id"]
+            for mechanism in mechanisms
+            if (
+                mechanism["key"] == "unclassified"
+                or _matches_impact_mechanism(
+                    risk_text,
+                    mechanism_definition_by_id[mechanism["id"]],
+                )
+            )
+        ]
+        risks.append({
+            "id": risk["id"],
+            "label": risk.get("hypothesis") or risk["id"],
+            "priority": risk.get("priority") or "",
+            "mechanism_ids": mechanism_ids,
+        })
+
+    tests = [{
+        "id": test["id"],
+        "label": test.get("title") or test["id"],
+        "priority": test.get("priority") or "",
+        "risk_ids": list(test.get("risk_ids") or []),
+    } for test in report.get("tests") or []]
+
+    edges: list[dict[str, str]] = []
+    for mechanism in mechanisms:
+        edges.extend({
+            "from": file_id,
+            "to": mechanism["id"],
+            "relation": "may_impact",
+            "confidence": "heuristic",
+        } for file_id in mechanism["file_ids"])
+    for risk in risks:
+        edges.extend({
+            "from": mechanism_id,
+            "to": risk["id"],
+            "relation": "may_cause",
+            "confidence": "heuristic",
+        } for mechanism_id in risk["mechanism_ids"])
+    for test in tests:
+        edges.extend({
+            "from": risk_id,
+            "to": test["id"],
+            "relation": "covered_by_design",
+            "confidence": "exact",
+        } for risk_id in test["risk_ids"])
+
+    mapped_file_ids = {
+        file_id
+        for mechanism in mechanisms
+        for file_id in mechanism["file_ids"]
+    }
+    linked_risk_ids = {
+        risk_id
+        for test in tests
+        for risk_id in test["risk_ids"]
+    }
+    material_risks = [
+        risk for risk in risks if risk["priority"] in {"P0", "P1"}
+    ]
+    material_covered = sum(
+        1 for risk in material_risks if risk["id"] in linked_risk_ids
+    )
+    unmapped_file_ids = [
+        item["id"] for item in internal_files if item["id"] not in mapped_file_ids
+    ]
+    unmapped_risk_ids = [
+        risk["id"] for risk in risks if not risk["mechanism_ids"]
+    ]
+    diff_gap_count = _change_context_gap_count(change_context)
+    if not internal_files:
+        status = "INSUFFICIENT_CONTEXT"
+    elif (
+        material_covered < len(material_risks)
+        or diff_gap_count
+        or unmapped_file_ids
+        or any(item["key"] == "unclassified" for item in mechanisms)
+        or any(
+            risk["id"] in unmapped_risk_ids
+            for risk in material_risks
+        )
+    ):
+        status = "REVIEW_GAPS"
+    else:
+        status = "READY_FOR_QE_REVIEW"
+
+    public_files = [{
+        key: item[key]
+        for key in ("id", "path", "change_type", "diff_available")
+    } for item in internal_files]
+    return {
+        "version": "1.0",
+        "files": public_files,
+        "mechanisms": mechanisms,
+        "risks": risks,
+        "tests": tests,
+        "edges": edges,
+        "coverage": {
+            "status": status,
+            "material_total": len(material_risks),
+            "material_covered": material_covered,
+            "material_percent": (
+                round(material_covered * 100 / len(material_risks))
+                if material_risks else None
+            ),
+            "all_risks_total": len(risks),
+            "all_risks_covered": sum(
+                1 for risk in risks if risk["id"] in linked_risk_ids
+            ),
+            "changed_files_total": len(public_files),
+            "files_mapped": len(mapped_file_ids),
+            "unmapped_file_ids": unmapped_file_ids,
+            "unmapped_risk_ids": unmapped_risk_ids,
+            "diff_gap_count": diff_gap_count,
+        },
+        "methodology": {
+            "file_to_mechanism": "heuristic",
+            "mechanism_to_risk": "heuristic",
+            "risk_to_test": "exact",
+        },
+        "disclaimer": (
+            "Graph đo độ bao phủ ở bước thiết kế; không chứng minh test đã chạy/pass "
+            "hoặc sản phẩm đã sẵn sàng phát hành."
+        ),
+    }
 
 
 def _validate_report(report: dict[str, Any]) -> None:
@@ -1431,14 +1832,23 @@ def analyze(
     key: str,
     force_refresh: bool = False,
     change_context: str = "",
+    issue: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    try:
-        issue = jsvc.get_issue(key.strip().upper())
-    except jsvc.JiraError as exc:
-        raise QualityTimeMachineError(str(exc)) from None
+    normalized_key = key.strip().upper()
+    if issue is None:
+        try:
+            issue = jsvc.get_issue(normalized_key)
+        except jsvc.JiraError as exc:
+            raise QualityTimeMachineError(str(exc)) from None
+    elif issue.get("key") != normalized_key:
+        raise QualityTimeMachineError("Jira snapshot không khớp ticket cần phân tích.")
 
     catalog, searched, gaps = _collect_evidence(issue)
     change_context = (change_context or "").strip()
+    gitlab_mr = gitsvc.context_summary(change_context)
+    change_sources = [gitlab_mr["url"]] if gitlab_mr and gitlab_mr.get("url") else []
+    if gitlab_mr:
+        searched.insert(0, "GitLab MR (current change)")
     if not change_context:
         gaps.append("Chưa có thông tin kỹ thuật từ Merge Request hoặc code thay đổi.")
     catalog = _canonicalize_catalog(catalog)
@@ -1457,6 +1867,11 @@ def analyze(
             cached = _cache_get(issue["key"], fingerprint)
             if cached:
                 cached_report, version, created_at = cached
+                if "impact_graph" not in cached_report:
+                    cached_report["impact_graph"] = build_change_impact_graph(
+                        cached_report,
+                        change_context,
+                    )
                 _validate_report(cached_report)
                 cached_report["regression_copy_text"] = regression_copy_text(cached_report)
                 return issue, _attach_analysis_meta(
@@ -1477,7 +1892,15 @@ def analyze(
             change_context=change_context,
         )
         raw_report = _extract_json(raw_text)
-        report = _normalize_report(raw_report, issue, catalog, searched, gaps)
+        report = _normalize_report(
+            raw_report,
+            issue,
+            catalog,
+            searched,
+            gaps,
+            change_sources=change_sources,
+        )
+        report["impact_graph"] = build_change_impact_graph(report, change_context)
         _validate_report(report)
         report["regression_copy_text"] = regression_copy_text(report)
         stored = _cache_put(issue["key"], fingerprint, report)
