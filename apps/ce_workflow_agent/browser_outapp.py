@@ -2,10 +2,11 @@
 (headed, không headless) để thao tác trên CS Tool y hệt user thật, người vận hành nhìn
 thấy trực tiếp và có thể tự làm bước submit chứng từ (upload ảnh thật) ngay trong cùng cửa sổ đó.
 
-Thay thế hoàn toàn cách gọi API trực tiếp trước đây (packages/ce_clients/outapp_ticket_api.py
-đã bị xoá) — không còn cần session token/API base URL, chỉ cần 1 lần đăng nhập tay đầu tiên
-(SSO Microsoft, có thể yêu cầu Face/fingerprint/PIN/security key tuỳ máy), session sau đó
-được lưu lại (storage_state) để không phải đăng nhập lại mỗi lần chạy.
+Đây là chế độ browser thật, tồn tại song song với chế độ gọi API trực tiếp qua
+`packages/ce_clients/outapp_ticket_api.py`. Browser mode không cần session token/API base URL,
+chỉ cần 1 lần đăng nhập tay đầu tiên (SSO Microsoft, có thể yêu cầu
+Face/fingerprint/PIN/security key tuỳ máy); session sau đó được lưu lại
+(`storage_state`) để không phải đăng nhập lại mỗi lần chạy.
 
 create_ticket() dưới đây đã được verify trực tiếp với DOM thật của CS Tool QC (không còn là
 suy đoán) — xem lịch sử chat lúc dò selector để biết chi tiết. Modal "Tạo yêu cầu cung cấp

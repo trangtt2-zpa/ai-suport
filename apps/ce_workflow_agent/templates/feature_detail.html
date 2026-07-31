@@ -76,6 +76,10 @@
 
   {% if regression_cases %}
   <h3 style="margin-top:24px">Test case</h3>
+  <p class="muted" style="font-size:13px">
+    Case có nhãn <strong>Mô phỏng UI</strong> chỉ minh họa trải nghiệm chạy test;
+    kết quả Pass/Fail không được dùng làm bằng chứng release.
+  </p>
 
   <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
     <button type="button" class="btn small" id="btn-run-all-tc" onclick="runAllTestCases()">▶ Run tất cả</button>
@@ -92,6 +96,7 @@
     <div style="display:flex; align-items:center; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:8px">
       <span id="tc-status-{{ tc.id }}" class="tc-status" style="flex-shrink:0; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--border); color:var(--muted); white-space:nowrap">⏳ Not run</span>
       {% if tc.automated == true %}
+      <span class="badge" title="Thực thi qua API hoặc browser và trả về kết quả từ hệ thống">Automation thật · API/Browser</span>
       <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
         <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">Gọi API</label>
         <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Browser thật</label>
@@ -101,8 +106,10 @@
       <button type="button" class="btn small" id="tc-btn3-{{ tc.id }}" onclick="outappSubmitDocuments('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">② Submit chứng từ</button>
       <button type="button" class="btn small" id="tc-btn2-{{ tc.id }}" onclick="outappCheckAndApprove('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">③ Kiểm tra &amp; Duyệt</button>
       {% elif tc.automated == "single" %}
+      <span class="badge" title="Thực thi browser automation và trả về kết quả từ hệ thống">Automation thật · Browser</span>
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runSingleAutomatedCase('{{ tc.id }}', '{{ slug }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% else %}
+      <span class="badge" title="Chỉ mô phỏng UI, không tạo execution evidence">Mô phỏng UI · không phải evidence</span>
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% endif %}
     </div>

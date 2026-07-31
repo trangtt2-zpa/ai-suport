@@ -3,6 +3,10 @@
 
 Workspace Claude Code dành cho team **Customer Experience (CE)** của ZaloPay, tích hợp knowledge base nội bộ và kết nối trực tiếp Confluence/Jira để hỗ trợ nghiệp vụ CE.
 
+> Phân biệt hai luồng: skill export `ce-knowledge-base` vẫn có KB local đóng gói;
+> web app `apps/ce_workflow_agent` không dùng KB local mà truy vấn Confluence
+> trực tiếp để tránh hai nguồn nội dung bị lệch.
+
 ---
 
 ## Tổng quan

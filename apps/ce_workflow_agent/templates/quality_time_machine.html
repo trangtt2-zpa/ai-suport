@@ -45,9 +45,14 @@
             id="qtm-guide-open" aria-haspopup="dialog" aria-controls="qtm-guide-dialog">
       <span aria-hidden="true">📖</span> Guide
     </button>
-    <span class="qtm-readonly">Chỉ phân tích, không thay đổi dữ liệu</span>
+    <span class="qtm-readonly">Phân tích mặc định chỉ đọc</span>
   </div>
 </div>
+{% if learning.evaluated == 0 %}
+<p class="muted qtm-empty-guidance">
+  Chưa có release nào được đối chiếu. Sau khi release, mở lại báo cáo và lưu kết quả thực tế để hệ thống bắt đầu học.
+</p>
+{% endif %}
 
 {% include "_quality_time_machine_guide.html" %}
 
@@ -115,7 +120,9 @@
       Đồng bộ Teams
     </button>
     {% if not teams.configured %}
-    <span class="muted">Cần cấu hình Microsoft Graph cho web app</span>
+    <span class="muted">Chưa kết nối — QTM hiện chưa thể đọc Teams</span>
+    {% elif teams.evidence_count == 0 %}
+    <span class="muted">Đã kết nối nhưng chưa có bug signal; hãy đồng bộ Teams.</span>
     {% endif %}
   </form>
 </div>

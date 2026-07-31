@@ -340,7 +340,7 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
         add_comment,
     ):
         get_issue.return_value = self.issue
-        collect_evidence.return_value = (self.catalog, ["Jira"], [])
+        collect_evidence.side_effect = lambda _issue: (self.catalog, ["Jira"], [])
         generate_release_premortem.return_value = self.valid_llm_report
         add_comment.return_value = {"id": "comment-1"}
         _, report = qtm.analyze("PCPOP-100")
@@ -375,7 +375,7 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
         create_case,
     ):
         get_issue.return_value = self.issue
-        collect_evidence.return_value = (self.catalog, ["Jira"], [])
+        collect_evidence.side_effect = lambda _issue: (self.catalog, ["Jira"], [])
         generate_release_premortem.return_value = self.valid_llm_report
         create_case.return_value = {"id": "42", "external_id": "CE-T42"}
         _, report = qtm.analyze("PCPOP-100")
@@ -412,7 +412,7 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
         generate_release_premortem,
     ):
         get_issue.return_value = self.issue
-        collect_evidence.return_value = (self.catalog, ["Jira"], [])
+        collect_evidence.side_effect = lambda _issue: (self.catalog, ["Jira"], [])
         generate_release_premortem.return_value = self.valid_llm_report
         context = "Changed files: retry_handler.py\nAdded idempotency guard."
         context_id = qtm.save_change_context(self.issue["key"], context, "qe")
@@ -421,6 +421,16 @@ class QualityTimeMachineServiceTest(unittest.TestCase):
         _, without_context = qtm.analyze("PCPOP-100")
         _, with_context = qtm.analyze("PCPOP-100", change_context=context)
 
+        without_context_gaps = generate_release_premortem.call_args_list[0].args[2]
+        with_context_gaps = generate_release_premortem.call_args_list[1].args[2]
+        self.assertIn(
+            "Chưa có thông tin kỹ thuật từ Merge Request hoặc code thay đổi.",
+            without_context_gaps,
+        )
+        self.assertNotIn(
+            "Chưa có thông tin kỹ thuật từ Merge Request hoặc code thay đổi.",
+            with_context_gaps,
+        )
         self.assertNotEqual(
             without_context["analysis_meta"]["fingerprint"],
             with_context["analysis_meta"]["fingerprint"],

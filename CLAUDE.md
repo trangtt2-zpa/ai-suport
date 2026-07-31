@@ -13,7 +13,9 @@ The skills that drive Claude Code sessions in this repo (`ce-knowledge-base`, `j
 
 ## Commands
 
-There is no build step, lint config, or test suite in this repo — verification is done by running the app and hitting routes with `curl` (see "Testing convention" below).
+There is no frontend build step or lint config. The web app has a focused `unittest`
+suite for Quality Time Machine, Teams evidence, and the shared loading UI; live
+CS Tool browser automation still requires manual end-to-end verification.
 
 **Run the web app** (always use the project venv, not a global Python — see gotcha below):
 
@@ -137,4 +139,15 @@ Implementation notes:
 
 ## Testing convention
 
-Since there's no automated test suite, changes to `apps/ce_workflow_agent/` are verified by: start uvicorn in the background (`nohup ... &`, `disown`), `curl` a login to get a session cookie, then `curl` the affected route(s) and `grep` for expected content, then check the server log for tracebacks. A "connection refused" on the very first curl right after starting uvicorn is a known flaky timing issue, not a real failure — just retry once.
+Run the automated suite first:
+
+```bash
+.venv/bin/python -m unittest discover -s apps/ce_workflow_agent -p 'test_*.py'
+.venv/bin/python -m compileall -q apps/ce_workflow_agent packages/ce_clients
+git diff --check
+```
+
+For route/UI changes, also start uvicorn, log in with `curl` or a browser, open the
+affected route, and check the server log for tracebacks. Browser automation against
+the real CS Tool is not covered by unit tests and must be verified in the visible
+Chromium window on QC.

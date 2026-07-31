@@ -184,6 +184,11 @@ Teams chỉ đọc allowlist dành cho CE: các channel General/Bug Report/Emerg
 phạm vi CE; không lưu tên người gửi. Token của Teams connector trong Codex không được chia sẻ
 cho web app, vì vậy host web cần cấu hình Microsoft Graph riêng.
 
+Để kích hoạt Teams trên web, sao chép `.env.example` thành `.env`, chọn một trong hai cách
+xác thực ở trên và nhờ admin Microsoft 365 cấp quyền đọc đúng các nguồn allowlist. Khi trạng
+thái trên trang báo đã kết nối, QE vẫn phải bấm **Đồng bộ Teams** để nạp bug signal vào cache
+cục bộ. Không đưa token hoặc client secret vào GitLab repository.
+
 Giới hạn còn lại: chưa tự đọc MR/diff từ code host; nguồn này hiện cần dán context.
 
 ### Quality workflow khuyến nghị

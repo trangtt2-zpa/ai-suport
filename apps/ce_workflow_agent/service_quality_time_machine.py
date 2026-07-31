@@ -1225,7 +1225,6 @@ def _collect_evidence(issue: dict[str, Any]) -> tuple[list[dict[str, Any]], list
 
     if not evidence:
         gaps.append("Chưa tìm thấy lỗi hoặc sự cố cũ đủ liên quan với thay đổi hiện tại.")
-    gaps.append("Chưa phân tích Merge Request hoặc nội dung code thay đổi trong phiên bản hiện tại.")
     return evidence, searched, gaps
 
 
@@ -1439,10 +1438,12 @@ def analyze(
         raise QualityTimeMachineError(str(exc)) from None
 
     catalog, searched, gaps = _collect_evidence(issue)
+    change_context = (change_context or "").strip()
+    if not change_context:
+        gaps.append("Chưa có thông tin kỹ thuật từ Merge Request hoặc code thay đổi.")
     catalog = _canonicalize_catalog(catalog)
     searched = list(dict.fromkeys(searched))
     gaps = sorted(set(gaps))
-    change_context = (change_context or "").strip()
     fingerprint = _analysis_fingerprint(
         issue,
         catalog,

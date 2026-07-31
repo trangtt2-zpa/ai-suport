@@ -40,6 +40,13 @@ class LoadingUiContractTest(unittest.TestCase):
         self.assertIn("window.CELoading?.start", design)
         self.assertIn("signal: loadingHandle?.signal", design)
 
+    def test_regression_ui_distinguishes_real_automation_from_simulation(self):
+        feature = self.read_template("feature_detail.html")
+        self.assertIn("Automation thật · API/Browser", feature)
+        self.assertIn("Automation thật · Browser", feature)
+        self.assertIn("Mô phỏng UI · không phải evidence", feature)
+        self.assertIn("không được dùng làm bằng chứng release", feature)
+
     def test_data_pages_mark_slow_navigation_links(self):
         for name in ("jira_list.html", "plans_list.html", "plan_detail.html"):
             with self.subTest(template=name):
