@@ -1,10 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{{ key }} — CE Agent{% endblock %}
 {% block content %}
-<p><a href="/jira">← Danh sách Jira</a></p>
+<p><a href="/jira" data-loading-link data-loading-message="Đang tải danh sách Jira…">← Danh sách Jira</a></p>
 
 {% if issue %}
 <h1>🎫 <a href="{{ issue.url }}" target="_blank" rel="noopener">{{ issue.key }}</a> — {{ issue.summary }}</h1>
+
+<div class="page-actions">
+  <a class="btn" href="/quality-time-machine?key={{ issue.key }}"
+     data-loading-link data-loading-message="Đang phân tích rủi ro cho {{ issue.key }}…"
+     data-cancel-label="Hủy phân tích">1. Phân tích rủi ro</a>
+  <a class="btn secondary" href="/test-design?key={{ issue.key }}"
+     data-loading-link data-loading-message="Đang thiết kế checklist cho {{ issue.key }}…"
+     data-cancel-label="Hủy thiết kế"
+     title="Không sử dụng Quality Time Machine risk report">Test Design cơ bản</a>
+</div>
+<p class="muted" style="margin-top:-8px">Luồng khuyến nghị: phân tích rủi ro trước, sau đó chuyển report có version sang Risk-aware Test Design.</p>
 
 <div class="card">
   <div class="stat-row">

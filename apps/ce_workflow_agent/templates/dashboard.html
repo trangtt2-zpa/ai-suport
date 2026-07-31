@@ -2,7 +2,7 @@
 {% block title %}Dashboard — Quick TestLink{% endblock %}
 {% block content %}
 <h1>Projects</h1>
-<div class="card">
+<div id="projects-results-workspace" class="card" data-loading-container>
   <table>
     <thead>
       <tr><th>Tên</th><th>Prefix</th><th>Trạng thái</th><th></th></tr>
@@ -13,7 +13,9 @@
         <td>{{ p.name }}</td>
         <td><code>{{ p.prefix }}</code></td>
         <td>{{ "Active" if p.active == "1" else "Inactive" }}</td>
-        <td><a class="btn small" href="/plans?project_id={{ p.id }}&project_name={{ p.name }}">Xem Test Plan →</a></td>
+        <td><a class="btn small" href="/plans?project_id={{ p.id }}&project_name={{ p.name }}"
+               data-loading-link data-loading-container-id="projects-results-workspace"
+               data-loading-message="Đang tải Test Plan của {{ p.name }}…">Xem Test Plan →</a></td>
       </tr>
       {% else %}
       <tr><td colspan="4" class="muted">Không có project nào.</td></tr>

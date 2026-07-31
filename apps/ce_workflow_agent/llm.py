@@ -6,6 +6,7 @@ app này. Đánh đổi: mỗi câu hỏi mất ~10-20s (CLI khởi động lạ
 quota Claude cá nhân, và chỉ chạy được trên máy có Claude Code đăng nhập.
 """
 
+import os
 import subprocess
 
 SOURCES_MARKER = "===NGUỒN_ĐÃ_DÙNG==="
@@ -37,6 +38,13 @@ DISALLOWED_TOOLS = (
 )
 TIMEOUT_SECONDS = 60
 CHECKLIST_TIMEOUT_SECONDS = 150  # checklist dài/phức tạp hơn câu trả lời KB thông thường
+PREMORTEM_TIMEOUT_SECONDS = int(os.getenv("QTM_CLAUDE_TIMEOUT_SECONDS", "90"))
+PREMORTEM_RETRY_TIMEOUT_SECONDS = int(os.getenv("QTM_CLAUDE_RETRY_TIMEOUT_SECONDS", "60"))
+PREMORTEM_MODEL = os.getenv("QTM_CLAUDE_MODEL", "haiku")
+PREMORTEM_EFFORT = os.getenv("QTM_CLAUDE_EFFORT", "low")
+PREMORTEM_CURRENT_CHANGE_CHARS = 6000
+PREMORTEM_RETRY_EVIDENCE_COUNT = 2
+PREMORTEM_RETRY_BODY_CHARS = 800
 
 TEST_DESIGN_SYSTEM_PROMPT = (
     "Bạn là Senior QA / Test Designer của team Customer Experience (CE) tại Zalopay. "
@@ -62,8 +70,44 @@ TEST_DESIGN_SYSTEM_PROMPT = (
     "tài liệu nào, viết đúng 1 dòng 'Không có'."
 )
 
+QUALITY_TIME_MACHINE_SYSTEM_PROMPT = (
+    "Bạn là Senior QE thực hiện release pre-mortem. Chỉ dùng current Jira change và evidence "
+    "được cung cấp trong prompt; không truy cập công cụ, không bịa lịch sử, citation hay test "
+    "result. Historical evidence không chứng minh change hiện tại có bug: phải tách observed "
+    "evidence, connection và failure hypothesis. Chỉ tạo risk khi có ít nhất một evidence ID "
+    "hợp lệ. Trả về DUY NHẤT một JSON object, không markdown/fence.\n\n"
+    "Schema bắt buộc:\n"
+    "{"
+    "\"summary\":\"...\","
+    "\"change_fingerprint\":[\"...\"],"
+    "\"risks\":[{"
+    "\"id\":\"R1\",\"hypothesis\":\"...\",\"likelihood\":1,\"impact\":1,"
+    "\"detectability\":1,\"confidence\":\"low|medium|high\","
+    "\"coverage\":\"covered|partial|missing|unknown\",\"evidence_ids\":[\"E1\"],"
+    "\"observed_evidence\":\"...\",\"change_connection\":\"...\","
+    "\"mitigation\":\"...\",\"business_impact\":\"...\",\"open_questions\":[\"...\"]"
+    "}],"
+    "\"tests\":[{"
+    "\"id\":\"T1\",\"risk_ids\":[\"R1\"],\"priority\":\"P0|P1|P2|P3\","
+    "\"title\":\"...\",\"preconditions\":[\"...\"],\"steps\":[\"...\"],"
+    "\"expected\":[\"...\"],\"side_effects\":[\"...\"],\"mutation_caught\":\"...\""
+    "}],"
+    "\"evidence\":[{"
+    "\"id\":\"E1\",\"classification\":\"direct|analogous|contextual\",\"claim\":\"...\""
+    "}],"
+    "\"open_questions\":[\"...\"]"
+    "}.\n\n"
+    "Scoring: likelihood 1-5 theo mức lặp lại/cùng mechanism; impact 1-5; detectability 1-5 "
+    "(5 là khó phát hiện). Đề xuất ít test nhưng risk-targeted; mỗi test phải nói rõ mutation "
+    "nó bắt được. Viết nội dung bằng tiếng Việt."
+)
+
 
 class LLMError(Exception):
+    pass
+
+
+class LLMTimeoutError(LLMError):
     pass
 
 
@@ -79,15 +123,26 @@ def _context_blocks_to_text(context_blocks):
     return "\n\n".join(parts)
 
 
-def _run_claude(prompt, system_prompt, timeout=TIMEOUT_SECONDS):
+def _run_claude(
+    prompt,
+    system_prompt,
+    timeout=TIMEOUT_SECONDS,
+    model=None,
+    effort=None,
+):
+    command = [
+        "claude", "-p", prompt,
+        "--append-system-prompt", system_prompt,
+        "--disallowed-tools", DISALLOWED_TOOLS,
+        "--output-format", "text",
+    ]
+    if model:
+        command.extend(["--model", model])
+    if effort:
+        command.extend(["--effort", effort])
     try:
         result = subprocess.run(
-            [
-                "claude", "-p", prompt,
-                "--append-system-prompt", system_prompt,
-                "--disallowed-tools", DISALLOWED_TOOLS,
-                "--output-format", "text",
-            ],
+            command,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -95,7 +150,7 @@ def _run_claude(prompt, system_prompt, timeout=TIMEOUT_SECONDS):
     except FileNotFoundError:
         raise LLMError("Không tìm thấy lệnh `claude` trên máy này — cần cài Claude Code CLI.") from None
     except subprocess.TimeoutExpired:
-        raise LLMError(f"Claude Code không phản hồi sau {timeout}s.") from None
+        raise LLMTimeoutError(f"Claude Code không phản hồi sau {timeout}s.") from None
 
     if result.returncode != 0:
         raise LLMError(f"claude -p lỗi: {result.stderr.strip()[:500]}")
@@ -111,7 +166,7 @@ def answer_question(question, context_blocks):
     return _parse_answer(raw)
 
 
-def generate_test_checklist(ticket, context_blocks):
+def generate_test_checklist(ticket, context_blocks, risk_context=""):
     """ticket: dict {"key","summary","description","issue_type"}."""
     context = _context_blocks_to_text(context_blocks)
     prompt = (
@@ -119,10 +174,104 @@ def generate_test_checklist(ticket, context_blocks):
         f"Jira ticket: {ticket.get('key', '')} — loại: {ticket.get('issue_type', '')}\n"
         f"Summary: {ticket.get('summary', '')}\n\n"
         f"Description:\n{ticket.get('description') or '(không có mô tả)'}\n\n"
-        "Hãy sinh checklist test cho ticket này."
+        + (
+            "Quality Time Machine risk context:\n\n"
+            f"{risk_context}\n\n"
+            "Yêu cầu risk-aware:\n"
+            "- Mỗi risk P0/P1 phải có ít nhất một regression test cụ thể.\n"
+            "- Đặt risk ID ở đầu bullet liên quan, ví dụ [R1].\n"
+            "- Kết hợp acceptance criteria từ Jira với domain rule từ Confluence; "
+            "không tự bịa expected behavior còn đang là open question.\n\n"
+            if risk_context else ""
+        )
+        + "Hãy sinh checklist test cho ticket này."
     )
     raw = _run_claude(prompt, TEST_DESIGN_SYSTEM_PROMPT, timeout=CHECKLIST_TIMEOUT_SECONDS)
     return _parse_answer(raw)
+
+
+def _premortem_prompt(ticket, evidence_catalog, source_gaps, compact=False, change_context=""):
+    evidence_text = []
+    for item in evidence_catalog:
+        body = item.get("body") or "(không có nội dung chi tiết)"
+        if compact:
+            body = body[:PREMORTEM_RETRY_BODY_CHARS]
+        evidence_text.append(
+            f"### {item['id']} | {item['kind']} | {item['title']}\n"
+            f"Source: {item['source']}\n"
+            f"Date: {item.get('date') or 'unknown'}\n"
+            f"Content:\n{body}"
+        )
+    description = (ticket.get("description") or "")[:PREMORTEM_CURRENT_CHANGE_CHARS]
+    change_context = (change_context or "")[:PREMORTEM_CURRENT_CHANGE_CHARS]
+    compact_instruction = (
+        "\nChế độ retry tối giản: tối đa 2 risks và 3 tests; câu ngắn, JSON compact."
+        if compact else ""
+    )
+    return (
+        f"Current Jira change:\n"
+        f"Key: {ticket.get('key', '')}\n"
+        f"Type: {ticket.get('issue_type', '')}\n"
+        f"Summary: {ticket.get('summary', '')}\n"
+        f"Description:\n{description or '(không có mô tả)'}\n\n"
+        f"Merge request / diff context supplied by QE:\n"
+        f"{change_context or '(không được cung cấp)'}\n\n"
+        f"Historical evidence catalog:\n\n"
+        f"{chr(10).join(evidence_text) if evidence_text else '(không tìm thấy evidence)'}\n\n"
+        f"Known source gaps:\n- " + "\n- ".join(source_gaps or ["Không có"]) + "\n\n"
+        f"Hãy tạo release pre-mortem JSON theo schema.{compact_instruction}"
+    )
+
+
+def _timeout_fallback_report(total_timeout):
+    return """{
+      "summary": "Claude Code chưa hoàn tất phân tích trong thời gian cho phép.",
+      "change_fingerprint": [],
+      "risks": [],
+      "tests": [],
+      "evidence": [],
+      "open_questions": [
+        "Quá trình phân tích đã quá thời gian %s giây; hãy thử lại hoặc giảm phạm vi dữ liệu.",
+        "Kiểm tra Claude Code đã đăng nhập bằng đúng tài khoản đang chạy web server."
+      ]
+    }""" % total_timeout
+
+
+def generate_release_premortem(ticket, evidence_catalog, source_gaps, change_context=""):
+    """Generate a structured pre-mortem with one bounded compact retry."""
+    try:
+        return _run_claude(
+            _premortem_prompt(
+                ticket,
+                evidence_catalog,
+                source_gaps,
+                change_context=change_context,
+            ),
+            QUALITY_TIME_MACHINE_SYSTEM_PROMPT,
+            timeout=PREMORTEM_TIMEOUT_SECONDS,
+            model=PREMORTEM_MODEL,
+            effort=PREMORTEM_EFFORT,
+        )
+    except LLMTimeoutError:
+        retry_catalog = evidence_catalog[:PREMORTEM_RETRY_EVIDENCE_COUNT]
+        try:
+            return _run_claude(
+                _premortem_prompt(
+                    ticket,
+                    retry_catalog,
+                    source_gaps,
+                    compact=True,
+                    change_context=change_context,
+                ),
+                QUALITY_TIME_MACHINE_SYSTEM_PROMPT,
+                timeout=PREMORTEM_RETRY_TIMEOUT_SECONDS,
+                model=PREMORTEM_MODEL,
+                effort=PREMORTEM_EFFORT,
+            )
+        except LLMTimeoutError:
+            return _timeout_fallback_report(
+                PREMORTEM_TIMEOUT_SECONDS + PREMORTEM_RETRY_TIMEOUT_SECONDS
+            )
 
 
 def _parse_answer(raw):

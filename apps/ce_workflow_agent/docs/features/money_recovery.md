@@ -188,6 +188,17 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/req
 5. Chọn **loại thu hồi** (`RecallType`) đúng theo tình huống thực tế (xem bảng enum ở phần Knowledge).
 6. Submit → kỳ vọng: ticket ở status `INIT`, bắt đầu luồng phê duyệt đa cấp.
 
+**Verify qua browser automation thật (2026-07-31)** — xem `browser_recovery.py`, chạy qua nút
+"▶ Run thật" ở tab Regression test, **pass ngay lần đầu tiên**. Modal thật tên "Tạo yêu cầu thu
+hồi tiền" có nhiều field hơn mô tả ở đây: **Loại yêu cầu** (10 option thật, text khác chút so
+với tên enum ngắn ở bảng trên), **Bộ phận tạo yêu cầu** (bắt buộc), **User ID cần thu hồi**,
+**User ID nhận tiền** (tool tự điền sẵn giá trị cố định `181203000001502`, field **disabled** —
+không phải điền tay), **Số tiền thu hồi**, **Chứng từ đính kèm** (**bắt buộc**, khác mô tả ở
+trên không nhắc tới field này), **Mô tả chi tiết giao dịch**. Không có checkbox "Loại thu hồi
+không hoàn trả" trên UI thật. Chỉ tự động hoá được bước TẠO yêu cầu (status "Khởi tạo yêu cầu",
+`current_approve_by: "CREATOR"`) — quy trình phê duyệt đa cấp cần nhiều role khác nhau nên
+không tự động hoá được từ 1 test account.
+
 
 ### B. Tạo ticket thu hồi hàng loạt (bulk)
 

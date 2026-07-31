@@ -3,23 +3,27 @@
 {% block content %}
 <h1>Test Plans {% if project_name %}— {{ project_name }}{% endif %}</h1>
 
-<form class="toolbar" method="get" action="/plans">
+<form class="toolbar" method="get" action="/plans"
+      data-loading-container-id="plans-results-workspace"
+      data-loading-message="Đang tìm Test Plan…">
   <input type="hidden" name="project_id" value="{{ project_id }}">
   <input type="hidden" name="project_name" value="{{ project_name }}">
   <input type="text" name="q" value="{{ q }}" placeholder="Tìm plan theo tên...">
   <button class="btn secondary" type="submit">Tìm</button>
   <a class="btn" href="/plans/new?project_name={{ project_name }}">+ Tạo Test Plan</a>
-  <a class="btn secondary" href="/">← Projects</a>
+  <a class="btn secondary" href="/" data-loading-link
+     data-loading-message="Đang tải project từ TestLink…">← Projects</a>
 </form>
 
 <div class="toolbar" style="margin-top:-8px">
   <span class="muted" style="font-size:12px">Tìm nhanh:</span>
   {% for kw in ["[TP][PCP][RC][Functional]", "[OPF][UO]", "[PCP][Payment Core]"] %}
-  <a class="btn secondary small" href="/plans?project_id={{ project_id }}&project_name={{ project_name }}&q={{ kw | urlencode }}">{{ kw }}</a>
+  <a class="btn secondary small" href="/plans?project_id={{ project_id }}&project_name={{ project_name }}&q={{ kw | urlencode }}"
+     data-loading-link data-loading-container-id="plans-results-workspace">{{ kw }}</a>
   {% endfor %}
 </div>
 
-<div class="card">
+<div id="plans-results-workspace" class="card" data-loading-container>
   <h2>Kết quả ({{ total }})</h2>
   <table>
     <thead><tr><th>ID</th><th>Tên Plan</th><th>Active</th><th></th></tr></thead>
@@ -29,7 +33,9 @@
         <td>{{ p.id }}</td>
         <td>{{ p.name }}</td>
         <td>{{ "✅" if p.active == "1" else "—" }}</td>
-        <td><a class="btn small" href="/plans/{{ p.id }}?project_id={{ project_id }}">Mở →</a></td>
+        <td><a class="btn small" href="/plans/{{ p.id }}?project_id={{ project_id }}"
+               data-loading-link data-loading-container-id="plans-results-workspace"
+               data-loading-message="Đang tải Test Plan {{ p.id }}…">Mở →</a></td>
       </tr>
       {% else %}
       <tr><td colspan="4" class="muted">Không tìm thấy plan nào.</td></tr>
@@ -40,13 +46,15 @@
   {% if total_pages > 1 %}
   <div class="toolbar" style="justify-content:space-between; margin-top:12px">
     {% if page > 1 %}
-    <a class="btn secondary small" href="/plans?project_id={{ project_id }}&project_name={{ project_name }}&q={{ q | urlencode }}&page={{ page - 1 }}">← Trước</a>
+    <a class="btn secondary small" href="/plans?project_id={{ project_id }}&project_name={{ project_name }}&q={{ q | urlencode }}&page={{ page - 1 }}"
+       data-loading-link data-loading-container-id="plans-results-workspace">← Trước</a>
     {% else %}
     <span></span>
     {% endif %}
     <span class="muted" style="font-size:12px">Trang {{ page }} / {{ total_pages }}</span>
     {% if page < total_pages %}
-    <a class="btn secondary small" href="/plans?project_id={{ project_id }}&project_name={{ project_name }}&q={{ q | urlencode }}&page={{ page + 1 }}">Sau →</a>
+    <a class="btn secondary small" href="/plans?project_id={{ project_id }}&project_name={{ project_name }}&q={{ q | urlencode }}&page={{ page + 1 }}"
+       data-loading-link data-loading-container-id="plans-results-workspace">Sau →</a>
     {% else %}
     <span></span>
     {% endif %}

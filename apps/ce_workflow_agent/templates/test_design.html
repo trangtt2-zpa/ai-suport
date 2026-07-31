@@ -1,14 +1,32 @@
 {% extends "base.html" %}
-{% block title %}Test Design Assistant — CE Agent{% endblock %}
+{% block title %}Test Design — CE Agent{% endblock %}
 {% block content %}
-<h1>Test Design Assistant</h1>
-<p class="muted">Nhập key 1 Jira ticket (vd: PCPOP-152927) để tự sinh checklist test — dựa trên summary/description của ticket kết hợp Confluence liên quan.</p>
+<h1>Test Design</h1>
+<p class="muted">Thiết kế checklist từ Jira description, kiến thức Confluence và Quality Time Machine risk report có version.</p>
 
-<form class="toolbar" method="get" action="/test-design">
+<div class="quality-flow">
+  <span class="{{ 'done' if key else 'current' }}">1. Jira</span>
+  <span class="{{ 'done' if risk_report else 'current' }}">2. Phân tích rủi ro</span>
+  <span class="{{ 'current' if risk_report else '' }}">3. Test Design</span>
+  <span>4. QE review &amp; execution</span>
+  {% if key and not risk_report %}
+  <a class="btn secondary" href="/quality-time-machine?key={{ key }}"
+     data-loading-link data-loading-container-id="test-design-results-workspace"
+     data-loading-message="Đang phân tích rủi ro trước khi thiết kế…"
+     data-cancel-label="Hủy phân tích">Phân tích rủi ro trước</a>
+  {% endif %}
+</div>
+
+<form class="toolbar" method="get" action="/test-design"
+      data-loading-container-id="test-design-results-workspace"
+      data-loading-message="Đang kết hợp Jira, Confluence và risk report…"
+      data-cancel-label="Hủy thiết kế">
   <input type="text" name="key" value="{{ key }}" placeholder="PCPOP-152927" style="flex:1">
+  {% if qtm_version %}<input type="hidden" name="qtm_version" value="{{ qtm_version }}">{% endif %}
   <button class="btn" type="submit">Sinh checklist</button>
 </form>
 
+<div class="ai-results-workspace" id="test-design-results-workspace" data-loading-container>
 {% if key %}
 <div class="card">
   {% if issue %}
@@ -18,6 +36,50 @@
     <span class="muted">({{ issue.issue_type }})</span>
     — <strong>{{ issue.summary }}</strong>
   </p>
+
+  {% if risk_report and coverage %}
+  <div class="test-readiness test-readiness-{{ coverage.design_gate | lower }}">
+    <div class="test-readiness-head">
+      <div>
+        <div class="qtm-section-label">Risk-aware coverage gate</div>
+        <h2>
+          {% if coverage.design_gate == "COVERED" %}
+          Checklist đã bao phủ các rủi ro trọng yếu đã biết
+          {% elif coverage.design_gate == "REVIEW" %}
+          Checklist đủ mapping nhưng còn cần QE làm rõ
+          {% else %}
+          Checklist chưa đạt coverage gate
+          {% endif %}
+        </h2>
+      </div>
+      <span>{{ coverage.design_gate }}</span>
+    </div>
+    <div class="test-readiness-grid">
+      <div><strong>{{ coverage.material_covered }}/{{ coverage.material_total }}</strong><span>Rủi ro P0/P1 có test</span></div>
+      <div><strong>{{ coverage.auto_added_tests }}</strong><span>Test được bổ sung tự động</span></div>
+      <div><strong>{{ risk_report.verdict }}</strong><span>QTM verdict · Version #{{ qtm_version }}</span></div>
+      <div><strong>Chờ execution</strong><span>Release gate</span></div>
+    </div>
+    {% if coverage.missing_risk_ids %}
+    <p class="test-readiness-warning">Chưa có test khả dụng cho: {{ coverage.missing_risk_ids | join(", ") }}.</p>
+    {% endif %}
+    {% if coverage.open_questions %}
+    <details>
+      <summary>{{ coverage.open_questions | length }} câu hỏi cần đóng trước release</summary>
+      <ul>{% for question in coverage.open_questions %}<li>{{ question }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    <p class="muted">Coverage gate chỉ xác nhận thiết kế đã map risk → test. Quyết định release vẫn cần QE review và kết quả execution thực tế.</p>
+  </div>
+  {% elif issue %}
+  <div class="test-readiness test-readiness-basic">
+    <strong>Chế độ Test Design cơ bản</strong>
+    <span>Checklist này chưa được đối chiếu với Quality Time Machine risk report.</span>
+    <a href="/quality-time-machine?key={{ issue.key }}"
+       data-loading-link data-loading-container-id="test-design-results-workspace"
+       data-loading-message="Đang phân tích coverage rủi ro…">Phân tích rủi ro để kiểm tra coverage →</a>
+  </div>
+  {% endif %}
 
   {% if checklist_raw %}
   <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
@@ -105,6 +167,12 @@
     }
 
     async function postToJira() {
+      if (!confirm('Đăng checklist này lên ' + checklistKey + ' làm comment Jira?')) return;
+      const loadingHandle = window.CELoading?.start({
+        containerId: 'test-design-results-workspace',
+        message: 'Bot đang đăng checklist lên Jira ' + checklistKey + '…',
+        cancelLabel: 'Hủy đăng Jira',
+      });
       const btn = document.getElementById('post-jira-btn');
       const status = document.getElementById('checklist-status');
       btn.disabled = true;
@@ -114,6 +182,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: 'key=' + encodeURIComponent(checklistKey) + '&body=' + encodeURIComponent(checklistText),
+          signal: loadingHandle?.signal,
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -124,6 +193,7 @@
         status.textContent = '❌ Lỗi đăng comment: ' + e.message;
       } finally {
         btn.disabled = false;
+        window.CELoading?.finish(loadingHandle);
       }
     }
   </script>
@@ -143,5 +213,12 @@
   <p class="muted">Không tải được ticket.</p>
   {% endif %}
 </div>
+{% else %}
+<div class="ai-results-empty">
+  <span class="qtm-results-empty-icon" aria-hidden="true">✓</span>
+  <strong>Checklist sẽ hiển thị tại đây</strong>
+  <span>Nhập Jira key để bắt đầu thiết kế kiểm thử.</span>
+</div>
 {% endif %}
+</div>
 {% endblock %}

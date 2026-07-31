@@ -1,0 +1,213 @@
+"""Browser automation cho regression test "Thu hồi tiền" (Money Recovery) — điều khiển 1 cửa
+sổ Chromium THẬT (headed) để tạo 1 yêu cầu thu hồi đơn lẻ trên CS Tool, giống cách
+browser_freeze.py làm cho Phong tỏa số dư.
+
+Dùng LẠI session đăng nhập đã lưu của browser_outapp.py (`.playwright_outapp_state.json`) —
+cùng domain CS Tool (qc-support.zalopay.vn). Chỉ tự động hoá bước TẠO yêu cầu (`INIT`) — quy
+trình phê duyệt đa cấp (trưởng bộ phận → ... → CEO) không tự động hoá được vì cần nhiều role
+khác nhau mà 1 operator/test account không có sẵn.
+
+Field ID thật của modal "Tạo yêu cầu thu hồi tiền" (verify DOM thật 2026-07-30) — form có id
+literal là chuỗi "Tạo yêu cầu" (không phải tên field tiếng Anh), field con nối theo pattern
+`{form_id}_{field}` giống browser_outapp.py._field_id()."""
+
+import asyncio
+import os
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+MONEY_RECOVERY_CS_URL = os.getenv(
+    "MONEY_RECOVERY_CS_URL",
+    "https://qc-support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests",
+)
+STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
+LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000
+CREATE_REQUEST_TIMEOUT_S = 360  # xem lý do ở browser_freeze.py (cửa sổ mất focus có thể treo)
+
+MODAL_FORM_NAME = "Tạo yêu cầu"
+DEFAULT_AMOUNT = os.getenv("MONEY_RECOVERY_TEST_AMOUNT", "1000")
+DEFAULT_DEPARTMENT = os.getenv("MONEY_RECOVERY_TEST_DEPARTMENT", "CE")
+DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
+# Loại yêu cầu (RecallType) verify thật 2026-07-30 — dropdown thật có 10 option, text khác chút
+# so với tên enum ngắn trong docs/features/money_recovery.md. Chọn theo INDEX, mặc định index 3
+# = "Xử lý giao dịch lỗi do nội bộ" (RT_FROM_INTERNAL) — loại trung tính, không đụng tới luồng
+# liên hệ Freeze Balance (case thu hồi thiếu tiền) hay luồng gian lận cần điều tra Risk.
+DEFAULT_REQUEST_TYPE_INDEX = int(os.getenv("MONEY_RECOVERY_TEST_TYPE_INDEX", "3"))
+# "User ID nhận tiền" (userTo) tự động điền sẵn giá trị mặc định NÀY và bị disabled trên UI thật
+# (verify DOM 2026-07-30, value="181203000001502") — không cần/không thể tự điền tay.
+# "Chứng từ đính kèm" là field bắt buộc duy nhất cần file thật — dùng CHUNG ảnh test đã có sẵn
+# cho Out-App Ticket (OUTAPP_TICKET_TEST_IMAGE_PATH) vì chỉ cần 1 file hợp lệ, không có yêu cầu
+# nội dung ảnh cụ thể.
+ATTACHMENT_PATH = Path(
+    os.getenv("OUTAPP_TICKET_TEST_IMAGE_PATH", str(Path.home() / "Downloads" / "bank_test.jpg"))
+)
+
+
+class BrowserRecoveryError(Exception):
+    pass
+
+
+class _Session:
+    def __init__(self):
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.page = None
+
+    async def ensure_ready(self):
+        if self.page is not None:
+            try:
+                if not self.page.is_closed() and self.browser.is_connected():
+                    return
+            except Exception:
+                pass
+            self.playwright = None
+            self.browser = None
+            self.context = None
+            self.page = None
+
+        self.playwright = await async_playwright().start()
+        self.browser = await self.playwright.chromium.launch(headless=False)
+        storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
+        self.context = await self.browser.new_context(storage_state=storage_state)
+        self.page = await self.context.new_page()
+
+    async def save_state(self):
+        await self.context.storage_state(path=str(STATE_PATH))
+
+
+_session = _Session()
+
+
+def _field_id(field):
+    return f"{MODAL_FORM_NAME}_{field}"
+
+
+async def _ensure_logged_in(page):
+    await page.goto(MONEY_RECOVERY_CS_URL, wait_until="domcontentloaded")
+    try:
+        await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=5000)
+        return
+    except Exception:
+        pass
+
+    try:
+        await page.get_by_text("Login", exact=False).first.click(timeout=5000)
+        await page.wait_for_timeout(1000)
+    except Exception:
+        pass
+
+    try:
+        sso_email = os.getenv("OUTAPP_TICKET_SSO_EMAIL", "trangtt2@vng.com.vn")
+        account_tile = page.get_by_text(sso_email.split("@")[0], exact=False).first
+        await account_tile.wait_for(timeout=6000)
+        await account_tile.click()
+    except Exception:
+        pass
+
+    try:
+        await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=LOGIN_WAIT_TIMEOUT_MS)
+    except Exception as e:
+        raise BrowserRecoveryError(
+            "Không thấy màn hình Thu hồi tiền sau khi chờ đăng nhập — kiểm tra lại URL CS Tool / "
+            "thao tác đăng nhập trong cửa sổ vừa mở."
+        ) from e
+    await _session.save_state()
+
+
+async def _select_by_index(page, field_id, index):
+    """Giống browser_freeze.py._select_by_index() — loại trừ panel dropdown antd cũ còn ẩn
+    trong DOM (`ant-select-dropdown-hidden`) để không trúng nhầm panel đã đóng từ lần mở trước."""
+    await page.locator(f'[id="{field_id}"]').click(force=True)
+    await page.wait_for_timeout(400)
+    options = page.locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+    )
+    await options.first.wait_for(state="visible", timeout=10000)
+    await options.nth(index).click(force=True)
+    await page.wait_for_timeout(200)
+
+
+async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPARTMENT,
+                          request_type_index=DEFAULT_REQUEST_TYPE_INDEX, description=DEFAULT_DESCRIPTION):
+    """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu thu hồi tiền đơn lẻ, trả về response thật.
+
+    Field id thật (dò DOM 2026-07-30): `requestType` (select, Loại yêu cầu — 10 option, chọn
+    theo index), `createdByDepartment` (text, Bộ phận tạo yêu cầu — bắt buộc), `userFrom` (text,
+    User ID cần thu hồi), `files` (input type=file, Chứng từ đính kèm — BẮT BUỘC, dùng
+    ATTACHMENT_PATH), `reason` (textarea, Mô tả chi tiết giao dịch — bắt buộc). `userCreate`/
+    `requestDate` readonly tự điền. `userTo` (User ID nhận tiền) disabled với giá trị mặc định
+    có sẵn, không cần điền. `amount` field không theo prefix modal (id="amount" trơn).
+
+    Nút submit thật tên "Tạo mới" (khác nút "Tạo yêu cầu" mở modal — dùng exact=True để không
+    nhầm, học từ bug thật gặp ở browser_freeze.py với nút "Tạo")."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_create():
+        await _ensure_logged_in(page)
+
+        await page.get_by_role("button", name="Tạo yêu cầu", exact=True).click()
+        await page.wait_for_timeout(1000)
+
+        await _select_by_index(page, _field_id("requestType"), request_type_index)
+        await page.locator(f'[id="{_field_id("createdByDepartment")}"]').fill(department)
+        await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
+        await page.locator('[id="amount"]').fill(str(amount))
+
+        if not ATTACHMENT_PATH.exists():
+            raise BrowserRecoveryError(
+                f"Không tìm thấy file chứng từ tại {ATTACHMENT_PATH} — đặt file test vào đúng "
+                "đường dẫn này (hoặc set OUTAPP_TICKET_TEST_IMAGE_PATH trong .env)."
+            )
+        await page.locator(f'[id="{_field_id("files")}"]').set_input_files(str(ATTACHMENT_PATH))
+        await page.wait_for_timeout(500)
+
+        await page.locator(f'[id="{_field_id("reason")}"]').fill(description)
+
+        submit_btn = page.get_by_role("button", name="Tạo mới", exact=True)
+        await submit_btn.wait_for(state="visible", timeout=10000)
+
+        async with page.expect_response(
+            lambda r: "requests" in r.url and r.request.method == "POST",
+            timeout=20000,
+        ) as create_resp_info:
+            await submit_btn.click()
+        create_resp = await create_resp_info.value
+        create_body = await create_resp.json()
+        if not create_resp.ok:
+            raise BrowserRecoveryError(f"API tạo yêu cầu thu hồi trả lỗi: HTTP {create_resp.status}: {create_body}")
+
+        data = create_body.get("data", create_body)
+        await _session.save_state()
+
+        return {
+            "user_id": user_id,
+            "amount": amount,
+            "response": data,
+        }
+
+    try:
+        return await asyncio.wait_for(_do_create(), timeout=CREATE_REQUEST_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserRecoveryError(
+            f"Timeout sau {CREATE_REQUEST_TIMEOUT_S}s khi tạo yêu cầu thu hồi — cửa sổ Chromium "
+            "có thể đang bị che/mất focus khiến action bị treo. Kiểm tra cửa sổ trực tiếp."
+        ) from e
+    except BrowserRecoveryError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserRecoveryError(f"Lỗi khi tạo yêu cầu thu hồi qua browser: {e}") from e

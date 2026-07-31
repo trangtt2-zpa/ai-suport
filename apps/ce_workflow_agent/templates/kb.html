@@ -4,11 +4,15 @@
 <h1>CE Knowledge</h1>
 <p class="muted">Hỏi bất kỳ điều gì về domain Customer Experience của Zalopay — kiến trúc hệ thống, luồng nghiệp vụ, service nào gọi service nào, PRD ở đâu...</p>
 
-<form class="toolbar" method="get" action="/kb">
+<form class="toolbar" method="get" action="/kb"
+      data-loading-container-id="kb-results-workspace"
+      data-loading-message="Đang tìm kiếm kiến thức trong Confluence…"
+      data-cancel-label="Hủy tra cứu">
   <input type="text" name="q" value="{{ q }}" placeholder="VD: CXM là gì? Freeze Balance chạy qua service nào?" style="flex:1">
   <button class="btn" type="submit">Hỏi</button>
 </form>
 
+<div class="ai-results-workspace" id="kb-results-workspace" data-loading-container>
 {% if q %}
 <div class="card">
   <h3>Câu hỏi</h3>
@@ -30,5 +34,12 @@
   <p class="muted">Chưa có câu trả lời.</p>
   {% endif %}
 </div>
+{% else %}
+<div class="ai-results-empty">
+  <span class="qtm-results-empty-icon" aria-hidden="true">?</span>
+  <strong>Câu trả lời sẽ hiển thị tại đây</strong>
+  <span>Nhập câu hỏi ở phía trên để tra cứu CE Knowledge.</span>
+</div>
 {% endif %}
+</div>
 {% endblock %}

@@ -19,6 +19,7 @@ CONFLUENCE_URL = ca.CONFLUENCE_URL
 _CACHE_TTL = 2 * 3600  # 2 giờ — đủ mới với nội dung Confluence, đỡ tốn round-trip API
 _search_cache = {}  # (query, limit) -> (timestamp, results)
 _page_cache = {}  # page_id -> (timestamp, page)
+_meta_cache = {}  # page_id -> (timestamp, iso_when str hoặc None)
 
 
 class ConfluenceError(Exception):
@@ -132,3 +133,21 @@ def get_page_text(page_id, max_chars=6000):
     }
     _page_cache[page_id] = (now, page)
     return page
+
+
+def get_page_last_modified(page_id):
+    """Trả về ISO datetime string (server Confluence) của lần sửa cuối trang, dùng để so
+    sánh với ngày sửa cuối của doc curated tương ứng — cảnh báo khi Confluence mới hơn
+    (xem badge "có thể đã lỗi thời" ở feature_detail). None nếu Confluence không trả version."""
+    now = time.time()
+    cached = _meta_cache.get(page_id)
+    if cached and now - cached[0] < _CACHE_TTL:
+        return cached[1]
+
+    try:
+        raw = ca.get_page(page_id, expand="version")
+    except ca.ConfluenceError as e:
+        raise ConfluenceError(str(e)) from None
+    when = raw.get("version", {}).get("when")
+    _meta_cache[page_id] = (now, when)
+    return when

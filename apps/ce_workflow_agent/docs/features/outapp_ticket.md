@@ -12,13 +12,13 @@
 
 | Request type | Mô tả |
 |---|---|
-| `RESET_PIN` | Reset PIN |
-| `PHONE_RECYCLING` | Tái sử dụng số điện thoại |
-| `ACCOUNT_REGISTER` | Mở khóa tài khoản |
-| `LIQUIDATE_BALANCE` | Thanh lý số dư ví |
-| `CLOSE_ACCOUNT` | Đóng tài khoản |
-| `TRUST_CARD` | Xác thực thẻ |
-| `IDENTITY_VERIFICATION` | Xác minh chính chủ |
+| `RESET_PIN (9)` | Reset PIN |
+| `PHONE_RECYCLING (2)` | Tái sử dụng số điện thoại |
+| `ACCOUNT_REGISTER (3)` | Mở khóa tài khoản |
+| `LIQUIDATE_BALANCE (6)` | Thanh lý số dư ví |
+| `CLOSE_ACCOUNT (7)` | Đóng tài khoản |
+| `TRUST_CARD (5)` | Xác thực thẻ |
+| `IDENTITY_VERIFICATION (8)` | Xác minh chính chủ |
 
 ## Kiến trúc & Service liên quan
 
@@ -134,11 +134,29 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
 ### B. Xác minh chính chủ
 
 1. Dùng 1 account đã có trên ZaloPay cần xác minh là tài khoản chính chủ (theo yêu cầu Risk).
-2. Vào tool CS → **Tạo link** với yêu cầu **Xác minh chính chủ** với userid trên.
-3. Copy link → **Submit chứng từ** theo yêu cầu.
-4. Vào tool CS process: **Chấp nhận / Từ chối**.
+2. Vào tool CS → **Tạo Link**. Modal có **4 field bắt buộc**: UserId, Loại yêu cầu (= Xác minh
+   chính chủ), **Nguồn yêu cầu** (Call/Inapp/Chat), **SĐT nhận ZNS** — 2 field sau dễ bị bỏ sót
+   nếu chỉ đọc UI thoáng qua. Bấm Tạo → ticket sinh ra status **"Tạo mới"** (ẩn khỏi filter mặc
+   định của danh sách, phải đổi Trạng thái sang **"Tất cả"** mới thấy lại).
+3. Copy link (chỉ lấy được qua **icon Copy** trên dòng ticket, không hiện dạng text) → mở link
+   (không cần đăng nhập) → **Submit chứng từ**, gồm **2 bước**:
+   - **Xác minh nguồn gốc số dư Ví**: chọn 1 trong 3 nguồn (Lịch sử giao dịch ngân hàng / Nhận
+     tiền từ người khác-đối tác / Nhận tiền từ chương trình khuyến mãi), upload 2 ảnh.
+   - **Cung cấp đầy đủ hình ảnh**: 2 mặt CCCD/VNEID + 1 ảnh chân dung rõ mặt cầm giấy tờ tuỳ thân
+     (3 ảnh) — bước này **KHÁC HẲN** mô tả "verify-phone/OTP" trước đây, không có bước OTP nào.
+4. Vào tool CS → dòng ticket bấm **Xử lý** (mở tab chi tiết riêng `/out_app_ticket/{ticketId}`)
+   → bấm **Chấp thuận** (không phải "Chấp nhận") / **Từ chối** → dialog xác nhận bấm **Đồng ý**
+   (không phải "Xác nhận").
 5. Xác minh thành công → Ticket update status về **"Hoàn thành"** (không gọi API).
 6. Gửi **ZMS** cho user qua SĐT.
+
+**Verify qua test thật (2026-07-29) — toàn bộ luồng đã chạy thành công end-to-end**: cả 2 bước
+submit chứng từ (3.1 xác minh nguồn gốc số dư, 3.2 CCCD + chân dung) đều verify được — API
+`upload-file` nhận và trả SUCCESS kể cả với ảnh test không phải chứng từ thật, miễn dùng đúng
+ảnh JPEG thật (không phải ảnh rỗng/placeholder) và đợi tới lúc bấm "Tiếp tục" của cả mục thay vì
+đợi ngay sau mỗi ảnh (API chỉ gửi request tại thời điểm đó). Bước 4 verify được với nút **Chấp
+thuận**/dialog **Đồng ý** — ticket lên đúng "Hoàn thành". Chưa verify riêng phần gửi ZMS (không
+có quyền truy cập SMS thật của SĐT test) — xem `browser_outapp.py` để biết chi tiết implementation.
 
 ### C. Reset PIN
 
@@ -149,12 +167,64 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
 5. Thành công → Ticket update status về **"Hoàn thành"** (không gọi API).
 6. Gửi **ZMS** cho user qua SĐT.
 
-### Các luồng chưa có test data chi tiết (Update...)
+### D. Mở khóa tài khoản (Unlock Account)
 
-- Outapp - Unlock Account
+1. Dùng 1 account đã có trên Zalopay, cần đang ở trạng thái **BỊ KHOÁ** để mở khoá — xem tab
+   **Data Test**, hiện chưa có hướng dẫn tự khoá 1 account test.
+2. Vào tool CS → **Tạo Link** với yêu cầu **Mở khóa tài khoản**, kèm userid trên — modal + 4
+   field giống mọi loại khác.
+3. Mở hash link → **Submit chứng từ**: CÙNG cấu trúc 2 bước như Xác minh chính chủ — **Xác minh
+   nguồn gốc số dư Ví** (2 ảnh) → **Cung cấp đầy đủ hình ảnh** (CCCD 2 mặt + chân dung, 3 ảnh).
+4. Vào tool CS → **Xử lý** → verify Loại yêu cầu/Trạng thái/Chứng từ → bấm **Chấp thuận** →
+   **Đồng ý**.
+5. Khác Reset PIN/Xác minh chính chủ: bước Chấp thuận **GỌI API thật** xuống backend để unlock
+   account — nếu account không thực sự bị khoá, backend trả lỗi (toast "Thất bại — Unlock
+   account fail"), ticket **KHÔNG** chuyển sang "Hoàn thành" mà vẫn kẹt ở "Chờ xử lý".
+
+**Verify qua test thật (2026-07-30)**: ①② chạy đúng, cấu trúc giống Xác minh chính chủ (upload
+2+3 ảnh SUCCESS, ticket chuyển "Chờ xử lý"). ③ verify đúng cả 3 điều kiện trước duyệt, bình
+luận "Oke" lưu thành công, bấm Chấp thuận/Đồng ý không lỗi phía UI — nhưng backend từ chối
+"Unlock account fail" do account test dùng chung không ở trạng thái bị khoá thật. **Chưa verify
+được case account THẬT bị khoá** (chưa có test user phù hợp) — xem tab Data Test.
+
+### E. Tái sử dụng số điện thoại (Phone Recycling)
+
+1. Dùng 1 account đã có trên Zalopay cần tái sử dụng lại số điện thoại đã đổi.
+2. Vào tool CS → **Tạo Link** với yêu cầu **Tái sử dụng số điện thoại**, kèm userid.
+3. Mở hash link → **Submit chứng từ**: **KHÁC** cấu trúc Xác minh chính chủ — **KHÔNG** có bước
+   "Xác minh nguồn gốc số dư Ví", vào thẳng **Cung cấp đầy đủ các hình ảnh** gồm: field text
+   **"Số điện thoại cần đăng ký Zalopay"** (bắt buộc) + 4 ảnh (2 mặt CCCD/VNEID, 1 chân dung, 1
+   ảnh SIM/thuê bao nhà mạng).
+4. Vào tool CS → **Xử lý** → **Chấp thuận** → **Đồng ý** → Ticket lên **"Hoàn thành"** (không gọi
+   API, giống Reset PIN/Xác minh chính chủ).
+
+**Verify qua test thật (2026-07-30)**: toàn bộ luồng chạy thành công end-to-end. 4/4 ảnh upload
+SUCCESS (chỉ **1 giai đoạn**, không phải 2 như Xác minh chính chủ), ticket chuyển đúng "Chờ xử
+lý" rồi "Hoàn thành" sau khi duyệt. Field "Số điện thoại cần đăng ký Zalopay" là field **RIÊNG**
+của loại này — thiếu field này thì nút "Tiếp tục" bị validate chặn, không gửi request upload
+nào (dễ nhầm là lỗi API).
+
+### F. Trust thẻ (Trust Card)
+
+1. Dùng 1 account đã có trên Zalopay cần xác thực thẻ.
+2. Vào tool CS → **Tạo Link** — LƯU Ý: option trong dropdown ghi đúng là **"Trust Thẻ"**, không
+   phải "Xác thực thẻ" như tên tiếng Việt có thể khiến đoán nhầm.
+3. Mở hash link → **Submit chứng từ**: vào **Cung cấp đầy đủ các hình ảnh** gồm ít nhất 5 ô: 2
+   mặt CCCD/VNEID, 1 chân dung, và mục riêng **"Hình ảnh thẻ/tài khoản ngân hàng đang liên kết"**
+   (thêm ≥2 ô nữa) — nhiều ô hơn hẳn các loại khác.
+4. *(Chưa verify được bước 4-5 — xem ghi chú verify dưới.)*
+
+**Verify qua test thật (2026-07-30) — CHƯA HOÀN TẤT**: ① tạo ticket thành công, option "Trust
+Thẻ" khớp đúng dropdown. ② submit chứng từ **CHƯA verify được**: lần chạy thật bị treo (không
+có network response `upload-file` nào trả về, kể cả sau 40+ phút) và phải huỷ/restart server —
+nghi ngờ mục "Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" có cấu trúc DOM khác (nhiều ô
+hơn, hoặc cần thao tác khác trước khi ô upload thật xuất hiện) mà `_upload_stage()` trong
+`browser_outapp.py` chưa xử lý đúng. Cần điều tra lại DOM thật của mục này trước khi verify
+tiếp ③.
+
+### Luồng chưa có test data chi tiết
+
 - Outapp - Lock Account
-- Trust thẻ
-- Tái sử dụng điện thoại
 
 ### Case cần lưu ý khi test
 
@@ -172,10 +242,10 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
 
 Chạy lại khi có thay đổi ở `owl-out-app-ticket`, `owl-out-app-ticket-core`, hoặc bất kỳ request type nào (vì cả 7 loại dùng chung service lõi).
 
-- **Tạo link submit chứng từ**: tạo thành công link submit chứng từ cho 7 loại ticket.
-- **User cung cấp chứng từ**: cung cấp chứng từ thành công cho 7 loại ticket
-- **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý
-case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
+- **Tạo ticket (link submit chứng từ) thành công cho từng loại trong 7 request type**: `RESET_PIN`, `PHONE_RECYCLING`, `ACCOUNT_REGISTER`, `LIQUIDATE_BALANCE`, `CLOSE_ACCOUNT`, `TRUST_CARD`, `IDENTITY_VERIFICATION` — mỗi loại tạo link qua CS Tool thành công, ticket khởi tạo đúng status **"Tạo mới"**, đúng metadata request type.
+- **User cung cấp chứng từ thành công cho từng loại trong 7 request type**: submit chứng từ qua hash link thành công cho cả 7 loại → ticket chuyển từ "Tạo mới" sang **"Chờ xử lý"**; riêng Thanh lý số dư sau đó CS chấp nhận sẽ chuyển tiếp sang "Chờ Thanh lý số dư", còn Reset PIN/Xác minh chính chủ đi thẳng lên "Hoàn thành" khi CS xử lý xong (không gọi API).
+- **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý đúng cho cả 7 loại, không bị kẹt hoặc nhảy sai bước.
+- **Bàn giao sang Thu hồi tiền**: case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
 - **Race condition Thanh lý về Bank (IBFT)**: độ trễ ~10s chờ update status vẫn được xử lý đúng nếu CS thao tác lại hoặc user F5/thoát trang giữa chừng.
 - **link_update**: user không submit đúng hạn, submit sai định dạng, hoặc submit nhiều lần — vẫn chỉ ghi nhận đúng 1 lần submit hợp lệ gần nhất.
 - **Audit trail**: mọi thao tác approve/reject/link_update vẫn được ghi đầy đủ vào `ticket_history`, không bị thiếu sau khi thêm field/luồng mới.

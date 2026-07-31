@@ -3,7 +3,10 @@
 {% block content %}
 <h1>Jira</h1>
 
-<form class="toolbar" method="get" action="/jira">
+<form class="toolbar" method="get" action="/jira"
+      data-loading-container-id="jira-results-workspace"
+      data-loading-message="Đang tìm ticket trong Jira…"
+      data-cancel-label="Hủy tìm kiếm">
   <input type="text" name="jql" value="{{ jql }}" placeholder="JQL, vd: project = PCPOP AND status != Done" style="flex:1">
   <button class="btn secondary" type="submit">Tìm</button>
 </form>
@@ -22,16 +25,19 @@
   </form>
 </div>
 
-<div class="card">
+<div id="jira-results-workspace" class="card" data-loading-container>
   <h2>Kết quả ({{ result.total }})</h2>
   <table>
-    <thead><tr><th>Type</th><th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>QC PIC</th></tr></thead>
+    <thead><tr><th>Type</th><th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>QC PIC</th><th>Quality flow</th></tr></thead>
     <tbody>
       {% for it in result.issues %}
       <tr>
         <td class="muted">{{ it.issue_type }}</td>
         <td>
-          <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer"><code>{{ it.key }}</code></a>
+          <a href="/jira/{{ it.key }}" data-loading-link
+             data-loading-container-id="jira-results-workspace"
+             data-loading-message="Đang tải chi tiết {{ it.key }}…"><code>{{ it.key }}</code></a>
+          <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer" title="Mở trên Jira">↗</a>
           {% if it.missing_format or it.missing_impact_analysis %}
           <span title="Thiếu: {% if it.missing_format %}format Description (Context / Requirement — Front-end Technical / Acceptance Criteria){% endif %}{% if it.missing_format and it.missing_impact_analysis %}; {% endif %}{% if it.missing_impact_analysis %}comment IMPACT ANALYSIS{% endif %}">⚠️</span>
           {% endif %}
@@ -40,9 +46,13 @@
         <td>{{ it.status }}</td>
         <td class="muted">{{ it.assignee }}</td>
         <td class="muted">{{ it.qc_pic }}</td>
+        <td><a class="btn secondary small" href="/quality-time-machine?key={{ it.key }}"
+               data-loading-link data-loading-container-id="jira-results-workspace"
+               data-loading-message="Đang phân tích rủi ro cho {{ it.key }}…"
+               data-cancel-label="Hủy phân tích">Phân tích rủi ro</a></td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="muted">Không tìm thấy ticket nào.</td></tr>
+      <tr><td colspan="7" class="muted">Không tìm thấy ticket nào.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -50,13 +60,15 @@
   {% if total_pages > 1 %}
   <div class="toolbar" style="justify-content:space-between; margin-top:12px">
     {% if page > 1 %}
-    <a class="btn secondary small" href="/jira?jql={{ jql | urlencode }}&page={{ page - 1 }}">← Trước</a>
+    <a class="btn secondary small" href="/jira?jql={{ jql | urlencode }}&page={{ page - 1 }}"
+       data-loading-link data-loading-container-id="jira-results-workspace">← Trước</a>
     {% else %}
     <span></span>
     {% endif %}
     <span class="muted" style="font-size:12px">Trang {{ page }} / {{ total_pages }}</span>
     {% if page < total_pages %}
-    <a class="btn secondary small" href="/jira?jql={{ jql | urlencode }}&page={{ page + 1 }}">Sau →</a>
+    <a class="btn secondary small" href="/jira?jql={{ jql | urlencode }}&page={{ page + 1 }}"
+       data-loading-link data-loading-container-id="jira-results-workspace">Sau →</a>
     {% else %}
     <span></span>
     {% endif %}

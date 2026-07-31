@@ -8,59 +8,406 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 </head>
 <body>
-  {% if user %}
-  <div class="topbar">
-    <div class="brand">
-      <a href="/">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2.2 4.6 5v6.1c0 5.1 3.2 9.4 7.4 10.7 4.2-1.3 7.4-5.6 7.4-10.7V5L12 2.2Z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
-            <path d="M8.6 12.1 11 14.5l4.6-4.9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </span>
-        CE Agent
-      </a>
-    </div>
-    <div class="user">{{ user }} · <a href="/logout">Đăng xuất</a></div>
-  </div>
-  <div class="banner">
-    <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS.
-  </div>
-  {% endif %}
-  <div class="{{ 'layout' if user else 'container' }}">
-    {% if user %}
+{% if user %}
+  <div class="app-shell">
     <aside class="sidebar">
+      <div class="sidebar-brand">
+        <a href="/" data-loading-link data-loading-message="Đang tải project từ TestLink…">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2.2 4.6 5v6.1c0 5.1 3.2 9.4 7.4 10.7 4.2-1.3 7.4-5.6 7.4-10.7V5L12 2.2Z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
+              <path d="M8.6 12.1 11 14.5l4.6-4.9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>CE Agent</span>
+        </a>
+      </div>
+
       <nav class="sidenav">
-        <a href="/kb" class="{{ 'active' if section == 'kb' and not slug }}">CE Knowledge</a>
+        <a href="/kb" class="{{ 'active' if section == 'kb' and not slug }}"
+           data-loading-link data-loading-message="Đang mở CE Knowledge…">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H9v12H4.5A1.5 1.5 0 0 1 3 14.5v-9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M17 5.5A1.5 1.5 0 0 0 15.5 4H11v12h4.5a1.5 1.5 0 0 0 1.5-1.5v-9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          CE Knowledge
+        </a>
+
         <div class="sidenav-group">
           <span class="sidenav-label">Main Features</span>
-        </div>
-        <div class="sidenav-group">
           <span class="sidenav-sublabel">CSTool</span>
-          <a href="/features/outapp-ticket" class="{{ 'active' if slug == 'outapp-ticket' }}">Quản lý chứng từ</a>
-          <a href="/features/freeze-balance" class="{{ 'active' if slug == 'freeze-balance' }}">Phong tỏa số dư</a>
-          <a href="/features/money-recovery" class="{{ 'active' if slug == 'money-recovery' }}">Thu hồi tiền</a>
-          <a href="/features/user-query" class="{{ 'active' if slug == 'user-query' }}">Thông tin tài khoản</a>
-          <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}">TPE - Thông tin giao dịch</a>
-        </div>
-        <div class="sidenav-group">
+          <a href="/features/outapp-ticket" class="{{ 'active' if slug == 'outapp-ticket' }}" data-loading-link>Quản lý chứng từ</a>
+          <a href="/features/freeze-balance" class="{{ 'active' if slug == 'freeze-balance' }}" data-loading-link>Phong tỏa số dư</a>
+          <a href="/features/money-recovery" class="{{ 'active' if slug == 'money-recovery' }}" data-loading-link>Thu hồi tiền</a>
+          <a href="/features/user-query" class="{{ 'active' if slug == 'user-query' }}" data-loading-link>Thông tin tài khoản</a>
+          <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}" data-loading-link>TPE - Thông tin giao dịch</a>
           <span class="sidenav-sublabel">Inapp</span>
-          <a href="/features/submit-ticket" class="{{ 'active' if slug == 'submit-ticket' }}">Submit ticket</a>
-          <a href="/features/chatbot" class="{{ 'active' if slug == 'chatbot' }}">Chatbot</a>
-          <a href="/features/livechat" class="{{ 'active' if slug == 'livechat' }}">Livechat</a>
+          <a href="/features/submit-ticket" class="{{ 'active' if slug == 'submit-ticket' }}" data-loading-link>Submit ticket</a>
+          <a href="/features/chatbot" class="{{ 'active' if slug == 'chatbot' }}" data-loading-link>Chatbot</a>
+          <a href="/features/livechat" class="{{ 'active' if slug == 'livechat' }}" data-loading-link>Livechat</a>
         </div>
-        <a href="/" class="{{ 'active' if section == 'testlink' }}">TestLink</a>
-        <a href="/jira" class="{{ 'active' if section == 'jira' }}">Jira</a>
-        <a href="/test-design" class="{{ 'active' if section == 'test-design' }}">Test Design Assistant</a>
+
+        <div class="sidenav-group">
+          <span class="sidenav-label">
+            Quality Intelligence
+            <span class="sidenav-new-badge">NEW</span>
+          </span>
+          <a href="/quality-time-machine" class="{{ 'active' if section == 'quality-time-machine' }}"
+             data-loading-link data-loading-message="Đang mở Quality Intelligence…">
+            Quality Time Machine
+          </a>
+        </div>
+
+        <div class="sidenav-group">
+          <span class="sidenav-label">Tools</span>
+          <a href="/" class="{{ 'active' if section == 'testlink' }}"
+             data-loading-link data-loading-message="Đang tải project từ TestLink…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M4 4h12v12H4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 8h6M7 11h6M7 14h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            TestLink
+          </a>
+          <a href="/jira" class="{{ 'active' if section == 'jira' }}"
+             data-loading-link data-loading-message="Đang tải ticket từ Jira…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 3 3 8.5 10 14l7-5.5L10 3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 14v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            Jira
+          </a>
+          <a href="/test-design" class="{{ 'active' if section == 'test-design' }}"
+             data-loading-link data-loading-message="Đang mở Test Design…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M6 3.5h8L15.5 6v10.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 9.5 9 11l3.5-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Test Design
+          </a>
+        </div>
       </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <span class="user-avatar">{{ user[0] | upper }}</span>
+          <span class="user-name">{{ user }}</span>
+        </div>
+        <a href="/logout" class="sidebar-logout" title="Đăng xuất">
+          <svg viewBox="0 0 20 20" fill="none"><path d="M8 14.5H5.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 13.5 16.5 10 13 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 10H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </a>
+      </div>
     </aside>
-    {% endif %}
-    <main class="{{ 'content' if user }}">
-      {% for f in flashes %}
-        <div class="flash {{ f.category }}">{{ f.message }}</div>
-      {% endfor %}
-      {% block content %}{% endblock %}
-    </main>
+
+    <div class="main-area">
+      <div class="banner">
+        <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS.
+      </div>
+      <main class="content">
+        <div class="app-loading" id="app-loading" hidden role="status" aria-live="polite" aria-label="Đang xử lý yêu cầu">
+          <div class="app-loading-card">
+            <div class="bot-track" aria-hidden="true">
+              <div class="bot-runner">
+                <div class="loading-bot">
+                  <span class="loading-bot-antenna"></span>
+                  <span class="loading-bot-head">
+                    <i class="loading-bot-eye"></i>
+                    <i class="loading-bot-eye"></i>
+                    <i class="loading-bot-smile"></i>
+                  </span>
+                  <span class="loading-bot-body">
+                    <i class="loading-bot-heart">♥</i>
+                  </span>
+                  <span class="loading-bot-leg loading-bot-leg-left"></span>
+                  <span class="loading-bot-leg loading-bot-leg-right"></span>
+                </div>
+              </div>
+              <span class="bot-track-line"></span>
+            </div>
+            <strong>Bot đang xử lý yêu cầu của bạn</strong>
+            <span class="muted" id="app-loading-message">Đợi mình một chút nhé…</span>
+            <button class="loading-cancel" id="app-loading-cancel" type="button">
+              Hủy phân tích
+            </button>
+          </div>
+        </div>
+        {% for f in flashes %}
+          <div class="flash {{ f.category }}">{{ f.message }}</div>
+        {% endfor %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
   </div>
+{% else %}
+  <div class="container">
+    {% for f in flashes %}
+      <div class="flash {{ f.category }}">{{ f.message }}</div>
+    {% endfor %}
+    {{ self.content() }}
+  </div>
+{% endif %}
+<script>
+  (() => {
+    const loading = document.getElementById('app-loading');
+    if (!loading) return;
+
+    let loadingMessageTimer;
+    let chillTimer;
+    let chillContext;
+    let chillStep = 0;
+    let activeController;
+    const loadingMessages = [
+      'Đang thu thập dữ liệu…',
+      'Đang kiểm tra và tổng hợp kết quả…',
+      'Sắp xong rồi, đợi mình một chút nhé…'
+    ];
+    const chillNotes = [
+      [261.63, 329.63, 392.00],
+      [220.00, 261.63, 329.63],
+      [174.61, 220.00, 261.63],
+      [196.00, 246.94, 293.66]
+    ];
+
+    function playChillNote() {
+      if (!chillContext || chillContext.state === 'closed') return;
+      const chord = chillNotes[Math.floor(chillStep / 4) % chillNotes.length];
+      const frequency = chord[chillStep % chord.length];
+      const now = chillContext.currentTime;
+      const oscillator = chillContext.createOscillator();
+      const gain = chillContext.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.035, now + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+      oscillator.connect(gain);
+      gain.connect(chillContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 1.2);
+      chillStep += 1;
+    }
+
+    function startChillMusic() {
+      if (chillContext || !window.AudioContext) return;
+      const context = new AudioContext();
+      chillContext = context;
+      context.resume().then(() => {
+        if (chillContext !== context) return;
+        playChillNote();
+        chillTimer = window.setInterval(playChillNote, 720);
+      }).catch(() => {});
+    }
+
+    function stopChillMusic() {
+      window.clearInterval(chillTimer);
+      chillTimer = undefined;
+      chillStep = 0;
+      if (chillContext) {
+        chillContext.close().catch(() => {});
+        chillContext = undefined;
+      }
+    }
+
+    const cancelButton = document.getElementById('app-loading-cancel');
+    cancelButton.addEventListener('click', () => {
+      if (!activeController) return;
+      cancelButton.disabled = true;
+      cancelButton.textContent = 'Đang hủy…';
+      activeController.abort();
+    });
+
+    function showLoading(label, form) {
+      const message = document.getElementById('app-loading-message');
+      let messageIndex = 0;
+      const requestedHost = form?.dataset.loadingContainerId
+        ? document.getElementById(form.dataset.loadingContainerId)
+        : null;
+      const loadingHost = requestedHost
+        || form?.closest('[data-loading-container]')
+        || document.querySelector('main.content');
+      if (loadingHost && loading.parentElement !== loadingHost) {
+        loadingHost.append(loading);
+      }
+      cancelButton.disabled = false;
+      cancelButton.textContent = form?.dataset.cancelLabel
+        || (form?.id === 'qtm-form' ? 'Hủy phân tích' : 'Hủy xử lý');
+      if (form?.dataset.loadingBelow !== undefined) {
+        loading.style.top = `${form.offsetTop + form.offsetHeight + 16}px`;
+      } else {
+        loading.style.top = '';
+      }
+      message.textContent = form?.dataset.loadingMessage
+        || (label ? `Đang ${label.toLocaleLowerCase('vi-VN')}…` : loadingMessages[0]);
+      loading.hidden = false;
+      document.body.classList.add('is-loading');
+      startChillMusic();
+      window.clearInterval(loadingMessageTimer);
+      loadingMessageTimer = window.setInterval(() => {
+        message.textContent = loadingMessages[messageIndex % loadingMessages.length];
+        messageIndex += 1;
+      }, 6000);
+    }
+
+    function hideLoading() {
+      window.clearInterval(loadingMessageTimer);
+      loading.hidden = true;
+      loading.style.top = '';
+      document.body.classList.remove('is-loading');
+      stopChillMusic();
+      cancelButton.disabled = false;
+    }
+
+    function showRequestMessage(message, category = 'error') {
+      const main = document.querySelector('main.content');
+      if (!main) return;
+      const alert = document.createElement('div');
+      alert.className = `flash ${category} app-request-error`;
+      alert.textContent = message;
+      main.prepend(alert);
+      window.setTimeout(() => alert.remove(), 8000);
+    }
+
+    function loadingTarget(options = {}) {
+      return {
+        id: options.id || '',
+        offsetTop: 0,
+        offsetHeight: 0,
+        dataset: {
+          loadingContainerId: options.containerId || '',
+          loadingMessage: options.message || '',
+          cancelLabel: options.cancelLabel || 'Hủy xử lý'
+        },
+        closest: () => null
+      };
+    }
+
+    window.CELoading = {
+      start(options = {}) {
+        if (activeController) {
+          return {
+            owned: false,
+            signal: activeController.signal,
+            controller: activeController
+          };
+        }
+        const controller = new AbortController();
+        activeController = controller;
+        showLoading('', loadingTarget(options));
+        return { owned: true, signal: controller.signal, controller };
+      },
+      finish(handle) {
+        if (!handle?.owned) return;
+        activeController = undefined;
+        hideLoading();
+      },
+      isActive() {
+        return !!activeController;
+      }
+    };
+
+    document.addEventListener('click', async (event) => {
+      const anchor = event.target.closest?.('a[data-loading-link]');
+      if (!anchor || event.defaultPrevented) return;
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (anchor.target || anchor.hasAttribute('download')) return;
+
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin || destination.hash && destination.pathname === window.location.pathname) return;
+
+      event.preventDefault();
+      const controller = new AbortController();
+      activeController = controller;
+      showLoading(
+        anchor.textContent?.trim(),
+        loadingTarget({
+          containerId: anchor.dataset.loadingContainerId,
+          message: anchor.dataset.loadingMessage,
+          cancelLabel: anchor.dataset.cancelLabel || 'Hủy tải dữ liệu'
+        })
+      );
+
+      try {
+        const response = await fetch(destination, {
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'background-navigation' },
+          signal: controller.signal
+        });
+        const contentType = response.headers.get('content-type') || '';
+        if (!response.ok || !contentType.includes('text/html')) {
+          throw new Error(`Server phản hồi lỗi ${response.status}`);
+        }
+        const html = await response.text();
+        const finalUrl = new URL(response.url || destination.href, window.location.href);
+        activeController = undefined;
+        stopChillMusic();
+        window.history.pushState({}, '', finalUrl.href);
+        document.open();
+        document.write(html);
+        document.close();
+      } catch (error) {
+        activeController = undefined;
+        hideLoading();
+        if (error.name === 'AbortError') {
+          showRequestMessage('Đã hủy tải dữ liệu.', 'success');
+        } else {
+          showRequestMessage(`Không thể tải dữ liệu: ${error.message}. Vui lòng thử lại.`);
+        }
+      }
+    });
+
+    document.addEventListener('submit', async (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+      if (form.dataset.nativeSubmit !== undefined || form.target) return;
+
+      const action = new URL(form.action || window.location.href, window.location.href);
+      if (action.origin !== window.location.origin) return;
+
+      event.preventDefault();
+      const confirmMessage = form.dataset.confirmSubmit;
+      if (confirmMessage && !window.confirm(confirmMessage)) return;
+      const submitter = event.submitter;
+      const label = submitter?.textContent?.trim();
+      if (submitter) submitter.disabled = true;
+      const controller = new AbortController();
+      activeController = controller;
+      showLoading(label, form);
+
+      try {
+        const method = (form.method || 'get').toUpperCase();
+        const formData = new FormData(form);
+        if (submitter?.name && !formData.has(submitter.name)) {
+          formData.append(submitter.name, submitter.value);
+        }
+
+        const request = {
+          method,
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'background-submit' },
+          signal: controller.signal
+        };
+        if (method === 'GET') {
+          const params = new URLSearchParams(formData);
+          action.search = params.toString();
+        } else {
+          request.body = formData;
+        }
+
+        const response = await fetch(action, request);
+        const contentType = response.headers.get('content-type') || '';
+        if (!response.ok || !contentType.includes('text/html')) {
+          throw new Error(`Server phản hồi lỗi ${response.status}`);
+        }
+
+        const html = await response.text();
+        const destination = new URL(response.url || action.href, window.location.href);
+        const cleanQueryParam = submitter?.dataset.cleanQueryParam;
+        if (cleanQueryParam) destination.searchParams.delete(cleanQueryParam);
+        activeController = undefined;
+        stopChillMusic();
+        window.history.pushState({}, '', destination.href);
+        document.open();
+        document.write(html);
+        document.close();
+      } catch (error) {
+        activeController = undefined;
+        hideLoading();
+        if (submitter) submitter.disabled = false;
+        if (error.name === 'AbortError') {
+          showRequestMessage('Đã hủy yêu cầu phân tích.', 'success');
+        } else {
+          showRequestMessage(`Không thể hoàn tất yêu cầu: ${error.message}. Vui lòng thử lại.`);
+        }
+      }
+    });
+  })();
+</script>
 </body>
 </html>

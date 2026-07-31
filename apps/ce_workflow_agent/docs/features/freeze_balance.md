@@ -16,7 +16,6 @@ Thuộc **System: CS Tool** — 1 trong các tính năng chính của **CXM (Cus
 |---|---|
 | `Tạo ticket phong tỏa` | Theo UID, số tiền, thời gian, loại (dương/âm), lý do, chứng từ, tùy chọn gửi ZMS |
 | `Tạo ticket phong tỏa hàng loạt` | Upload file Excel theo template, xử lý theo nhóm loại phong tỏa |
-
 | `Mở phong tỏa` | Case by case |
 | `Duyệt mở phong tỏa` | Duyệt lệnh mở phong tỏa (đơn lẻ hoặc hàng loạt) |
 | `Table Listing` | Filter theo mã định danh/RequestID, trạng thái (Đã phong tỏa/Chờ phong tỏa/Từ chối/Đã mở), thời gian |
@@ -117,6 +116,17 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticke
 4. Chọn loại yêu cầu, nguồn tiếp cận, lý do, mô tả chi tiết; đính kèm chứng từ (không bắt buộc).
 5. Chọn **Gửi ZMS khi phong tỏa** (mặc định chọn) / **Gửi ZMS khi mở phong tỏa**.
 6. Submit → kỳ vọng: ticket được tạo, gọi thành công `zas-blockade`, trạng thái ticket chuyển đúng (Chờ/Đã phong tỏa), user nhận ZMS nếu có chọn.
+
+**Verify qua browser automation thật (2026-07-30)** — xem `browser_freeze.py`, chạy qua nút
+"▶ Run thật" ở tab Regression test: modal thật tên **"Tạo yêu cầu phong toả số dư ví"** (nút mở
+modal ở list là **"Tạo yêu cầu"**, không phải "Tạo ticket phong tỏa" như tên gọi trong tài liệu
+này). Field UserID/Số dư ví/ZasID đúng như mô tả (2 field sau readonly, tự điền sau khi Tab ra
+khỏi UserID). Phát hiện thật: 3 dropdown **Loại yêu cầu / Nguồn tiếp nhận / Lý do** đều load ra
+**CÙNG 1 danh sách 5 option** giống nhau ("Lỗi phát sinh từ bên ngoài", "Lỗi phát sinh nội bộ",
+"Lỗi phát sinh từ chủ ví", "Giao dịch gian lận", "Yêu cầu của cơ quan có thẩm quyền") — chưa rõ
+đây là thiết kế dùng chung 1 bảng tham chiếu hay bug UI QC, tự động hoá chọn theo index vì text
+không phân biệt được field nào "nên" mang nghĩa gì. Test thật thành công: request_id
+`26073022541809350000`, amount 1.000đ, response `error_dto: null`.
 
 ### B. Tạo ticket phong tỏa hàng loạt (bulk)
 

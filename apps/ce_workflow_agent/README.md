@@ -31,6 +31,24 @@ CONFLUENCE_API_TOKEN=...      # Personal Access Token (Bearer), cùng cơ chế 
 WEB_USER=<username chung của team>
 WEB_PASSWORD=<mật khẩu chung của team>
 WEB_SECRET_KEY=<chuỗi ngẫu nhiên bất kỳ, dùng để mã hoá session cookie>
+
+# Tuỳ chọn riêng cho Quality Time Machine
+QTM_CLAUDE_MODEL=haiku
+QTM_CLAUDE_EFFORT=low
+QTM_CLAUDE_TIMEOUT_SECONDS=90
+QTM_CLAUDE_RETRY_TIMEOUT_SECONDS=60
+QTM_TESTLINK_PROJECT=ZaloPay       # Tuỳ chọn nếu TestLink có nhiều project
+QTM_TESTLINK_PLANS_SCANNED=5       # Số plan gần nhất được quét để tìm execution evidence
+
+# Microsoft Teams evidence cho Quality Time Machine (read-only)
+# Cách 1: delegated token ngắn hạn, phù hợp chạy thử
+TEAMS_GRAPH_ACCESS_TOKEN=...
+# Cách 2: app registration nội bộ, phù hợp chạy lâu dài
+TEAMS_TENANT_ID=...
+TEAMS_CLIENT_ID=...
+TEAMS_CLIENT_SECRET=...
+QTM_TEAMS_SYNC_DAYS=30
+QTM_TEAMS_MAX_MESSAGES_PER_SOURCE=50
 ```
 
 ## Chạy
@@ -124,6 +142,58 @@ Mỗi file gồm `# Knowledge` (Tổng quan, Kiến trúc & Service, API Endpoin
 4. Hiển thị kèm nguồn đã dùng, có nút **📋 Copy** để dán thẳng vào comment Jira
 
 Chỉ hiển thị để xem/copy — không tự động post lên Jira.
+
+Khi đi từ Quality Time Machine bằng nút **Chuyển sang Test Design**, URL mang theo
+`qtm_version` và Test Design chuyển sang chế độ risk-aware:
+
+1. Đọc đúng Quality Time Machine report version đã chọn
+2. Đưa P0/P1 risk, evidence và recommended regression pack vào prompt
+3. Yêu cầu mỗi test ghi rõ risk ID (`[R1]`, `[R2]`...)
+4. Tự bổ sung deterministic test còn thiếu nếu LLM bỏ sót material risk
+5. Hiển thị coverage gate và giữ release gate ở trạng thái chờ QE review/execution
+
+Coverage gate chỉ xác nhận risk đã được map sang test; không tự thay thế quyết định release.
+
+### Quality Time Machine
+
+`/quality-time-machine` — nhập Jira feature/story để chạy release pre-mortem read-only:
+
+1. Đọc current change và tạo change fingerprint
+2. Tìm bug/incident liên quan trong Microsoft Teams, Jira, RCA/tài liệu trong Confluence và lịch sử execution trong TestLink
+3. Tách historical evidence, change connection và failure hypothesis
+4. Tính risk score/priority theo rubric cố định
+5. Sinh regression pack có chỉ rõ failure mà từng test có thể bắt
+
+Kết quả gồm verdict `PASS` / `REVIEW` / `FAIL` / `INSUFFICIENT_EVIDENCE`, risk heatmap,
+source coverage, evidence ledger và checklist có thể copy.
+
+- Report được cache theo fingerprint của Jira/evidence/model/analyzer. Cùng snapshot trả đúng cùng
+  một kết quả; nút **Phân tích lại** tạo report version mới.
+- Khu vực **Post-release learning** ghi nhận rủi ro bắt trúng, bỏ sót và release không có issue;
+  dashboard tổng hợp learning rate từ các release đã được QE đối chiếu.
+- Feedback đã được QE xác nhận được tái sử dụng thành nguồn **Quality Learning** có trace cho
+  những ticket tương tự sau này; đây là vòng lặp học từ kết quả thực tế, không phải model tự bịa.
+- Có thể đăng regression pack lên Jira hoặc tạo test case trong TestLink sau khi người dùng xác nhận.
+  Mỗi report version/đích có audit chống đồng bộ trùng.
+- QE có thể dán changed files, diff hoặc mô tả MR vào **MR / diff context**. Nội dung được lưu
+  bằng context ID nội bộ, tham gia fingerprint và không xuất hiện trực tiếp trên URL.
+
+Teams chỉ đọc allowlist dành cho CE: các channel General/Bug Report/Emergency/Issues của
+`Zalopay Production Communication Channel` và hai group `BUG_CSTOOL`,
+`Submit ticket - Urgent`. Adapter chỉ lưu message có đồng thời tín hiệu bug/incident và
+phạm vi CE; không lưu tên người gửi. Token của Teams connector trong Codex không được chia sẻ
+cho web app, vì vậy host web cần cấu hình Microsoft Graph riêng.
+
+Giới hạn còn lại: chưa tự đọc MR/diff từ code host; nguồn này hiện cần dán context.
+
+### Quality workflow khuyến nghị
+
+`Jira search → Jira detail → Quality Time Machine → Risk-aware Test Design → QE review/execution → Post-release learning`
+
+- Trang Jira Search có action **Phân tích rủi ro** trên từng ticket.
+- Jira Detail ưu tiên Quality Time Machine; Test Design cơ bản vẫn tồn tại cho trường hợp không có report.
+- Quality Time Machine truyền report version sang Test Design để tránh dùng nhầm snapshot.
+- Chỉ khi coverage, open questions và execution đều đạt thì QE mới cân nhắc release.
 
 ### `llm.py` — cách CE Knowledge và Test Design Assistant sinh câu trả lời
 

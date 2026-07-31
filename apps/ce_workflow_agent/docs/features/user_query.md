@@ -166,6 +166,18 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/ce_user_information>**
 3. Test batch query (nếu UI hỗ trợ nhiều userID cùng lúc) — verify trả đúng list, không lẫn dữ liệu giữa các user.
 4. Test case **user không tồn tại** → verify thông báo lỗi rõ ràng, không crash.
 
+**Verify qua browser automation thật (2026-07-31)** — xem `browser_userquery.py`, chạy qua nút
+"▶ Run thật" ở tab Regression test. Form thật có field **"Loại thông tin"** (dropdown 5 option:
+Số điện thoại/ZALOPAY_ID/ZALO_ID/Số giấy tờ/Số điện thoại Zalo) + field **"Thông tin"** (giá trị
+tra cứu), khác cách gọi "nhập userID/SĐT/ZaloID" ở trên. Kết quả trả về dạng card "Thông tin
+khách hàng" (antd Descriptions) — bug thật gặp lúc verify: dòng **"Tên"** hiển thị KHÔNG có
+label kèm theo, nên đọc label/value bằng cách zip 2 danh sách riêng sẽ bị LỆCH 1 VỊ TRÍ (khiến
+field "UserID" bị đọc nhầm thành giá trị của "Tên") — phải đọc theo từng container antd
+(`.ant-descriptions-item-container`) để label/value luôn đi cùng nhau đúng hàng. Đây là hành
+động ĐỌC thuần, không có side effect. Đối chiếu chéo: "Số dư bị phong toả" trả về đúng khớp với
+ticket phong tỏa đã tạo ở TC-01 [[freeze_balance]] trên cùng user — xác nhận dữ liệu nhất quán
+giữa 2 module CS Tool khác nhau.
+
 
 ### B. Snapshot lịch sử tài khoản
 

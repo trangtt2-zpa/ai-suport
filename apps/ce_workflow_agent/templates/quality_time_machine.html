@@ -1,0 +1,482 @@
+{% extends "base.html" %}
+{% block title %}Quality Time Machine — CE Agent{% endblock %}
+{% block content %}
+{% set verdict_labels = {
+  "PASS": "Có thể tiếp tục",
+  "REVIEW": "Cần xem xét",
+  "FAIL": "Rủi ro cao",
+  "INSUFFICIENT_EVIDENCE": "Chưa đủ dữ liệu"
+} %}
+{% set priority_labels = {"P0": "Khẩn cấp", "P1": "Cao", "P2": "Trung bình", "P3": "Thấp"} %}
+{% set confidence_labels = {"low": "Thấp", "medium": "Trung bình", "high": "Cao"} %}
+{% set coverage_labels = {
+  "covered": "Đã kiểm thử",
+  "partial": "Đã kiểm thử một phần",
+  "missing": "Chưa có kiểm thử",
+  "unknown": "Chưa xác định"
+} %}
+{% set evidence_labels = {
+  "direct": "Trùng trực tiếp",
+  "analogous": "Tình huống tương tự",
+  "contextual": "Nguồn tham khảo"
+} %}
+{% set learning = learning_metrics or {
+  "evaluated": 0,
+  "predicted_matches": 0,
+  "missed": 0,
+  "clean": 0,
+  "learning_rate": none
+} %}
+{% set teams = teams_status|default({
+  "configured": false,
+  "evidence_count": 0,
+  "last_sync": "",
+  "source_count": 0,
+  "sources": []
+}, true) %}
+<div class="qtm-heading">
+  <div>
+    <div class="qtm-eyebrow">Quality Intelligence</div>
+    <h1>Quality Time Machine</h1>
+    <p class="muted">Tìm bài học từ lỗi cũ để dự báo rủi ro và đề xuất kiểm thử trước khi phát hành.</p>
+  </div>
+  <span class="qtm-readonly">Chỉ phân tích, không thay đổi dữ liệu</span>
+</div>
+
+<div class="qtm-learning-dashboard">
+  <div><strong>{{ learning.evaluated }}</strong><span>Release đã đối chiếu</span></div>
+  <div><strong>{{ learning.predicted_matches }}</strong><span>Rủi ro bắt trúng</span></div>
+  <div><strong>{{ learning.missed }}</strong><span>Rủi ro bị bỏ sót</span></div>
+  <div>
+    <strong>{{ (learning.learning_rate ~ "%") if learning.learning_rate is not none else "—" }}</strong>
+    <span>Tỷ lệ bắt trúng khi có issue</span>
+  </div>
+</div>
+
+<form class="card qtm-input-card" method="get" action="/quality-time-machine" id="qtm-form"
+      data-loading-container-id="qtm-results-workspace">
+  {% if context_id %}<input type="hidden" name="context_id" value="{{ context_id }}">{% endif %}
+  <div class="form-row" style="margin:0">
+    <label for="qtm-key">Jira key</label>
+    <div class="qtm-input-row">
+      <input id="qtm-key" type="text" name="key" value="{{ key }}" placeholder="Ví dụ: PCPOP-152927"
+             pattern="[A-Za-z][A-Za-z0-9_]+-[0-9]+" required autocomplete="off">
+      <button class="btn" type="submit" id="qtm-submit">Phân tích</button>
+      {% if report %}
+      <button class="btn secondary" type="submit" name="refresh" value="true"
+              data-clean-query-param="refresh" title="Bỏ qua kết quả đã lưu và tạo phiên bản phân tích mới">
+        Phân tích lại
+      </button>
+      {% endif %}
+    </div>
+    <p class="muted qtm-helper">Quá trình đọc Teams evidence đã đồng bộ, Jira, Confluence và TestLink có thể mất khoảng 1–2 phút. Kết quả chỉ để QE xem xét, hệ thống không tự cập nhật Jira hoặc TestLink.</p>
+  </div>
+</form>
+
+<div class="card qtm-teams-source">
+  <div>
+    <strong>Microsoft Teams · CE bug intelligence</strong>
+    <p class="muted">
+      {{ teams.source_count }} nguồn được cho phép ·
+      {{ teams.evidence_count }} bug signal đã lưu
+      {% if teams.last_sync %}· Đồng bộ gần nhất {{ teams.last_sync }}{% endif %}
+    </p>
+    <details>
+      <summary>Xem phạm vi đọc</summary>
+      <ul>
+        {% for source in teams.sources %}
+        <li>{{ source }}</li>
+        {% endfor %}
+      </ul>
+      <p class="muted">Chỉ lưu nội dung có tín hiệu bug/incident thuộc CE; không lưu tên người gửi.</p>
+    </details>
+  </div>
+  <form method="post" action="/quality-time-machine/sync-teams"
+        data-loading-container-id="qtm-results-workspace"
+        data-loading-message="Đang đọc bug CE từ Microsoft Teams…">
+    <input type="hidden" name="issue_key" value="{{ key }}">
+    <input type="hidden" name="context_id" value="{{ context_id }}">
+    <button class="btn secondary" type="submit" {% if not teams.configured %}disabled{% endif %}>
+      Đồng bộ Teams
+    </button>
+    {% if not teams.configured %}
+    <span class="muted">Cần cấu hình Microsoft Graph cho web app</span>
+    {% endif %}
+  </form>
+</div>
+
+<details class="card qtm-change-context" {{ "open" if change_context }}>
+  <summary>
+    MR / diff context
+    {% if change_context %}<span>Đang áp dụng</span>{% endif %}
+  </summary>
+  <form method="post" action="/quality-time-machine/context"
+        data-loading-container-id="qtm-results-workspace">
+    <div class="form-row">
+      <label for="qtm-context-key">Jira key</label>
+      <input id="qtm-context-key" name="issue_key" value="{{ key }}" required
+             pattern="[A-Za-z][A-Za-z0-9_]+-[0-9]+">
+    </div>
+    <div class="form-row">
+      <label for="qtm-change-context">Changed files, diff hoặc mô tả MR</label>
+      <textarea id="qtm-change-context" name="change_context" rows="5" maxlength="12000"
+                placeholder="Dán danh sách file thay đổi, phần diff quan trọng, idempotency/lock/retry guard...">{{ change_context }}</textarea>
+    </div>
+    <div class="qtm-context-actions">
+      <button class="btn secondary" type="submit">Áp dụng MR/diff context</button>
+      {% if context_id %}
+      <a class="btn secondary" href="/quality-time-machine?key={{ key }}"
+         data-loading-link data-loading-container-id="qtm-results-workspace"
+         data-loading-message="Đang phân tích lại không dùng MR context…">Bỏ context</a>
+      {% endif %}
+    </div>
+  </form>
+</details>
+
+<div class="qtm-results-workspace" id="qtm-results-workspace" data-loading-container>
+{% if report %}
+{% set analysis_meta = report.get("analysis_meta", {}) %}
+{% if analysis_meta %}
+<div class="qtm-analysis-meta">
+  <div>
+    <strong>Phiên bản #{{ analysis_meta.version or "—" }}</strong>
+    <span>
+      {% if analysis_meta.cache_hit %}
+      Kết quả ổn định từ lần phân tích trước
+      {% else %}
+      Phiên bản phân tích mới
+      {% endif %}
+    </span>
+  </div>
+  <div class="qtm-analysis-meta-details">
+    <span>{{ analysis_meta.created_display }}</span>
+    {% if analysis_meta.jira_updated_display %}
+    <span>Jira cập nhật {{ analysis_meta.jira_updated_display }}</span>
+    {% endif %}
+    <span>{{ analysis_meta.source_count }} nguồn · Snapshot {{ analysis_meta.fingerprint }}</span>
+  </div>
+</div>
+<div class="quality-flow">
+  <span class="done">1. Jira</span>
+  <span class="done">2. Phân tích rủi ro</span>
+  <span class="current">3. Test Design</span>
+  <span>4. QE review &amp; execution</span>
+  <a class="btn" href="/test-design?key={{ issue.key }}&qtm_version={{ analysis_meta.version }}"
+     data-loading-link data-loading-container-id="qtm-results-workspace"
+     data-loading-message="Đang chuyển risk report sang Test Design…"
+     data-cancel-label="Hủy thiết kế">
+    Chuyển sang Test Design →
+  </a>
+</div>
+{% endif %}
+<section class="qtm-report">
+  <div class="qtm-verdict qtm-verdict-{{ report.verdict | lower | replace('_', '-') }}">
+    <div>
+      <div class="qtm-verdict-label">
+        {{ verdict_labels.get(report.verdict, report.verdict) }}
+        <span class="qtm-verdict-code">{{ report.verdict }}</span>
+      </div>
+      <div class="qtm-verdict-summary">{{ report.summary }}</div>
+    </div>
+    <div class="qtm-verdict-meta">
+      <span>{{ report.risks | length }} rủi ro</span>
+      <span>{{ report.tests | length }} kịch bản kiểm thử</span>
+    </div>
+  </div>
+
+  {% if issue %}
+  <div class="card qtm-change-card">
+    <div>
+      <div class="qtm-section-label">Thay đổi đang đánh giá</div>
+      <h2><a href="{{ issue.url }}" target="_blank" rel="noopener">{{ issue.key }}</a> — {{ issue.summary }}</h2>
+    </div>
+    {% if report.change_fingerprint %}
+    <div class="qtm-tags">
+      {% for tag in report.change_fingerprint %}
+      <span>{{ tag }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="qtm-overview-grid">
+    <div class="card">
+      <div class="qtm-section-label">Tổng quan mức độ rủi ro</div>
+      <div class="qtm-priority-grid">
+        {% for priority in ["P0", "P1", "P2", "P3"] %}
+        <div class="qtm-priority qtm-priority-{{ priority | lower }}">
+          <span>{{ priority }} · {{ priority_labels[priority] }}</span>
+          <strong>{{ report.counts[priority] }}</strong>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="qtm-section-label">Nguồn dữ liệu đã kiểm tra</div>
+      <div class="qtm-source-list">
+        {% for source in report.source_coverage.searched %}
+        <span><b>✓</b> {{ source }}</span>
+        {% endfor %}
+      </div>
+      {% if report.source_coverage.gaps %}
+      <details class="qtm-gaps">
+        <summary>{{ report.source_coverage.gaps | length }} điểm chưa đủ dữ liệu</summary>
+        <ul>
+          {% for gap in report.source_coverage.gaps %}
+          <li>{{ gap }}</li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="qtm-section-head">
+    <div>
+      <div class="qtm-section-label">Rủi ro có thể xảy ra</div>
+      <h2>Các rủi ro cần QE xem xét</h2>
+    </div>
+  </div>
+
+  {% for risk in report.risks %}
+  <article class="card qtm-risk-card">
+    <div class="qtm-risk-topline">
+      <div class="qtm-risk-title">
+        <span class="qtm-risk-priority qtm-priority-{{ risk.priority | lower }}"
+              title="{{ priority_labels[risk.priority] }}">{{ risk.priority }}</span>
+        <h3>{{ risk.id }} — {{ risk.hypothesis }}</h3>
+      </div>
+      <div class="qtm-risk-badges">
+        <span>Điểm rủi ro: {{ risk.risk_score }}</span>
+        <span>Độ tin cậy: {{ confidence_labels.get(risk.confidence, risk.confidence) }}</span>
+        <span>Kiểm thử: {{ coverage_labels.get(risk.coverage, risk.coverage) }}</span>
+      </div>
+    </div>
+
+    <div class="qtm-risk-grid">
+      <div>
+        <h4>Dữ kiện trong lịch sử</h4>
+        <p>{{ risk.observed_evidence or "Chưa có đủ mô tả từ nguồn lịch sử." }}</p>
+      </div>
+      <div>
+        <h4>Liên quan đến thay đổi hiện tại</h4>
+        <p>{{ risk.change_connection or "Cần QE xác nhận mức độ liên quan." }}</p>
+      </div>
+      <div>
+        <h4>Biện pháp phòng ngừa hiện có</h4>
+        <p>{{ risk.mitigation or "Chưa xác định biện pháp hoặc kiểm thử đang bảo vệ luồng này." }}</p>
+      </div>
+      <div>
+        <h4>Ảnh hưởng có thể xảy ra</h4>
+        <p>{{ risk.business_impact or "Chưa xác định rõ mức độ ảnh hưởng." }}</p>
+      </div>
+    </div>
+
+    <div class="qtm-evidence-links">
+      {% for evidence_id in risk.evidence_ids %}
+        {% set evidence = report.evidence_by_id[evidence_id] %}
+        <a href="{{ evidence.source }}" target="_blank" rel="noopener">
+          {{ evidence.id }} · {{ evidence.title }}
+          <span>{{ evidence_labels.get(evidence.classification, evidence.classification) }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <div class="card qtm-empty">
+    <strong>Chưa tìm thấy rủi ro nào có đủ dữ liệu để kết luận.</strong>
+    <p class="muted">Hãy xem các điểm chưa đủ dữ liệu và bổ sung PRD, MR hoặc ticket lỗi liên quan.</p>
+  </div>
+  {% endfor %}
+
+  <div class="qtm-section-head qtm-tests-heading">
+    <div>
+      <div class="qtm-section-label">Kiểm thử theo rủi ro</div>
+      <h2>Bộ kiểm thử được đề xuất</h2>
+    </div>
+    {% if report.tests %}
+    <button type="button" class="btn secondary small" id="qtm-copy-tests">📋 Sao chép checklist</button>
+    {% endif %}
+  </div>
+
+  <div class="qtm-test-list">
+    {% for test in report.tests %}
+    <article class="card qtm-test-card">
+      <div class="qtm-test-title">
+        <span class="qtm-risk-priority qtm-priority-{{ test.priority | lower }}"
+              title="{{ priority_labels[test.priority] }}">{{ test.priority }}</span>
+        <div>
+          <strong>{{ test.id }} — {{ test.title }}</strong>
+          <div class="muted">Bao phủ rủi ro: {{ test.risk_ids | join(", ") }}</div>
+        </div>
+      </div>
+      <div class="qtm-test-body">
+        <div><b>Điều kiện chuẩn bị</b><ul>{% for item in test.preconditions %}<li>{{ item }}</li>{% endfor %}</ul></div>
+        <div><b>Các bước thực hiện</b><ol>{% for item in test.steps %}<li>{{ item }}</li>{% endfor %}</ol></div>
+        <div><b>Kết quả mong đợi</b><ul>{% for item in test.expected %}<li>{{ item }}</li>{% endfor %}</ul></div>
+        <div><b>Tác động cần kiểm tra</b><ul>{% for item in test.side_effects %}<li>{{ item }}</li>{% endfor %}</ul></div>
+      </div>
+      <div class="qtm-mutation"><b>Lỗi có thể phát hiện:</b> {{ test.mutation_caught }}</div>
+    </article>
+    {% else %}
+    <div class="card qtm-empty">Chưa có đề xuất kiểm thử đủ liên kết với rủi ro.</div>
+    {% endfor %}
+  </div>
+
+  {% if report.open_questions %}
+  <div class="card qtm-questions">
+    <div class="qtm-section-label">Thông tin cần làm rõ</div>
+    <ul>
+      {% for question in report.open_questions %}
+      <li>{{ question }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if report.evidence %}
+  <details class="card qtm-ledger">
+    <summary>Danh sách nguồn tham chiếu ({{ report.evidence | length }})</summary>
+    <div class="qtm-ledger-list">
+      {% for evidence in report.evidence %}
+      <a href="{{ evidence.source }}" target="_blank" rel="noopener">
+        <b>{{ evidence.id }}</b>
+        <span>{{ evidence.title }}</span>
+        <small>{{ evidence.kind }} · {{ evidence_labels.get(evidence.classification, evidence.classification) }}</small>
+      </a>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+
+  {% if analysis_meta.version %}
+  <div class="card qtm-feedback-card">
+    <div class="qtm-section-head">
+      <div>
+        <div class="qtm-section-label">Post-release learning</div>
+        <h2>Kết quả thực tế sau phát hành</h2>
+        <p class="muted">Dữ liệu này giúp đo rủi ro nào được dự báo đúng và rủi ro nào còn bị bỏ sót.</p>
+      </div>
+      {% if feedback %}
+      <span class="qtm-feedback-saved">Đã lưu</span>
+      {% endif %}
+    </div>
+    <form method="post" action="/quality-time-machine/feedback" class="qtm-feedback-form">
+      <input type="hidden" name="issue_key" value="{{ issue.key }}">
+      <input type="hidden" name="fingerprint" value="{{ analysis_meta.fingerprint_full }}">
+      <input type="hidden" name="version" value="{{ analysis_meta.version }}">
+      {% if context_id %}<input type="hidden" name="context_id" value="{{ context_id }}">{% endif %}
+
+      <div class="form-row">
+        <label for="qtm-outcome">Kết quả release</label>
+        <select id="qtm-outcome" name="outcome" required>
+          <option value="no_issue" {{ "selected" if feedback and feedback.outcome == "no_issue" }}>Không phát sinh issue</option>
+          <option value="predicted_issue" {{ "selected" if feedback and feedback.outcome == "predicted_issue" }}>Có issue và đã được dự báo</option>
+          <option value="missed_issue" {{ "selected" if feedback and feedback.outcome == "missed_issue" }}>Có issue nhưng chưa được dự báo</option>
+          <option value="mixed" {{ "selected" if feedback and feedback.outcome == "mixed" }}>Có cả rủi ro bắt trúng và bỏ sót</option>
+        </select>
+      </div>
+
+      {% if report.risks %}
+      <fieldset class="qtm-feedback-risks">
+        <legend>Rủi ro đã xảy ra thực tế</legend>
+        {% for risk in report.risks %}
+        <label>
+          <input type="checkbox" name="confirmed_risk_ids" value="{{ risk.id }}"
+                 {{ "checked" if feedback and risk.id in feedback.confirmed_risk_ids }}>
+          <span><b>{{ risk.id }}</b> {{ risk.hypothesis }}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+
+      <div class="form-row">
+        <label for="qtm-actual-issue">Link bug/incident thực tế</label>
+        <input id="qtm-actual-issue" type="url" name="actual_issue_url"
+               value="{{ feedback.actual_issue_url if feedback else '' }}"
+               placeholder="https://jira.zalopay.vn/browse/...">
+      </div>
+      <div class="form-row">
+        <label for="qtm-feedback-notes">Bài học hoặc rủi ro bị bỏ sót</label>
+        <textarea id="qtm-feedback-notes" name="notes" rows="3"
+                  placeholder="Điều gì đã xảy ra? Test nào đã bắt được hoặc còn thiếu?">{{ feedback.notes if feedback else "" }}</textarea>
+      </div>
+      <button class="btn" type="submit">{{ "Cập nhật kết quả" if feedback else "Lưu kết quả sau phát hành" }}</button>
+    </form>
+  </div>
+
+  <div class="card qtm-sync-card">
+    <div class="qtm-section-label">Đồng bộ có kiểm soát</div>
+    <h2>Đưa kết quả vào công cụ làm việc</h2>
+    <p class="muted">Mỗi report version chỉ được đồng bộ một lần vào cùng đích để tránh tạo dữ liệu trùng.</p>
+    <div class="qtm-sync-actions">
+      <form method="post" action="/quality-time-machine/sync-jira"
+            data-confirm-submit="Đăng regression pack này thành comment trên Jira {{ issue.key }}?">
+        <input type="hidden" name="issue_key" value="{{ issue.key }}">
+        <input type="hidden" name="fingerprint" value="{{ analysis_meta.fingerprint_full }}">
+        <input type="hidden" name="version" value="{{ analysis_meta.version }}">
+        {% if context_id %}<input type="hidden" name="context_id" value="{{ context_id }}">{% endif %}
+        <button class="btn secondary" type="submit">Đăng lên Jira</button>
+      </form>
+
+      {% if report.tests %}
+      <details class="qtm-testlink-sync">
+        <summary>Đưa {{ report.tests | length }} test case vào TestLink</summary>
+        <form method="post" action="/quality-time-machine/sync-testlink"
+              data-confirm-submit="Tạo {{ report.tests | length }} test case trong TestLink suite đã chọn?">
+          <input type="hidden" name="issue_key" value="{{ issue.key }}">
+          <input type="hidden" name="fingerprint" value="{{ analysis_meta.fingerprint_full }}">
+          <input type="hidden" name="version" value="{{ analysis_meta.version }}">
+          {% if context_id %}<input type="hidden" name="context_id" value="{{ context_id }}">{% endif %}
+          <div class="qtm-sync-targets">
+            <div class="form-row">
+              <label for="qtm-testlink-project">Project ID</label>
+              <input id="qtm-testlink-project" name="project_id" required inputmode="numeric">
+            </div>
+            <div class="form-row">
+              <label for="qtm-testlink-suite">Suite ID</label>
+              <input id="qtm-testlink-suite" name="suite_id" required inputmode="numeric">
+            </div>
+          </div>
+          <p class="muted">Tra cứu Project/Suite trong menu TestLink trước khi đồng bộ. P0/P1 được tạo với importance High.</p>
+          <button class="btn secondary" type="submit">Tạo test case trong TestLink</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<textarea id="qtm-copy-source" hidden>{{ report.regression_copy_text }}</textarea>
+{% else %}
+<div class="qtm-results-empty">
+  <span class="qtm-results-empty-icon" aria-hidden="true">⌁</span>
+  <strong>Kết quả phân tích sẽ hiển thị tại đây</strong>
+  <span>Nhập Jira key ở phía trên để bắt đầu.</span>
+</div>
+{% endif %}
+</div>
+
+<script>
+  const copyButton = document.getElementById('qtm-copy-tests');
+  if (copyButton) {
+    copyButton.addEventListener('click', async () => {
+      const text = document.getElementById('qtm-copy-source').value;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyButton.textContent = '✅ Đã copy';
+      } catch (_) {
+        const source = document.getElementById('qtm-copy-source');
+        source.hidden = false;
+        source.select();
+        document.execCommand('copy');
+        source.hidden = true;
+        copyButton.textContent = '✅ Đã copy';
+      }
+      window.setTimeout(() => { copyButton.textContent = '📋 Sao chép checklist'; }, 1500);
+    });
+  }
+</script>
+{% endblock %}

@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 .DS_Store
 note.txt
+apps/ce_workflow_agent/.playwright_outapp_state.json
+apps/ce_workflow_agent/.data/
+apps/ce_workflow_agent/_debug_*

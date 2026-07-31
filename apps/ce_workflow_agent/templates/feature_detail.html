@@ -4,10 +4,22 @@
 <p><a href="/kb">← CE Knowledge</a></p>
 <h1>{{ feature.title }}</h1>
 
+{% if staleness %}
+<p style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px;">
+  ⚠️ Nội dung có thể đã lỗi thời — trang Confluence nguồn được sửa lần cuối
+  <strong>{{ staleness.source_updated }}</strong>, trong khi doc này xác minh lần cuối
+  <strong>{{ staleness.doc_updated }}</strong>. Kiểm tra lại và cập nhật file
+  <code>docs/features/{{ staleness.doc_file }}</code> nếu cần.
+</p>
+{% endif %}
+
 {% if curated %}
 <div class="tabs">
   <a href="#" class="active" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
-  <a href="#" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test</a>
+  <a href="#" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
+  {% if test_data_guide %}
+  <a href="#" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">🗂️ Data Test</a>
+  {% endif %}
   <a href="#" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
 </div>
 
@@ -21,33 +33,133 @@
   <div class="answer-prose">{{ test_html | safe }}</div>
 </div>
 
-<div class="card" id="regression-section" style="display:none">
+{% if test_data_guide %}
+<div class="card" id="datatest-section" style="display:none">
+  <h2>🗂️ Data Test</h2>
+  <p class="muted" style="font-size:13px">
+    Checklist điều kiện user cần cho từng testcase — tổng hợp từ Confluence
+    <a href="https://confluence.zalopay.vn/pages/viewpage.action?pageId=305010624" target="_blank" rel="noopener">Test Data Centralization</a>
+    và các phát hiện thật khi chạy live. Đây là tài liệu tham chiếu để tự chuẩn bị data tay —
+    <strong>chưa có API/tool tự động tạo user theo điều kiện</strong>.
+  </p>
+  <table style="margin-top:12px; font-size:13px">
+    <thead>
+      <tr>
+        <th style="width:60px">TC</th>
+        <th style="width:160px">Loại request</th>
+        <th>Điều kiện user cần</th>
+        <th>Cách chuẩn bị</th>
+        <th style="width:100px">QE liên hệ</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in test_data_guide %}
+      <tr>
+        <td class="muted">{{ row.tc_id }}</td>
+        <td><strong>{{ row.request_type }}</strong></td>
+        <td>
+          {% if not row.documented %}<span style="color:var(--warn); font-weight:700">❓ </span>{% endif %}
+          {{ row.condition }}
+        </td>
+        <td>{{ row.prep }}</td>
+        <td>{{ row.qe_contact or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="card" id="regression-section" data-loading-container style="display:none">
   <h2>🔁 Regression test</h2>
   <div class="answer-prose">{{ regression_html | safe }}</div>
 
   {% if regression_cases %}
   <h3 style="margin-top:24px">Test case</h3>
-  <p style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px;">
-    ⚠️ Nút <strong>Run</strong> bên dưới chỉ <strong>giả lập kết quả để demo giao diện</strong> — không gọi hệ thống CS Tool thật, không phản ánh trạng thái thực tế, và không được lưu lại.
-  </p>
+
+  <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
+    <button type="button" class="btn small" id="btn-run-all-tc" onclick="runAllTestCases()">▶ Run tất cả</button>
+    <div id="tc-summary" class="muted" style="font-size:13px"></div>
+  </div>
 
   {% for tc in regression_cases %}
   <div class="card" style="margin-bottom:12px; background:var(--sunken)">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap">
-      <div><span class="badge">{{ tc.id }}</span> <strong>{{ tc.summary }}</strong></div>
-      <div style="display:flex; align-items:center; gap:8px; flex-shrink:0">
-        <span id="tc-status-{{ tc.id }}" class="tc-status" style="font-size:12.5px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--border); color:var(--muted)">Chưa chạy</span>
-        <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')">▶ Run</button>
-      </div>
+    <div style="cursor:pointer; display:flex; align-items:center; gap:6px" onclick="toggleTcBody('{{ tc.id }}')">
+      <span id="tc-chevron-{{ tc.id }}" style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:6px; background:var(--border); transition:transform .15s; transform:rotate(-90deg); font-size:13px; flex-shrink:0">▾</span>
+      <span class="badge" style="font-size:12px; white-space:nowrap; flex-shrink:0">{{ tc.id }}</span>
+      <strong style="font-size:13px">{% if tc.highlight %}{{ tc.summary | replace(tc.highlight, '<span class="tc-highlight">' ~ tc.highlight ~ '</span>') | safe }}{% else %}{{ tc.summary }}{% endif %}</strong>
     </div>
+    <div style="display:flex; align-items:center; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:8px">
+      <span id="tc-status-{{ tc.id }}" class="tc-status" style="flex-shrink:0; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--border); color:var(--muted); white-space:nowrap">⏳ Not run</span>
+      {% if tc.automated == true %}
+      <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
+        <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">Gọi API</label>
+        <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Browser thật</label>
+      </span>
+      <button type="button" class="btn small" id="tc-btnall-{{ tc.id }}" onclick="outappRunAll('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run all</button>
+      <button type="button" class="btn small" id="tc-btn1-{{ tc.id }}" onclick="outappCreateTicket('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">① Tạo ticket</button>
+      <button type="button" class="btn small" id="tc-btn3-{{ tc.id }}" onclick="outappSubmitDocuments('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">② Submit chứng từ</button>
+      <button type="button" class="btn small" id="tc-btn2-{{ tc.id }}" onclick="outappCheckAndApprove('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">③ Kiểm tra &amp; Duyệt</button>
+      {% elif tc.automated == "single" %}
+      <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runSingleAutomatedCase('{{ tc.id }}', '{{ slug }}')" style="flex-shrink:0; white-space:nowrap">▶ Run thật</button>
+      {% else %}
+      <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
+      {% endif %}
+    </div>
+    <div class="muted" style="font-size:11px; margin-top:4px; text-align:right">Lần chạy gần nhất: <span id="tc-lastrun-{{ tc.id }}">Chưa chạy lần nào</span></div>
+    <div id="tc-body-{{ tc.id }}" style="display:none">
     <table style="margin-top:10px; font-size:13px">
-      <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Test Data</td><td style="border:none">{{ tc.test_data }}</td></tr>
+      <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Test Data</td><td style="border:none">
+        {% if tc.test_data is string %}{{ tc.test_data }}
+        {% else %}
+        <ul style="margin:0; padding-left:18px">{% for p in tc.test_data %}<li><strong>{{ p.label }}</strong>: {{ p.value }}</li>{% endfor %}</ul>
+        {% endif %}
+      </td></tr>
+    </table>
+
+    {% if tc.test_steps and tc.test_steps[0] is mapping %}
+    <table style="margin-top:12px; font-size:13px" id="tc-steps-{{ tc.id }}">
+      <thead>
+        <tr>
+          <th style="width:32px">#</th>
+          <th>Test Step</th>
+          <th>Expected Result</th>
+          <th>Actual Result</th>
+          <th style="width:120px">Kết quả</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for step in tc.test_steps %}
+        <tr data-key="{{ step.key or '' }}">
+          <td class="muted">{{ loop.index }}</td>
+          <td>{{ step.step }}</td>
+          <td>{{ step.expected }}</td>
+          <td class="tc-step-actual">{{ step.actual or '—' }}</td>
+          <td>
+            <select class="tc-step-status" onchange="onStepStatusChange('{{ tc.id }}')" style="width:100%; font-size:12px; padding:4px 6px">
+              <option value="pending" {{ "selected" if step.status == "pending" else "" }}>⏳ Not run</option>
+              <option value="pass" {{ "selected" if step.status == "pass" else "" }}>✅ Pass</option>
+              <option value="fail" {{ "selected" if step.status == "fail" else "" }}>❌ Fail</option>
+            </select>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if tc.automated == true %}
+    <table style="margin-top:10px; font-size:13px">
+      <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Mark</td><td style="border:none"><span id="tc-hashlink-{{ tc.id }}">—</span></td></tr>
+    </table>
+    {% endif %}
+    {% else %}
+    <table style="margin-top:10px; font-size:13px">
       <tr><td class="muted" style="vertical-align:top; border:none">Test Step</td><td style="border:none">
         <ol style="margin:0; padding-left:18px">{% for step in tc.test_steps %}<li>{{ step }}</li>{% endfor %}</ol>
       </td></tr>
-      <tr><td class="muted" style="vertical-align:top; border:none">Expected Result</td><td style="border:none">{{ tc.expected_result }}</td></tr>
       <tr><td class="muted" style="vertical-align:top; border:none">Actual Result</td><td style="border:none" id="tc-actual-{{ tc.id }}">—</td></tr>
     </table>
+    {% endif %}
+    </div>
   </div>
   {% endfor %}
   {% endif %}
@@ -57,16 +169,137 @@
   function showFeatureTab(e, name) {
     e.preventDefault();
     document.querySelectorAll('.tabs a[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
-    ['knowledge', 'test', 'regression'].forEach(id => {
-      document.getElementById(id + '-section').style.display = (id === name) ? '' : 'none';
+    ['knowledge', 'test', 'datatest', 'regression'].forEach(id => {
+      const el = document.getElementById(id + '-section');
+      if (el) el.style.display = (id === name) ? '' : 'none';
     });
     return false;
   }
 
   const REGRESSION_CASES = {{ (regression_cases or []) | tojson }};
+  const SLUG = {{ slug | tojson }};
+
+  function startRegressionLoading(message, cancelLabel = 'Hủy regression') {
+    return window.CELoading?.start({
+      containerId: 'regression-section',
+      message,
+      cancelLabel,
+    });
+  }
+
+  function finishRegressionLoading(handle) {
+    window.CELoading?.finish(handle);
+  }
+
+  function toggleTcBody(id) {
+    const body = document.getElementById('tc-body-' + id);
+    const chevron = document.getElementById('tc-chevron-' + id);
+    if (!body) return;
+    const collapsed = body.style.display === 'none';
+    body.style.display = collapsed ? '' : 'none';
+    if (chevron) chevron.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(-90deg)';
+  }
+
+  function setStatusPill(id, text, bg, color) {
+    const el = document.getElementById('tc-status-' + id);
+    el.textContent = text;
+    el.style.background = bg;
+    el.style.color = color;
+  }
+
+  // Trạng thái tổng của 1 testcase = Pass CHỈ KHI toàn bộ step đều Pass; còn 1 step Fail thì
+  // tổng Fail ngay; còn step nào Chưa test (và không có step Fail) thì tổng là Chưa hoàn tất.
+  function recomputeStatus(id) {
+    const table = document.getElementById('tc-steps-' + id);
+    if (!table) return;
+    const values = Array.from(table.querySelectorAll('.tc-step-status')).map(s => s.value);
+    if (values.some(v => v === 'fail')) {
+      setStatusPill(id, '❌ Fail', 'var(--danger-soft)', 'var(--danger)');
+    } else if (values.every(v => v === 'pass')) {
+      setStatusPill(id, '✅ Pass', 'var(--success-soft)', 'var(--success)');
+    } else if (values.every(v => v === 'pending')) {
+      setStatusPill(id, '⏳ Not run', 'var(--border)', 'var(--muted)');
+    } else {
+      setStatusPill(id, '⏳ Chưa hoàn tất', 'var(--border)', 'var(--muted)');
+    }
+  }
+
+  // Tạo ticket mới nghĩa là bắt đầu 1 vòng test mới — kết quả submit/approve của TICKET CŨ
+  // không còn ý nghĩa với ticket mới này nữa, nên reset toàn bộ step về "Not run" ngay khi bấm
+  // ①/Run all, thay vì để lẫn kết quả cũ (Pass/Fail của lần chạy trước) với step vừa bắt đầu.
+  function resetAllSteps(id) {
+    const table = document.getElementById('tc-steps-' + id);
+    if (!table) return;
+    table.querySelectorAll('.tc-step-status').forEach(sel => { sel.value = 'pending'; });
+    table.querySelectorAll('.tc-step-actual').forEach(td => { td.textContent = '—'; });
+    recomputeStatus(id);
+    saveStepResults(id);
+  }
+
+  function setRowsByKey(id, key, status, actualText) {
+    const table = document.getElementById('tc-steps-' + id);
+    if (!table) return;
+    table.querySelectorAll('tr[data-key="' + key + '"]').forEach(row => {
+      row.querySelector('.tc-step-actual').textContent = actualText;
+      row.querySelector('.tc-step-status').value = status;
+    });
+    recomputeStatus(id);
+    saveStepResults(id);
+  }
+
+  // Lần chạy gần nhất lưu ở localStorage (theo trình duyệt, không phải server) — đủ dùng cho
+  // 1 người vận hành tự theo dõi lần chạy trước, không cần thêm chỗ lưu ở backend.
+  function markLastRun(id) {
+    const formatted = new Date().toLocaleString('vi-VN', { hour12: false });
+    localStorage.setItem('tc-lastrun-' + id, formatted);
+    const el = document.getElementById('tc-lastrun-' + id);
+    if (el) el.textContent = formatted;
+  }
+
+  function loadLastRun(id) {
+    const saved = localStorage.getItem('tc-lastrun-' + id);
+    const el = document.getElementById('tc-lastrun-' + id);
+    if (el && saved) el.textContent = saved;
+  }
+
+  // Kết quả từng step (status + actual text) cũng lưu ở localStorage — markLastRun() chỉ ghi
+  // MỐC THỜI GIAN ngay khi bắt đầu chạy (kể cả khi sau đó fail giữa chừng), nên không thể dùng
+  // riêng nó để quyết định "đã chạy" là gì — phải lưu đúng KẾT QUẢ thật, nếu không lần sau vào
+  // lại trang sẽ tính lại Pass từ dữ liệu mẫu có sẵn (bug thật đã gặp: chạy fail xong vẫn hiện
+  // Pass sau khi tải lại trang).
+  function saveStepResults(id) {
+    const table = document.getElementById('tc-steps-' + id);
+    if (!table) return;
+    const rows = Array.from(table.querySelectorAll('.tc-step-status')).map((sel, i) => ({
+      status: sel.value,
+      actual: table.querySelectorAll('.tc-step-actual')[i].textContent,
+    }));
+    localStorage.setItem('tc-stepresults-' + id, JSON.stringify(rows));
+  }
+
+  function applyStepResults(id) {
+    const table = document.getElementById('tc-steps-' + id);
+    const saved = localStorage.getItem('tc-stepresults-' + id);
+    if (!table || !saved) return false;
+    let rows;
+    try { rows = JSON.parse(saved); } catch (e) { return false; }
+    const statusEls = table.querySelectorAll('.tc-step-status');
+    const actualEls = table.querySelectorAll('.tc-step-actual');
+    if (rows.length !== statusEls.length) return false;
+    rows.forEach((r, i) => {
+      statusEls[i].value = r.status;
+      actualEls[i].textContent = r.actual;
+    });
+    return true;
+  }
+
+  function onStepStatusChange(id) {
+    recomputeStatus(id);
+    saveStepResults(id);
+  }
 
   function runTestCase(id) {
-    const tc = REGRESSION_CASES.find(c => c.id === id);
+    markLastRun(id);
     const statusEl = document.getElementById('tc-status-' + id);
     const actualEl = document.getElementById('tc-actual-' + id);
     const btn = document.getElementById('tc-btn-' + id);
@@ -74,23 +307,246 @@
     statusEl.textContent = '⏳ Đang chạy (giả lập)...';
     statusEl.style.background = 'var(--border)';
     statusEl.style.color = 'var(--muted)';
-    setTimeout(() => {
-      const pass = Math.random() < 0.8;
-      if (pass) {
-        actualEl.textContent = tc.expected_result;
-        statusEl.textContent = '✅ Pass (giả lập)';
-        statusEl.style.background = 'var(--success-soft)';
-        statusEl.style.color = 'var(--success)';
-      } else {
-        actualEl.textContent = 'Kết quả khác kỳ vọng — cần kiểm tra lại (lỗi mô phỏng cho mục đích demo)';
-        statusEl.textContent = '❌ Fail (giả lập)';
-        statusEl.style.background = 'var(--danger-soft)';
-        statusEl.style.color = 'var(--danger)';
-      }
-      btn.disabled = false;
-      btn.textContent = '↻ Run lại';
-    }, 700);
+    return new Promise(resolve => {
+      setTimeout(() => {
+        const pass = Math.random() < 0.8;
+        if (pass) {
+          actualEl.textContent = 'Kết quả khớp kỳ vọng (giả lập)';
+          statusEl.textContent = '✅ Pass (giả lập)';
+          statusEl.style.background = 'var(--success-soft)';
+          statusEl.style.color = 'var(--success)';
+        } else {
+          actualEl.textContent = 'Kết quả khác kỳ vọng — cần kiểm tra lại (lỗi mô phỏng cho mục đích demo)';
+          statusEl.textContent = '❌ Fail (giả lập)';
+          statusEl.style.background = 'var(--danger-soft)';
+          statusEl.style.color = 'var(--danger)';
+        }
+        btn.disabled = false;
+        btn.textContent = '↻ Run lại';
+        resolve();
+      }, 700);
+    });
   }
+
+  // TC "single" (vd Freeze Balance) — 1 hành động chính, không tách ①②③ như Out-App Ticket vì
+  // đây là luồng 1 tác nhân (CS tự điền form), không có hash link cho bên thứ 2 submit riêng.
+  async function runSingleAutomatedCase(id, slug) {
+    const loadingHandle = startRegressionLoading('Bot đang chạy regression ' + id + '…');
+    markLastRun(id);
+    const btn = document.getElementById('tc-btn-' + id);
+    btn.disabled = true;
+    setRowsByKey(id, 'run', 'pending', 'Đang chạy thật qua browser...');
+    try {
+      const res = await fetch('/features/' + slug + '/regression/' + id + '/run', {
+        method: 'POST',
+        signal: loadingHandle?.signal,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      setRowsByKey(id, 'run', 'pass', 'Thành công: ' + JSON.stringify(data));
+      btn.textContent = '↻ Run lại';
+    } catch (e) {
+      setRowsByKey(id, 'run', 'fail', 'Lỗi: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      finishRegressionLoading(loadingHandle);
+    }
+  }
+
+  async function runAllTestCases() {
+    const loadingHandle = startRegressionLoading('Bot đang chạy toàn bộ regression suite…', 'Hủy chạy tất cả');
+    const btn = document.getElementById('btn-run-all-tc');
+    const summaryEl = document.getElementById('tc-summary');
+    btn.disabled = true;
+    summaryEl.textContent = `Đang chạy 0/${REGRESSION_CASES.length}...`;
+    try {
+      for (let i = 0; i < REGRESSION_CASES.length; i++) {
+        const tc = REGRESSION_CASES[i];
+        if (loadingHandle?.signal?.aborted) break;
+        if (tc.automated === true) {
+          await outappRunAll(tc.id);
+        } else if (tc.automated === 'single') {
+          await runSingleAutomatedCase(tc.id, SLUG);
+        } else {
+          await runTestCase(tc.id);
+        }
+        summaryEl.textContent = `Đang chạy ${i + 1}/${REGRESSION_CASES.length}...`;
+      }
+    } finally {
+      btn.disabled = false;
+      finishRegressionLoading(loadingHandle);
+      updateTcSummary();
+    }
+  }
+
+  function updateTcSummary() {
+    const summaryEl = document.getElementById('tc-summary');
+    if (!summaryEl) return;
+    const total = REGRESSION_CASES.length;
+    let pass = 0, fail = 0, pending = 0;
+    REGRESSION_CASES.forEach(tc => {
+      const el = document.getElementById('tc-status-' + tc.id);
+      const text = el ? el.textContent : '';
+      if (text.includes('Pass')) pass++;
+      else if (text.includes('Fail')) fail++;
+      else pending++;
+    });
+    summaryEl.textContent = `${total} testcase — ✅ Pass: ${pass} · ❌ Fail: ${fail} · ⏳ Not run: ${pending}`;
+  }
+
+  const OUTAPP_TICKET_IDS = {};
+  const OUTAPP_MODES = {};
+
+  function outappSelectedMode(id) {
+    const checked = document.querySelector('input[name="mode-' + id + '"]:checked');
+    return checked ? checked.value : 'browser';
+  }
+
+  async function outappCreateTicket(id) {
+    const loadingHandle = startRegressionLoading('Bot đang tạo ticket test cho ' + id + '…');
+    markLastRun(id);
+    const hashEl = document.getElementById('tc-hashlink-' + id);
+    const btn1 = document.getElementById('tc-btn1-' + id);
+    const btn3 = document.getElementById('tc-btn3-' + id);
+    const mode = outappSelectedMode(id);
+    OUTAPP_MODES[id] = mode;
+    btn1.disabled = true;
+    resetAllSteps(id);
+    setRowsByKey(id, 'create', 'pending',
+      mode === 'api' ? 'Đang gọi API tạo ticket...' : 'Đang mở browser & tạo ticket...');
+    try {
+      const res = await fetch('/features/outapp-ticket/regression/' + id + '/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'mode=' + encodeURIComponent(mode),
+        signal: loadingHandle?.signal,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      OUTAPP_TICKET_IDS[id] = data.ticket_id;
+      hashEl.innerHTML = data.detail_url ? '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>' : '—';
+      setRowsByKey(id, 'create', 'pass', '① Ticket ' + data.ticket_id + ' — status: ' + data.status);
+      if (btn3) btn3.disabled = (mode === 'api');
+      btn1.disabled = false; // cho phép bấm lại ① để chạy 1 vòng test mới (sẽ tạo thêm ticket thật mới)
+      return true;
+    } catch (e) {
+      setRowsByKey(id, 'create', 'fail', '① Lỗi: ' + e.message);
+      btn1.disabled = false;
+      return false;
+    } finally {
+      finishRegressionLoading(loadingHandle);
+    }
+  }
+
+  async function outappSubmitDocuments(id) {
+    markLastRun(id);
+    const btn3 = document.getElementById('tc-btn3-' + id);
+    const btn2 = document.getElementById('tc-btn2-' + id);
+    const mode = OUTAPP_MODES[id] || outappSelectedMode(id);
+    if (!OUTAPP_TICKET_IDS[id]) { setRowsByKey(id, 'submit', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
+    const loadingHandle = startRegressionLoading('Bot đang submit và kiểm tra chứng từ cho ' + id + '…');
+    btn3.disabled = true;
+    setRowsByKey(id, 'submit', 'pending', 'Đang submit chứng từ (upload ảnh + verify)...');
+    try {
+      const res = await fetch('/features/outapp-ticket/regression/' + id + '/submit-documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'ticket_id=' + encodeURIComponent(OUTAPP_TICKET_IDS[id]) + '&mode=' + encodeURIComponent(mode),
+        signal: loadingHandle?.signal,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      const allUploads = (data.stages || []).flatMap(s => s.uploads);
+      const summary = allUploads.map(r => (r.ok ? '✅' : '❌') + ' ' + r.label).join('; ');
+      setRowsByKey(id, 'submit', data.all_uploads_ok ? 'pass' : 'fail',
+        '② ' + summary + ' — status cuối: ' + (data.final_status || '?'));
+      btn2.disabled = false;
+      btn3.disabled = false; // cho phép bấm lại ② nếu muốn submit lại chứng từ cho cùng ticket
+      return !!data.passed;
+    } catch (e) {
+      setRowsByKey(id, 'submit', 'fail', '② Lỗi: ' + e.message);
+      btn3.disabled = false;
+      return false;
+    } finally {
+      finishRegressionLoading(loadingHandle);
+    }
+  }
+
+  async function outappCheckAndApprove(id) {
+    markLastRun(id);
+    const btn2 = document.getElementById('tc-btn2-' + id);
+    const ticketId = OUTAPP_TICKET_IDS[id];
+    const mode = OUTAPP_MODES[id] || outappSelectedMode(id);
+    if (!ticketId) { setRowsByKey(id, 'approve', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
+    const loadingHandle = startRegressionLoading('Bot đang kiểm tra và duyệt ticket cho ' + id + '…');
+    btn2.disabled = true;
+    setRowsByKey(id, 'approve', 'pending', 'Đang kiểm tra & duyệt...');
+    try {
+      const res = await fetch('/features/outapp-ticket/regression/' + id + '/check-and-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'ticket_id=' + encodeURIComponent(ticketId) + '&mode=' + encodeURIComponent(mode),
+        signal: loadingHandle?.signal,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      if (data.passed) {
+        setRowsByKey(id, 'approve', 'pass', '③ ' + data.detail);
+        btn2.disabled = false; // cho phép bấm lại ③ (vd. kiểm tra lại trạng thái) mà không cần tải lại trang
+        return true;
+      } else {
+        setRowsByKey(id, 'approve', 'fail', '③ ' + data.detail);
+        btn2.disabled = false;
+        return false;
+      }
+    } catch (e) {
+      setRowsByKey(id, 'approve', 'fail', '③ Lỗi: ' + e.message);
+      btn2.disabled = false;
+      return false;
+    } finally {
+      finishRegressionLoading(loadingHandle);
+    }
+  }
+
+  async function outappRunAll(id) {
+    const loadingHandle = startRegressionLoading('Bot đang chạy toàn bộ flow ' + id + '…', 'Hủy flow');
+    const btnAll = document.getElementById('tc-btnall-' + id);
+    const mode = outappSelectedMode(id);
+    btnAll.disabled = true;
+    try {
+      const okCreate = await outappCreateTicket(id);
+      if (!okCreate) return;
+      if (mode === 'api') return;  // mode Gọi API không có nút ②③ để chạy tiếp
+
+      const okSubmit = await outappSubmitDocuments(id);
+      if (!okSubmit) return;
+
+      await outappCheckAndApprove(id);
+    } finally {
+      btnAll.disabled = false;
+      finishRegressionLoading(loadingHandle);
+    }
+  }
+
+  // Lúc mới tải trang: dùng kết quả THẬT đã lưu (tc-stepresults, ghi mỗi khi có thay đổi qua
+  // saveStepResults) nếu có — KHÔNG dùng riêng "lần chạy gần nhất" để quyết định, vì mốc thời
+  // gian đó được ghi ngay khi BẮT ĐẦU chạy, kể cả khi sau đó fail giữa chừng (vd. hết hạn đăng
+  // nhập) — dùng riêng nó từng khiến 1 lần chạy fail vẫn hiện lại "Pass" sau khi tải lại trang,
+  // vì lúc đó lại tính từ dữ liệu mẫu có sẵn trong REGRESSION_CASES thay vì kết quả fail thật.
+  // Nếu chưa từng lưu kết quả nào, reset dropdown "Kết quả" từng step về "Chưa test" (giữ
+  // nguyên "Actual Result" làm tham khảo lịch sử).
+  REGRESSION_CASES.forEach(tc => {
+    loadLastRun(tc.id);
+    if (applyStepResults(tc.id)) {
+      recomputeStatus(tc.id);
+    } else {
+      const table = document.getElementById('tc-steps-' + tc.id);
+      if (table) {
+        table.querySelectorAll('.tc-step-status').forEach(sel => { sel.value = 'pending'; });
+      }
+    }
+  });
+  updateTcSummary();
 </script>
 
 {% if sources_html %}
@@ -115,6 +571,8 @@
 {% endif %}
 
 <div class="card">
-  <p class="muted" style="margin:0">Cần thông tin sâu hơn hoặc câu hỏi cụ thể? Dùng <a href="/kb?q={{ (feature.title ~ ' là gì, quy trình thế nào?') | urlencode }}">CE Knowledge</a> để hỏi trực tiếp.</p>
+  <p class="muted" style="margin:0">Cần thông tin sâu hơn hoặc câu hỏi cụ thể? Dùng <a href="/kb?q={{ (feature.title ~ ' là gì, quy trình thế nào?') | urlencode }}"
+     data-loading-link data-loading-message="Đang tra cứu kiến thức {{ feature.title }}…"
+     data-cancel-label="Hủy tra cứu">CE Knowledge</a> để hỏi trực tiếp.</p>
 </div>
 {% endblock %}

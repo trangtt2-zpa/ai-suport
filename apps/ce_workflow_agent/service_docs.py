@@ -24,3 +24,12 @@ def load_curated_doc(path):
     if title is not None:
         sections[title] = "\n".join(lines).strip()
     return sections
+
+
+def extract_confluence_page_ids(sources_md):
+    """Trích pageId từ link Confluence dạng .../pages/viewpage.action?pageId=NNNN trong
+    section "Nguồn tài liệu" — dùng để kiểm tra ngày sửa cuối, cảnh báo doc có thể lỗi
+    thời. Link dạng /display/SPACE/Tiêu-đề (không có pageId) bị bỏ qua — cần thêm 1 lượt
+    gọi API tra cứu theo tiêu đề mới resolve được id, không đáng công cho 1 tính năng
+    cảnh báo nhẹ."""
+    return list(dict.fromkeys(re.findall(r"pageId=(\d+)", sources_md)))
