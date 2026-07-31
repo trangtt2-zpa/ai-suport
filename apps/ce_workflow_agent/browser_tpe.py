@@ -102,15 +102,21 @@ async def _ensure_logged_in(page):
     )
 
 
-async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE):
+async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None):
     """Mở/điều khiển cửa sổ thật, tra cứu log giao dịch theo `info_type` (mặc định UserID), trả
     về tổng số dòng kết quả + dữ liệu dòng đầu tiên.
+
+    `search_value` (mặc định = `user_id` nếu không truyền): giá trị THẬT điền vào ô tra cứu —
+    tách riêng khỏi `user_id` để hỗ trợ tra theo field KHÁC UserID (VD "TransID") mà vẫn verify
+    được kết quả đúng thuộc `user_id` nào (đối chiếu cột UserID của dòng kết quả).
 
     "Loại thông tin" không có id ổn định trên DOM thật (antd sinh id tự động `rc_select_N`, đổi
     theo số Select đã mount trước đó trên trang) — click qua `.ant-form-item-row` chứa đúng
     label "Loại thông tin" rồi tìm `.ant-select-selector` bên trong, KHÔNG dùng id trực tiếp."""
     await _session.ensure_ready()
     page = _session.page
+    if search_value is None:
+        search_value = user_id
 
     async def _do_search():
         await _ensure_logged_in(page)
@@ -126,7 +132,7 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE):
         await option.click(force=True)
         await page.wait_for_timeout(200)
 
-        await page.locator('[id="infoValues"]').fill(str(user_id))
+        await page.locator('[id="infoValues"]').fill(str(search_value))
         await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
 
         result_rows = page.locator(".ant-table-tbody tr.ant-table-row")
@@ -134,19 +140,22 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE):
             await result_rows.first.wait_for(state="visible", timeout=15000)
         except Exception:
             raise BrowserTpeError(
-                f"Không tìm thấy giao dịch nào cho {info_type}={user_id!r} — kiểm tra lại giá "
-                "trị tra cứu hoặc khoảng thời gian filter mặc định."
+                f"Không tìm thấy giao dịch nào cho {info_type}={search_value!r} — kiểm tra lại "
+                "giá trị tra cứu hoặc khoảng thời gian filter mặc định."
             )
         await page.wait_for_timeout(500)
 
         total_rows = await result_rows.count()
         first_row_cells = await result_rows.first.locator("td").all_inner_texts()
+        header_cells = await page.locator(".ant-table-thead th.ant-table-cell").all_inner_texts()
 
         await _session.save_state()
         return {
             "user_id": user_id,
             "info_type": info_type,
+            "search_value": search_value,
             "total_rows": total_rows,
+            "headers": header_cells,
             "first_row": first_row_cells,
         }
 

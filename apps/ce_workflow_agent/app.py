@@ -24,6 +24,7 @@ import browser_outapp as bosvc
 import browser_freeze as bfsvc
 import browser_recovery as brsvc
 import browser_userquery as buqsvc
+import browser_tpe as btpesvc
 import service_quality_time_machine as qtmsvc
 import service_teams as teamsvc
 import assistant
@@ -841,6 +842,40 @@ OUTAPP_TC_CONFIG = {
     },
 }
 
+# Config riêng từng TC cho Freeze Balance — TC-01 amount nhỏ (dương, trong balance), TC-02
+# amount CỰC LỚN (chắc chắn vượt balance thật, dù balance thay đổi theo thời gian do "số dư
+# sinh lời") để buộc tool tự chuyển sang "Phong toả âm" — xem browser_freeze.py's create_ticket().
+FREEZE_TC_CONFIG = {
+    "TC-01": {"amount": bfsvc.DEFAULT_AMOUNT},
+    "TC-02": {"amount": "999999999999"},
+}
+
+# TC-01 điền description tay như cũ. TC-02 truyền trans_id + description=None để QUAN SÁT hành
+# vi tự điền "Diễn giải" mà docs/features/money_recovery.md mô tả, không tự điền tay — xem
+# browser_recovery.py create_request().
+MONEY_RECOVERY_TC_CONFIG = {
+    "TC-01": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION},
+    "TC-02": {"trans_id": "123456789", "description": None},
+}
+
+# TC-01 tra theo ZALOPAY_ID (search_value=None → dùng chính user_id). TC-02 tra theo "Số giấy
+# tờ" bằng giá trị "Thông tin định danh" đã đọc được từ TC-01 (040300018544) — verify search
+# theo field KHÁC vẫn trả về đúng user đó. TC-03 tra 1 UserID không tồn tại — verify tool báo
+# "không tìm thấy" gracefully, không crash.
+USER_QUERY_TC_CONFIG = {
+    "TC-01": {"info_type": "ZALOPAY_ID", "search_value": None, "expect_not_found": False},
+    "TC-02": {"info_type": "Số giấy tờ", "search_value": "040300018544", "expect_not_found": False},
+    "TC-03": {"info_type": "ZALOPAY_ID", "search_value": "999999999999999", "expect_not_found": True},
+}
+
+# TC-01 tra theo UserID (search_value=None → dùng chính user_id). TC-02 tra theo TransID bằng
+# 1 TransID thật đã đọc được từ kết quả TC-01 — verify search theo field KHÁC vẫn ra đúng
+# giao dịch/user đó (đối chiếu cột UserID của dòng kết quả == OUTAPP_TICKET_TEST_USER_ID).
+TPE_TC_CONFIG = {
+    "TC-01": {"info_type": "UserID", "search_value": None},
+    "TC-02": {"info_type": "TransID", "search_value": "260730000001405"},
+}
+
 # Checklist tham chiếu điều kiện user/data cần cho từng case test — cho TẤT CẢ feature thuộc
 # nhóm CSTool (outapp-ticket, freeze-balance, money-recovery, user-query, tpe-transaction).
 # outapp-ticket tổng hợp từ Confluence "Test Data Centralization > User management/Customer
@@ -1584,6 +1619,53 @@ REGRESSION_CASES = {
             ],
             "automated": "single",
         },
+        {
+            "id": "TC-02",
+            "summary": "Tạo ticket phong tỏa đơn lẻ thành công cho 1 user ngẫu nhiên (phong tỏa âm)",
+            "highlight": "phong tỏa âm",
+            "pre_condition": "Không cần điều kiện đặc biệt — dùng số tiền phong tỏa CỰC LỚN "
+                              "(999,999,999,999đ) để chắc chắn vượt balance thật của user, buộc "
+                              "tool tự chuyển sang \"Phong toả âm\"",
+            "test_data": [
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "Số tiền đóng băng", "value": "999,999,999,999đ (cố định trong FREEZE_TC_CONFIG, vượt xa balance thật)"},
+                {"label": "Loại phong toả", "value": "Kỳ vọng tool tự chuyển sang \"Phong toả âm\" (khác TC-01 là \"Chỉ phong toả số dư ví\")"},
+            ],
+            # Verify thật 2026-07-31 (request_id 26073112555009350000, amount 999,999,999,999đ,
+            # response error_dto=null). Bug thật gặp lúc verify: đọc lại "Loại phong toả" sau khi
+            # đổi giá trị bị strict-mode violation vì antd giữ lại span giá trị CŨ trong DOM khi
+            # Select đổi (query ra 2 span title khác nhau: giá trị mới + giá trị cũ) — cùng họ
+            # bug với panel dropdown ẩn ở TC-01, nhưng biểu hiện khác (span hiển thị, không phải
+            # panel option) — phải dùng `.first` để lấy đúng giá trị hiện tại.
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool (dùng chung session)",
+                    "expected": "Vào được màn hình Đóng băng số dư",
+                    "actual": "Vào đúng màn hình, session còn hiệu lực",
+                    "status": "pass",
+                    "key": "run",
+                },
+                {
+                    "step": "Bấm 'Tạo yêu cầu' → điền UserID → điền Số tiền đóng băng CỰC LỚN "
+                            "(vượt balance thật) → đọc lại 'Loại phong toả'",
+                    "expected": "Tool tự chuyển 'Loại phong toả' sang 'Phong toả âm' (khác nhánh "
+                                "dương ở TC-01)",
+                    "actual": "Đọc lại đúng 'Phong toả âm' (sau khi fix bug antd giữ span giá trị "
+                              "cũ trong DOM)",
+                    "status": "pass",
+                    "key": "run",
+                },
+                {
+                    "step": "Điền Loại yêu cầu/Nguồn tiếp nhận/Lý do, bấm 'Tạo'",
+                    "expected": "Gọi thành công API tạo ticket phong tỏa âm, không báo lỗi validate",
+                    "actual": "Gọi API thành công, response error_dto=null, request_id "
+                              "26073112555009350000",
+                    "status": "pass",
+                    "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
     ],
     "money-recovery": [
         {
@@ -1638,6 +1720,45 @@ REGRESSION_CASES = {
             ],
             "automated": "single",
         },
+        {
+            "id": "TC-02",
+            "summary": "Kiểm tra hành vi tự điền \"Diễn giải\" khi có TransID cho 1 giao dịch ngẫu nhiên",
+            "highlight": "tự điền Diễn giải",
+            "pre_condition": "Không cần điều kiện đặc biệt — verify hành vi UI thuần, không phụ "
+                              "thuộc TransID có thật tồn tại hay không",
+            "test_data": [
+                {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI, không cần giao dịch thật)"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền tay — để quan sát tool tự điền gì (nếu có)"},
+            ],
+            # Verify thật 2026-07-31 — PHÁT HIỆN QUAN TRỌNG khác doc gốc: field TransID trong
+            # modal "Tạo yêu cầu" ĐƠN LẺ mặc định bị DISABLED (không cho điền), nên hành vi tự
+            # điền "Diễn giải" mà docs/features/money_recovery.md mô tả (mục A2: "Diễn giải mặc
+            # định điền 'Thu hồi cho giao dịch {transid}'") KHÔNG quan sát được ở luồng này — có
+            # thể doc đang mô tả 1 luồng/version UI khác (VD bulk, hoặc màn hình tạo từ 1 giao
+            # dịch có sẵn), cần hỏi lại team hoặc dò thêm trước khi sửa doc.
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool (dùng chung session) → bấm 'Tạo yêu cầu' → kiểm "
+                            "tra field TransID có điền được không",
+                    "expected": "Theo docs: điền được TransID, field 'Mô tả chi tiết giao dịch' "
+                                "tự điền 'Thu hồi cho giao dịch {transid}'",
+                    "actual": "Field TransID mặc định DISABLED trong modal đơn lẻ — không điền "
+                              "được, khác hẳn mô tả trong docs",
+                    "status": "fail",
+                    "key": "run",
+                },
+                {
+                    "step": "Do TransID không điền được, tự điền fallback vào 'Mô tả chi tiết "
+                            "giao dịch' để không bị chặn submit (field bắt buộc), bấm 'Tạo mới'",
+                    "expected": "Ticket vẫn tạo thành công dù không test được hành vi auto-fill",
+                    "actual": "Ticket id 9973 tạo thành công, reason lưu đúng giá trị fallback "
+                              "đã điền tay",
+                    "status": "pass",
+                    "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
     ],
     "user-query": [
         {
@@ -1679,6 +1800,146 @@ REGRESSION_CASES = {
                     "expected": "UserID trong kết quả == UserID đã nhập",
                     "actual": "Khớp đúng, đồng thời 'Số dư bị phong toả' = 1.000đ khớp với ticket "
                               "phong tỏa đã tạo ở TC-01 Freeze Balance — dữ liệu nhất quán",
+                    "status": "pass",
+                    "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-02",
+            "summary": "Tra cứu profile thành công theo \"Số giấy tờ\" cho 1 user ngẫu nhiên",
+            "highlight": "Số giấy tờ",
+            "pre_condition": "Cần biết trước số giấy tờ (CCCD/VNeID) của user test — lấy từ field "
+                              "\"Thông tin định danh\" trong kết quả TC-01",
+            "test_data": [
+                {"label": "Số giấy tờ", "value": "040300018544 (lấy từ field \"Thông tin định danh\" của TC-01)"},
+                {"label": "Loại thông tin", "value": "Số giấy tờ (khác ZALOPAY_ID ở TC-01)"},
+            ],
+            # Verify thật 2026-07-31 — phát hiện quan trọng KHÁC TC-01: tra theo "Số giấy tờ"
+            # KHÔNG trả thẳng card "Thông tin khách hàng" như ZALOPAY_ID, mà trả về 1 antd TABLE
+            # liệt kê mọi user khớp số giấy tờ đó (cột Hình ảnh/UserID/Loại giấy tờ/Số điện
+            # thoại/Tên khách hàng/Trạng thái/KYC Level). Lần chạy đầu bị timeout vì code cũ chỉ
+            # chờ card — đã sửa search_profile() (browser_userquery.py) để chờ + đọc đúng cả 2
+            # dạng UI, không click qua tab UserID (link target="_blank") vì đọc thẳng text
+            # trong dòng bảng đã đủ dữ liệu verify.
+            "test_steps": [
+                {
+                    "step": "Chọn Loại thông tin = 'Số giấy tờ', điền số giấy tờ đã biết trước, "
+                            "bấm 'Tìm kiếm'",
+                    "expected": "Trả về kết quả của user tương ứng với số giấy tờ đó",
+                    "actual": "Trả về bảng liệt kê, có đúng 1 dòng khớp UserID cần tìm — "
+                              "\"Loại giấy tờ\": \"Căn cước - 040300018544\", \"Tên khách hàng\": "
+                              "\"TRẦN THỊ TRANG\", \"Trạng thái\": \"Đang hoạt động\"",
+                    "status": "pass",
+                    "key": "run",
+                },
+                {
+                    "step": "Kiểm tra UserID trong kết quả khớp đúng OUTAPP_TICKET_TEST_USER_ID",
+                    "expected": "UserID == OUTAPP_TICKET_TEST_USER_ID, xác nhận search theo field "
+                                "khác vẫn ra đúng user",
+                    "actual": "UserID dòng bảng khớp đúng 250505000000976",
+                    "status": "pass",
+                    "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-03",
+            "summary": "Tra cứu 1 UserID không tồn tại — verify tool báo đúng, không crash",
+            "highlight": "UserID không tồn tại",
+            "pre_condition": "Không cần điều kiện đặc biệt — dùng 1 UserID chắc chắn không tồn tại",
+            "test_data": [
+                {"label": "UserId", "value": "999999999999999 (giá trị giả, không tồn tại thật)"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Chọn Loại thông tin = ZALOPAY_ID, điền UserID không tồn tại, bấm "
+                            "'Tìm kiếm'",
+                    "expected": "Tool không crash, không hiện card 'Thông tin khách hàng' (hoặc "
+                                "hiện thông báo không tìm thấy)",
+                    "actual": "Không crash, không xuất hiện card/bảng kết quả nào — "
+                              "search_profile() trả về found=false đúng như kỳ vọng",
+                    "status": "pass",
+                    "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
+    ],
+    "tpe-transaction": [
+        {
+            "id": "TC-01",
+            "summary": "Tra cứu giao dịch thành công theo UserID cho 1 user ngẫu nhiên",
+            "highlight": "tra cứu giao dịch",
+            "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
+                              "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
+                              "'không tìm thấy giao dịch'",
+            # Cùng nhóm với Thông tin tài khoản: hành động ĐỌC thuần, không có side effect.
+            "test_data": [
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "Loại thông tin", "value": "UserID (TPE_TEST_INFO_TYPE, 1 trong 9 option thật: TransID/UserID/AppUser/AppTransID/Phone number/RefTransID/Phone (Cổng)/Email (Cổng)/Description)"},
+            ],
+            # Verify thật 2026-07-31 — pass ngay lần đầu (áp dụng bài học từ Data Test/User
+            # Query: KHÔNG dùng id tự sinh của antd Select — "Loại thông tin" ở đây không có id
+            # ổn định (rc_select_N đổi theo thứ tự mount), phải click qua .ant-form-item-row
+            # chứa đúng label rồi tìm .ant-select-selector bên trong, xem browser_tpe.py).
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool (dùng chung session, cùng SSO) → vào module TPE - "
+                            "Thông tin giao dịch",
+                    "expected": "Vào được form tra cứu (Loại thông tin + Thông tin)",
+                    "actual": "Vào đúng form, session còn hiệu lực",
+                    "status": "pass",
+                    "key": "run",
+                },
+                {
+                    "step": "Chọn Loại thông tin = UserID, điền UserID, bấm 'Tìm kiếm'",
+                    "expected": "Trả về bảng kết quả giao dịch của user cần tra",
+                    "actual": "Trả về 20 dòng giao dịch, tất cả đúng userID đã tra cứu",
+                    "status": "pass",
+                    "key": "run",
+                },
+                {
+                    "step": "Kiểm tra dòng đầu tiên trong kết quả khớp đúng UserID đã tra cứu",
+                    "expected": "Cột userID của dòng đầu == UserID đã nhập",
+                    "actual": "Khớp đúng, trạng thái giao dịch dòng đầu '1 - SUCCESS'",
+                    "status": "pass",
+                    "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-02",
+            "summary": "Tra cứu giao dịch thành công theo TransID (khác UserID ở TC-01)",
+            "highlight": "TransID",
+            "pre_condition": "Cần biết trước 1 Mã giao dịch (TransID) thật — lấy từ cột 'Mã "
+                              "giao dịch' của dòng đầu kết quả TC-01",
+            "test_data": [
+                {"label": "TransID", "value": "260730000001405 (lấy từ cột \"Mã giao dịch\" của TC-01)"},
+                {"label": "Loại thông tin", "value": "TransID (khác UserID ở TC-01)"},
+            ],
+            # Verify thật 2026-07-31: header cột thứ 3 của bảng kết quả tên thật là "Mã giao
+            # dịch" (không phải "TransID" như label option dropdown) — value đúng là cùng
+            # 1 giao dịch đã thấy ở TC-01, xác nhận search theo field khác vẫn tra đúng.
+            "test_steps": [
+                {
+                    "step": "Chọn Loại thông tin = 'TransID', điền Mã giao dịch đã biết trước, "
+                            "bấm 'Tìm kiếm'",
+                    "expected": "Trả về đúng 1 giao dịch tương ứng với TransID đó",
+                    "actual": "Trả về đúng 1 dòng kết quả (total_rows=1), cột 'Mã giao dịch' "
+                              "khớp 260730000001405",
+                    "status": "pass",
+                    "key": "run",
+                },
+                {
+                    "step": "Kiểm tra cột userID của giao dịch tìm được khớp "
+                            "OUTAPP_TICKET_TEST_USER_ID",
+                    "expected": "userID == OUTAPP_TICKET_TEST_USER_ID, xác nhận search theo "
+                                "field khác vẫn ra đúng user/giao dịch ở TC-01",
+                    "actual": "Khớp đúng 250505000000976, cùng dữ liệu giao dịch với TC-01",
                     "status": "pass",
                     "key": "run",
                 },
@@ -1912,9 +2173,12 @@ async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(
 # OUTAPP_TICKET_TEST_USER_ID (test user đã dùng cho Out-App Ticket) theo yêu cầu người vận hành.
 @app.post("/features/freeze-balance/regression/{tc_id}/run")
 async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_login)):
+    cfg = FREEZE_TC_CONFIG.get(tc_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     test_user_id = _require_test_user_id()
     try:
-        return await bfsvc.create_ticket(test_user_id)
+        return await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
     except bfsvc.BrowserFreezeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1923,9 +2187,12 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
 # yêu cầu (status INIT), KHÔNG tự động hoá phê duyệt đa cấp (cần nhiều role khác nhau).
 @app.post("/features/money-recovery/regression/{tc_id}/run")
 async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_login)):
+    cfg = MONEY_RECOVERY_TC_CONFIG.get(tc_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     test_user_id = _require_test_user_id()
     try:
-        return await brsvc.create_request(test_user_id)
+        return await brsvc.create_request(test_user_id, trans_id=cfg["trans_id"], description=cfg["description"])
     except brsvc.BrowserRecoveryError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1934,8 +2201,27 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
 # thuần (không tạo/sửa gì) nên rủi ro thấp nhất trong các TC đã tự động hoá.
 @app.post("/features/user-query/regression/{tc_id}/run")
 async def user_query_regression_run(tc_id: str, user: str = Depends(require_login)):
+    cfg = USER_QUERY_TC_CONFIG.get(tc_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     test_user_id = _require_test_user_id()
     try:
-        return await buqsvc.search_profile(test_user_id)
+        return await buqsvc.search_profile(test_user_id, info_type=cfg["info_type"],
+                                            search_value=cfg["search_value"],
+                                            expect_not_found=cfg["expect_not_found"])
     except buqsvc.BrowserUserQueryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ── TPE - Thông tin giao dịch — cùng pattern "run" 1 hành động, hành động ĐỌC thuần như User Query.
+@app.post("/features/tpe-transaction/regression/{tc_id}/run")
+async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require_login)):
+    cfg = TPE_TC_CONFIG.get(tc_id)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+    test_user_id = _require_test_user_id()
+    try:
+        return await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
+                                                   search_value=cfg["search_value"])
+    except btpesvc.BrowserTpeError as e:
         raise HTTPException(status_code=400, detail=str(e))

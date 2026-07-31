@@ -130,7 +130,8 @@ async def _select_by_index(page, field_id, index):
 
 
 async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPARTMENT,
-                          request_type_index=DEFAULT_REQUEST_TYPE_INDEX, description=DEFAULT_DESCRIPTION):
+                          request_type_index=DEFAULT_REQUEST_TYPE_INDEX, description=DEFAULT_DESCRIPTION,
+                          trans_id=None):
     """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu thu hồi tiền đơn lẻ, trả về response thật.
 
     Field id thật (dò DOM 2026-07-30): `requestType` (select, Loại yêu cầu — 10 option, chọn
@@ -139,6 +140,11 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
     ATTACHMENT_PATH), `reason` (textarea, Mô tả chi tiết giao dịch — bắt buộc). `userCreate`/
     `requestDate` readonly tự điền. `userTo` (User ID nhận tiền) disabled với giá trị mặc định
     có sẵn, không cần điền. `amount` field không theo prefix modal (id="amount" trơn).
+
+    `trans_id` (optional, không có id ổn định — dùng placeholder "Nhập TransID"): docs mô tả
+    field "Diễn giải" tự điền "Thu hồi cho giao dịch {transid}" khi có TransID ≠ 0. Nếu truyền
+    `trans_id` VÀ `description=None`, hàm sẽ điền TransID rồi ĐỌC LẠI `reason` thay vì tự điền,
+    để verify đúng hành vi auto-fill này — không suy đoán từ doc.
 
     Nút submit thật tên "Tạo mới" (khác nút "Tạo yêu cầu" mở modal — dùng exact=True để không
     nhầm, học từ bug thật gặp ở browser_freeze.py với nút "Tạo")."""
@@ -156,6 +162,23 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
         await page.locator('[id="amount"]').fill(str(amount))
 
+        auto_filled_reason = None
+        trans_id_field_disabled = None
+        if trans_id:
+            trans_id_field = page.get_by_placeholder("Nhập TransID")
+            trans_id_field_disabled = await trans_id_field.is_disabled()
+            if trans_id_field_disabled:
+                # Verify thật 2026-07-31: field TransID mặc định DISABLED trong modal "Tạo yêu
+                # cầu" đơn lẻ — không suy đoán tại sao (có thể cần chọn 1 Loại yêu cầu cụ thể
+                # nào đó mới enable), chỉ ghi nhận đúng quan sát, không cố ép điền vào field
+                # disabled (fill() sẽ timeout chờ enabled vô ích).
+                pass
+            else:
+                await trans_id_field.fill(str(trans_id))
+                await page.keyboard.press("Tab")
+                await page.wait_for_timeout(500)
+                auto_filled_reason = (await page.locator(f'[id="{_field_id("reason")}"]').input_value()).strip()
+
         if not ATTACHMENT_PATH.exists():
             raise BrowserRecoveryError(
                 f"Không tìm thấy file chứng từ tại {ATTACHMENT_PATH} — đặt file test vào đúng "
@@ -164,7 +187,16 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         await page.locator(f'[id="{_field_id("files")}"]').set_input_files(str(ATTACHMENT_PATH))
         await page.wait_for_timeout(500)
 
-        await page.locator(f'[id="{_field_id("reason")}"]').fill(description)
+        if description:
+            await page.locator(f'[id="{_field_id("reason")}"]').fill(description)
+        elif not auto_filled_reason:
+            # "Mô tả chi tiết giao dịch" là field bắt buộc — nếu không tự điền tay (description
+            # rỗng để quan sát auto-fill) VÀ tool cũng không tự điền gì, phải tự điền fallback để
+            # không bị chặn submit vì field trống, vẫn giữ nguyên auto_filled_reason="" đã quan
+            # sát được để TC báo đúng thực tế (không phải suy đoán).
+            await page.locator(f'[id="{_field_id("reason")}"]').fill(
+                f"Test tự động - CE Agent regression (TransID {trans_id})"
+            )
 
         submit_btn = page.get_by_role("button", name="Tạo mới", exact=True)
         await submit_btn.wait_for(state="visible", timeout=10000)
@@ -185,6 +217,9 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         return {
             "user_id": user_id,
             "amount": amount,
+            "trans_id": trans_id,
+            "trans_id_field_disabled": trans_id_field_disabled,
+            "auto_filled_reason": auto_filled_reason,
             "response": data,
         }
 

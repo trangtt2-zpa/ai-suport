@@ -135,15 +135,68 @@ async def _read_all_description_fields(page):
     return fields
 
 
-async def search_profile(user_id, info_type=DEFAULT_INFO_TYPE):
+async def _read_table_row_fields(page, row):
+    """Đọc 1 dòng bảng liệt kê kết quả (xem docstring `search_profile`) thành dict theo header
+    text của bảng — không hard-code tên/thứ tự cột vì antd Table có thể đổi cột theo thời gian."""
+    headers = page.locator(".ant-table-thead .ant-table-cell")
+    header_count = await headers.count()
+    header_texts = [(await headers.nth(i).inner_text()).strip() for i in range(header_count)]
+    cells = row.locator(".ant-table-cell")
+    cell_count = await cells.count()
+    fields = {}
+    for i in range(min(header_count, cell_count)):
+        fields[header_texts[i]] = (await cells.nth(i).inner_text()).strip()
+    return fields
+
+
+async def _find_table_row_by_user_id(page, user_id):
+    """Tìm dòng trong bảng liệt kê có cột UserID khớp đúng `user_id`. Trả về `None` nếu không
+    có dòng nào khớp (KHÔNG raise — để caller tự quyết định đó là lỗi hay kết quả hợp lệ khi
+    `expect_not_found=True`)."""
+    headers = page.locator(".ant-table-thead .ant-table-cell")
+    header_texts = [(await headers.nth(i).inner_text()).strip() for i in range(await headers.count())]
+    try:
+        userid_col = header_texts.index("UserID")
+    except ValueError:
+        userid_col = 1  # fallback quan sát thật 2026-07-31: cột UserID luôn đứng thứ 2 (sau ảnh)
+
+    rows = page.locator(".ant-table-tbody tr.ant-table-row")
+    for i in range(await rows.count()):
+        row = rows.nth(i)
+        cell_text = (await row.locator(".ant-table-cell").nth(userid_col).inner_text()).strip()
+        if cell_text == str(user_id):
+            return row
+    return None
+
+
+async def search_profile(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None,
+                          expect_not_found=False):
     """Mở/điều khiển cửa sổ thật, tra cứu profile theo `info_type` (mặc định ZALOPAY_ID), trả
-    về toàn bộ field hiển thị trong card "Thông tin khách hàng".
+    về toàn bộ field hiển thị trong kết quả.
+
+    `search_value` (mặc định = `user_id` nếu không truyền): giá trị THẬT sẽ điền vào ô tra cứu
+    — tách riêng khỏi `user_id` để hỗ trợ tra cứu bằng field KHÁC UserID (VD "Số giấy tờ") mà
+    vẫn verify đúng kết quả trả về là của `user_id` nào. `expect_not_found=True`: dùng cho case
+    user không tồn tại — không coi "không thấy kết quả" là lỗi, mà là kết quả ĐÚNG cần verify
+    (tool xử lý gracefully, không crash).
+
+    QUAN TRỌNG (verify thật 2026-07-31): kết quả tra cứu có 2 DẠNG UI KHÁC NHAU tuỳ `info_type`
+    — tra theo ZALOPAY_ID trả thẳng 1 card antd Descriptions ("Thông tin khách hàng", field id
+    unique). Nhưng tra theo field khác (VD "Số giấy tờ") trả về 1 antd TABLE liệt kê MỌI user
+    khớp field đó (cột Hình ảnh/UserID/Loại giấy tờ/Số điện thoại/Tên khách hàng/Trạng thái/KYC
+    Level — UserID là link `<a target="_blank">` nhưng KHÔNG cần click qua tab mới, đọc thẳng
+    text trong ô là đủ dữ liệu để verify). Code phải chờ và phân biệt cả 2 dạng (`_wait_for_...`
+    dùng `Locator.or_()`) thay vì chỉ chờ card như trước — chờ cứng riêng card từng gây timeout
+    thật khi tra theo "Số giấy tờ".
 
     Field id thật (dò DOM 2026-07-31): `type` (select, Loại thông tin), `infoValue` (text, ô
-    nhập giá trị tra cứu). Verify khớp: sau khi search, field "UserID" trong kết quả phải khớp
-    đúng `user_id` đã nhập — nếu không khớp/không thấy, coi là tra cứu thất bại (không đoán mù)."""
+    nhập giá trị tra cứu). Verify khớp: sau khi search, field "UserID" trong kết quả (card HOẶC
+    dòng bảng đã tìm đúng) phải khớp `user_id` — nếu không khớp/không thấy (và
+    `expect_not_found=False`), coi là tra cứu thất bại (không đoán mù)."""
     await _session.ensure_ready()
     page = _session.page
+    if search_value is None:
+        search_value = user_id
 
     async def _do_search():
         await _ensure_logged_in(page)
@@ -158,22 +211,53 @@ async def search_profile(user_id, info_type=DEFAULT_INFO_TYPE):
         await option.click(force=True)
         await page.wait_for_timeout(200)
 
-        await page.locator('[id="infoValue"]').fill(str(user_id))
+        await page.locator('[id="infoValue"]').fill(str(search_value))
         await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
 
-        await page.locator(".ant-descriptions-item-label", has_text="UserID").first.wait_for(
-            state="visible", timeout=15000
-        )
-        await page.wait_for_timeout(500)  # cho các field còn lại (balance, KYC...) render xong
+        card_marker = page.locator(".ant-descriptions-item-label", has_text="UserID")
+        table_marker = page.locator(".ant-table-tbody tr.ant-table-row")
+        either_marker = card_marker.or_(table_marker)
 
-        fields = await _read_all_description_fields(page)
+        try:
+            await either_marker.first.wait_for(
+                state="visible", timeout=8000 if expect_not_found else 15000
+            )
+        except Exception:
+            if expect_not_found:
+                await _session.save_state()
+                return {"user_id": user_id, "info_type": info_type, "search_value": search_value, "found": False}
+            raise
+
+        if await table_marker.count() > 0:
+            row = await _find_table_row_by_user_id(page, user_id)
+            if row is None:
+                if expect_not_found:
+                    await _session.save_state()
+                    return {"user_id": user_id, "info_type": info_type, "search_value": search_value, "found": False}
+                raise BrowserUserQueryError(
+                    f"Bảng kết quả tra cứu không có dòng nào khớp UserID {user_id!r}."
+                )
+            fields = await _read_table_row_fields(page, row)
+        else:
+            await page.wait_for_timeout(500)  # cho các field còn lại (balance, KYC...) render xong
+            fields = await _read_all_description_fields(page)
+
         found_user_id = fields.get("UserID", "").strip()
+
+        if expect_not_found:
+            # Tìm thấy kết quả dù kỳ vọng không có — vẫn trả về thật (không đoán), để TC tự
+            # đánh giá đây là fail hay 1 kết quả bất ngờ cần xem lại.
+            await _session.save_state()
+            return {"user_id": user_id, "info_type": info_type, "search_value": search_value,
+                     "found": True, "fields": fields}
+
         if found_user_id != str(user_id):
             raise BrowserUserQueryError(
                 f"Kết quả tra cứu không khớp UserID — kỳ vọng {user_id!r}, thấy {found_user_id!r} "
                 f"(hoặc không tìm thấy user)."
             )
 
+        await _session.save_state()
         return {"user_id": user_id, "info_type": info_type, "fields": fields}
 
     try:

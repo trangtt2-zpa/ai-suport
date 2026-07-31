@@ -16,6 +16,13 @@ class LoadingUiContractTest(unittest.TestCase):
         self.assertIn("a[data-loading-link]", base)
         self.assertIn("new AbortController()", base)
         self.assertIn("startChillMusic()", base)
+        self.assertIn('id="system-bot-mascot"', base)
+        css = (APP_DIR / "static" / "style.css").read_text(encoding="utf-8")
+        self.assertIn("system-bot-idle-hop", css)
+        self.assertNotIn("system-bot-patrol-horizontal", css)
+        self.assertIn("moveSystemBotToLoadingContent", base)
+        self.assertIn("restoreSystemBotHome", base)
+        self.assertIn("system-bot-in-loading-track", css)
 
     def test_ai_workspaces_keep_loading_inside_result_container(self):
         kb = self.read_template("kb.html")

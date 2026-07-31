@@ -183,6 +183,18 @@ async def create_ticket(user_id, amount=DEFAULT_AMOUNT, freeze_days=DEFAULT_FREE
         await freeze_days_field.fill("")
         await freeze_days_field.fill(str(freeze_days))
 
+        # Đọc lại "Loại phong toả" SAU khi điền amount — tool tự chuyển giữa "Chỉ phong toả số
+        # dư ví" (dương) và "Phong toả âm" theo amount vs balance thật tại thời điểm điền, không
+        # đoán trước; TC gọi hàm này với amount lớn/nhỏ khác nhau để test cả 2 nhánh.
+        # QUAN TRỌNG (verify thật): antd giữ lại span giá trị CŨ khi giá trị select đổi (tương tự
+        # kiểu giữ panel dropdown ẩn) — query chung ra 2 span title khác nhau, span ĐẦU TIÊN mới
+        # là giá trị hiện tại, phải dùng `.first`.
+        blockade_type_text = (
+            await page.locator(".ant-row.ant-form-item-row", has_text="Loại phong toả")
+            .locator(".ant-select-selection-item")
+            .first.inner_text()
+        ).strip()
+
         await _select_by_index(page, "type", option_index)
         await _select_by_index(page, "department", option_index)
         await _select_by_index(page, "reason", option_index)
@@ -210,6 +222,7 @@ async def create_ticket(user_id, amount=DEFAULT_AMOUNT, freeze_days=DEFAULT_FREE
             "user_id": user_id,
             "zas_id": zas_id,
             "amount": amount,
+            "blockade_type": blockade_type_text,
             "response": data,
         }
 

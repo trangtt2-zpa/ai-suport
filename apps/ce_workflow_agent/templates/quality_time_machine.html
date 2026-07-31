@@ -40,9 +40,24 @@
     <h1>Quality Time Machine</h1>
     <p class="muted">Tìm bài học từ lỗi cũ để dự báo rủi ro và đề xuất kiểm thử trước khi phát hành.</p>
   </div>
-  <span class="qtm-readonly">Chỉ phân tích, không thay đổi dữ liệu</span>
+  <div class="qtm-heading-actions">
+    <button class="btn secondary small qtm-guide-open" type="button"
+            id="qtm-guide-open" aria-haspopup="dialog" aria-controls="qtm-guide-dialog">
+      <span aria-hidden="true">📖</span> Guide
+    </button>
+    <span class="qtm-readonly">Chỉ phân tích, không thay đổi dữ liệu</span>
+  </div>
 </div>
 
+{% include "_quality_time_machine_guide.html" %}
+
+<div class="qtm-learning-intro">
+  <strong>Học từ kết quả sau phát hành</strong>
+  <p class="muted">
+    Cho biết hệ thống đã dự đoán đúng hoặc bỏ sót rủi ro như thế nào sau khi QE đối chiếu với issue thực tế.
+    Đây không phải tỷ lệ test pass hay quyết định release.
+  </p>
+</div>
 <div class="qtm-learning-dashboard">
   <div><strong>{{ learning.evaluated }}</strong><span>Release đã đối chiếu</span></div>
   <div><strong>{{ learning.predicted_matches }}</strong><span>Rủi ro bắt trúng</span></div>
@@ -460,6 +475,19 @@
 </div>
 
 <script>
+  const guideDialog = document.getElementById('qtm-guide-dialog');
+  const guideOpenButton = document.getElementById('qtm-guide-open');
+  const guideCloseButtons = document.querySelectorAll('[data-qtm-guide-close]');
+  if (guideDialog && guideOpenButton && guideCloseButtons.length) {
+    guideOpenButton.addEventListener('click', () => guideDialog.showModal());
+    guideCloseButtons.forEach((button) => {
+      button.addEventListener('click', () => guideDialog.close());
+    });
+    guideDialog.addEventListener('click', (event) => {
+      if (event.target === guideDialog) guideDialog.close();
+    });
+  }
+
   const copyButton = document.getElementById('qtm-copy-tests');
   if (copyButton) {
     copyButton.addEventListener('click', async () => {

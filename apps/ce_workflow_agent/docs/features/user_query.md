@@ -178,6 +178,12 @@ field "UserID" bị đọc nhầm thành giá trị của "Tên") — phải đ�
 ticket phong tỏa đã tạo ở TC-01 [[freeze_balance]] trên cùng user — xác nhận dữ liệu nhất quán
 giữa 2 module CS Tool khác nhau.
 
+**Phát hiện thật khác doc (2026-07-31, TC-02)**: tra theo **"Số giấy tờ"** (khác ZALOPAY_ID ở
+TC-01) KHÔNG trả thẳng card "Thông tin khách hàng" — trả về 1 **bảng liệt kê** mọi user khớp số
+giấy tờ đó (cột Hình ảnh/UserID/Loại giấy tờ/Số điện thoại/Tên khách hàng/Trạng thái/KYC Level),
+UserID trong bảng là link mở tab mới. `search_profile()` phải chờ + phân biệt cả 2 dạng UI
+(card hoặc bảng) tuỳ `info_type` — chờ cứng chỉ card từng gây timeout thật ở đây.
+
 
 ### B. Snapshot lịch sử tài khoản
 

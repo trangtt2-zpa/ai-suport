@@ -83,6 +83,20 @@ PRD: <https://support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
 2. Verify trả về đúng log giao dịch từ PE Trans (trans status, thời gian, số tiền...).
 3. Test filter theo khoảng thời gian (`start_time`/`end_time`) và `pmc_id` (kênh thanh toán) — verify kết quả đúng phạm vi lọc.
 
+**Verify qua browser automation thật (2026-07-31)** — xem `browser_tpe.py`, chạy qua nút
+"▶ Run thật" ở tab Regression test, **pass ngay lần đầu tiên**. Dropdown "Loại thông tin" thật
+có **9 option** (nhiều hơn 4 `InfoType` ghi ở trên): TransID, UserID, AppUser, AppTransID,
+Phone number, RefTransID, Phone (Cổng), Email (Cổng), Description. Bug thật gặp lúc dò DOM
+(không phải lúc chạy): dropdown này KHÔNG có id ổn định — antd tự sinh `rc_select_N` (N đổi
+theo số Select đã mount trước đó trên trang), phải click qua `.ant-form-item-row` chứa đúng
+label "Loại thông tin" rồi tìm `.ant-select-selector` bên trong, không dùng id trực tiếp như
+Freeze Balance/Money Recovery. Hành động ĐỌC thuần, không có side effect.
+
+**Phát hiện thật khác doc (2026-07-31, TC-02)**: tra theo **TransID** (khác UserID ở TC-01) vẫn
+trả về đúng bảng kết quả, nhưng cột tương ứng trong bảng có tên hiển thị **"Mã giao dịch"**
+(không phải nhãn "TransID" như trên dropdown chọn `InfoType`) — verify TransID lấy từ cột này
+của kết quả TC-01, tra lại đúng ra 1 dòng khớp cùng giao dịch.
+
 ### B. Kiểm tra giao dịch Multi-Bill (guideline có sẵn)
 
 **Trường hợp 1 — Có thông tin giao dịch Bundle (giao dịch chính):**

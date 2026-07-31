@@ -101,7 +101,7 @@
       <button type="button" class="btn small" id="tc-btn3-{{ tc.id }}" onclick="outappSubmitDocuments('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">② Submit chứng từ</button>
       <button type="button" class="btn small" id="tc-btn2-{{ tc.id }}" onclick="outappCheckAndApprove('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">③ Kiểm tra &amp; Duyệt</button>
       {% elif tc.automated == "single" %}
-      <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runSingleAutomatedCase('{{ tc.id }}', '{{ slug }}')" style="flex-shrink:0; white-space:nowrap">▶ Run thật</button>
+      <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runSingleAutomatedCase('{{ tc.id }}', '{{ slug }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% else %}
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% endif %}

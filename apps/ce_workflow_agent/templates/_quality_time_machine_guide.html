@@ -1,0 +1,135 @@
+<dialog class="qtm-guide-dialog" id="qtm-guide-dialog" aria-labelledby="qtm-guide-title">
+  <div class="qtm-guide-shell">
+    <header class="qtm-guide-header">
+      <div>
+        <div class="qtm-eyebrow">Hướng dẫn dành cho QE</div>
+        <h2 id="qtm-guide-title">Hiểu Quality Time Machine</h2>
+        <p>
+          Hệ thống phân tích story/task mới trên Jira, tìm các lỗi và sự cố liên quan đã xảy ra
+          trong quá khứ, từ đó dự đoán rủi ro và đề xuất nội dung QE cần kiểm tra trước khi release.
+        </p>
+      </div>
+      <button class="qtm-guide-close" type="button" data-qtm-guide-close
+              aria-label="Đóng hướng dẫn">×</button>
+    </header>
+
+    <div class="qtm-guide-body">
+      <section class="qtm-guide-quick">
+        <h3>Cách đọc kết quả trong 60 giây</h3>
+        <ol>
+          <li>Đọc <b>kết luận</b> và câu tóm tắt.</li>
+          <li>Ưu tiên xem các rủi ro <b>P0/P1</b>.</li>
+          <li>Kiểm tra <b>độ tin cậy</b> và <b>trạng thái kiểm thử</b> của từng rủi ro.</li>
+          <li>Nếu chưa có hoặc mới kiểm thử một phần, dùng các kịch bản T1/T2 để bổ sung test.</li>
+          <li>Đọc các điểm chưa đủ dữ liệu và câu hỏi cần làm rõ trước khi quyết định release.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h3>Các chỉ số học từ sau phát hành</h3>
+        <p>
+          Các chỉ số chỉ được hình thành khi QE đối chiếu dự đoán với issue thực tế sau release.
+          Đây không phải tỷ lệ test pass hay quyết định release.
+        </p>
+        <div class="qtm-guide-grid">
+          <div><b>Release đã đối chiếu</b><span>Số báo cáo đã được QE cập nhật kết quả thực tế sau release.</span></div>
+          <div><b>Rủi ro bắt trúng</b><span>Số release có issue thực tế mà hệ thống đã cảnh báo được.</span></div>
+          <div><b>Rủi ro bị bỏ sót</b><span>Số release có issue nhưng hệ thống chưa dự đoán được issue đó.</span></div>
+          <div>
+            <b>Tỷ lệ bắt trúng khi có issue</b>
+            <span>Số lần bắt trúng chia cho tổng số lần bắt trúng và bỏ sót. Dấu “—” nghĩa là chưa đủ dữ liệu.</span>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Hiểu kết luận phân tích</h3>
+        <div class="qtm-guide-grid">
+          <div><b>Có thể tiếp tục · PASS</b><span>Chưa thấy rủi ro quan trọng nào còn thiếu kiểm thử trong phạm vi đã kiểm tra. Không phải phê duyệt release tự động.</span></div>
+          <div><b>Cần xem xét · REVIEW</b><span>Có rủi ro, câu hỏi hoặc dữ liệu chưa rõ cần QE và người phụ trách xem xét.</span></div>
+          <div><b>Rủi ro cao · FAIL</b><span>Có rủi ro P0 với bằng chứng đủ tin cậy nhưng chưa được kiểm thử đầy đủ.</span></div>
+          <div><b>Chưa đủ dữ liệu</b><span>Chưa thể đánh giá có trách nhiệm. Không tìm thấy dữ liệu không có nghĩa là không có rủi ro.</span></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Mức ưu tiên và điểm rủi ro</h3>
+        <p>
+          Điểm rủi ro = <b>Khả năng xảy ra × Mức ảnh hưởng × Độ khó phát hiện</b>.
+          Mỗi yếu tố từ 1–5; điểm dùng để xếp ưu tiên, không phải phần trăm xác suất có bug.
+        </p>
+        <div class="qtm-guide-priorities">
+          <span class="qtm-priority-p0"><b>P0</b> Khẩn cấp · 60–125</span>
+          <span class="qtm-priority-p1"><b>P1</b> Cao · 30–59</span>
+          <span class="qtm-priority-p2"><b>P2</b> Trung bình · 12–29</span>
+          <span class="qtm-priority-p3"><b>P3</b> Thấp · 1–11</span>
+        </div>
+        <p class="qtm-guide-example">
+          Ví dụ: 4 × 4 × 4 = 64, tương ứng P0. Con số 64 không có nghĩa là 64% khả năng xảy ra bug.
+        </p>
+      </section>
+
+      <section>
+        <h3>Thông tin trong mỗi rủi ro</h3>
+        <div class="qtm-guide-grid">
+          <div><b>R1, R2…</b><span>Mã rủi ro trong báo cáo hiện tại, không phải Jira key.</span></div>
+          <div><b>Giả thuyết rủi ro</b><span>Điều có thể hỏng và cần QE kiểm chứng; chưa phải bug đã xác nhận.</span></div>
+          <div><b>Độ tin cậy</b><span>Mức độ mạnh của bằng chứng và mối liên hệ với thay đổi hiện tại, không phải độ chắc chắn bug sẽ xảy ra.</span></div>
+          <div><b>Trạng thái kiểm thử</b><span>Cho biết rủi ro đã có test, mới có một phần, chưa có test hoặc chưa xác định.</span></div>
+          <div><b>Dữ kiện trong lịch sử</b><span>Lỗi hoặc sự cố đã thực sự xảy ra trước đây.</span></div>
+          <div><b>Liên quan đến thay đổi hiện tại</b><span>Lý do ticket mới có thể chịu cùng cơ chế gây lỗi.</span></div>
+          <div><b>Biện pháp phòng ngừa</b><span>Test, cảnh báo hoặc cơ chế kỹ thuật đang giúp giảm rủi ro.</span></div>
+          <div><b>Ảnh hưởng có thể xảy ra</b><span>Hậu quả với khách hàng, vận hành hoặc doanh nghiệp.</span></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Nguồn tham chiếu và kịch bản kiểm thử</h3>
+        <p>
+          E1/E2 là nguồn bằng chứng dùng để đưa ra nhận định. “Trùng trực tiếp” là cùng hành trình
+          và cơ chế lỗi; “Tình huống tương tự” là khác hành trình nhưng có chung cơ chế;
+          “Nguồn tham khảo” chỉ cung cấp thêm bối cảnh.
+        </p>
+        <p>
+          T1/T2 là kịch bản kiểm thử được đề xuất. Mỗi kịch bản nêu điều kiện chuẩn bị, các bước,
+          kết quả mong đợi, tác động phía sau cần kiểm tra và loại lỗi mà test có thể phát hiện.
+        </p>
+      </section>
+
+      <section>
+        <h3>Các thông tin kỹ thuật dễ nhầm</h3>
+        <div class="qtm-guide-grid">
+          <div><b>Phiên bản #N</b><span>Lần phân tích thứ N của Jira key, không phải version ứng dụng.</span></div>
+          <div><b>Snapshot</b><span>Mã nhận diện bộ dữ liệu đã dùng, không phải điểm chất lượng.</span></div>
+          <div><b>N nguồn</b><span>Số tài liệu hoặc bằng chứng được đưa vào phân tích, không phải số hệ thống.</span></div>
+          <div><b>MR/diff context</b><span>Thông tin code thay đổi giúp kết nối bug cũ với cơ chế kỹ thuật hiện tại; không bắt buộc.</span></div>
+          <div><b>Bug signal từ Teams</b><span>Tin nhắn có dấu hiệu liên quan bug/incident, chưa phải bug đã xác nhận.</span></div>
+          <div><b>Điểm chưa đủ dữ liệu</b><span>Nguồn chưa truy cập được hoặc thông tin còn thiếu; thiếu bằng chứng không chứng minh rằng không có rủi ro.</span></div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Đối chiếu sau phát hành và đồng bộ</h3>
+        <p>
+          Sau release, QE ghi nhận không có issue, issue đã được dự báo, issue bị bỏ sót hoặc có cả
+          hai. Bài học đã xác nhận được lưu làm nguồn Quality Learning cho lần phân tích sau.
+        </p>
+        <p>
+          Nút đăng lên Jira hoặc tạo test case trong TestLink là thao tác ghi dữ liệu có chủ đích.
+          Việc tạo test case không có nghĩa test đã chạy hoặc đã pass.
+        </p>
+      </section>
+
+      <aside class="qtm-guide-reminder">
+        <b>Luôn nhớ:</b>
+        <span>Rủi ro không phải bug đã tồn tại.</span>
+        <span>Điểm rủi ro không phải phần trăm xác suất.</span>
+        <span>PASS không phải phê duyệt release tự động.</span>
+      </aside>
+    </div>
+
+    <footer class="qtm-guide-footer">
+      <button class="btn" type="button" data-qtm-guide-close>Đã hiểu</button>
+    </footer>
+  </div>
+</dialog>

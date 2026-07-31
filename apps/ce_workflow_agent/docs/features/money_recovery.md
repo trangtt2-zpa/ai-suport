@@ -199,6 +199,13 @@ không hoàn trả" trên UI thật. Chỉ tự động hoá được bước T�
 `current_approve_by: "CREATOR"`) — quy trình phê duyệt đa cấp cần nhiều role khác nhau nên
 không tự động hoá được từ 1 test account.
 
+**Phát hiện thật khác doc (2026-07-31, TC-02)**: field **TransID** trong modal "Tạo yêu cầu"
+ĐƠN LẺ (khác bulk) mặc định **bị disabled**, không điền được — nên hành vi "Diễn giải mặc định
+điền 'Thu hồi cho giao dịch {transid}'" mô tả ở mục A2 phía trên **KHÔNG quan sát được** ở luồng
+này. Có thể doc đang mô tả 1 version UI khác hoặc 1 điều kiện enable riêng (VD chỉ enable với 1
+số `Loại yêu cầu` cụ thể) — chưa xác định được, cần hỏi lại team hoặc dò thêm trước khi sửa mục
+A2 cho khớp UI thật.
+
 
 ### B. Tạo ticket thu hồi hàng loạt (bulk)
 

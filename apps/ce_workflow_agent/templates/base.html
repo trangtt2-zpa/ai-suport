@@ -88,7 +88,33 @@
 
     <div class="main-area">
       <div class="banner">
-        <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS.
+        <span class="banner-copy">
+          <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS.
+        </span>
+        <div class="system-bot-stage" aria-hidden="true">
+          <div class="system-bot-mascot" id="system-bot-mascot">
+            <div class="system-bot-status">
+              <span class="system-bot-idle-text">Sẵn sàng!</span>
+              <span class="system-bot-busy-text">Đang chạy!</span>
+            </div>
+            <div class="system-bot-figure">
+              <div class="loading-bot">
+                <span class="loading-bot-antenna"></span>
+                <span class="loading-bot-head">
+                  <i class="loading-bot-eye"></i>
+                  <i class="loading-bot-eye"></i>
+                  <i class="loading-bot-smile"></i>
+                </span>
+                <span class="loading-bot-body">
+                  <i class="loading-bot-heart">♥</i>
+                </span>
+                <span class="loading-bot-leg loading-bot-leg-left"></span>
+                <span class="loading-bot-leg loading-bot-leg-right"></span>
+              </div>
+              <span class="system-bot-shadow"></span>
+            </div>
+          </div>
+        </div>
       </div>
       <main class="content">
         <div class="app-loading" id="app-loading" hidden role="status" aria-live="polite" aria-label="Đang xử lý yêu cầu">
@@ -143,6 +169,8 @@
     let chillContext;
     let chillStep = 0;
     let activeController;
+    const systemBotStage = document.querySelector('.system-bot-stage');
+    const systemBotMascot = document.getElementById('system-bot-mascot');
     const loadingMessages = [
       'Đang thu thập dữ liệu…',
       'Đang kiểm tra và tổng hợp kết quả…',
@@ -154,6 +182,44 @@
       [174.61, 220.00, 261.63],
       [196.00, 246.94, 293.66]
     ];
+
+    function moveSystemBotToLoadingContent() {
+      const loadingTrack = loading.querySelector('.bot-track');
+      if (!systemBotMascot || !systemBotStage || !loadingTrack
+          || systemBotMascot.parentElement === loadingTrack) return;
+
+      const start = systemBotMascot.getBoundingClientRect();
+      systemBotMascot.classList.add('system-bot-transferring');
+      loadingTrack.append(systemBotMascot);
+      systemBotMascot.classList.add('system-bot-in-loading-track');
+      const end = systemBotMascot.getBoundingClientRect();
+      const animation = systemBotMascot.animate([
+        { transform: `translate(${start.left - end.left}px, ${start.top - end.top}px)` },
+        { transform: 'translate(0, 0)' }
+      ], {
+        duration: 720,
+        easing: 'cubic-bezier(.22,.8,.24,1)',
+        fill: 'both'
+      });
+      animation.finished
+        .catch(() => {})
+        .finally(() => {
+          systemBotMascot.classList.remove('system-bot-transferring');
+          animation.cancel();
+        });
+    }
+
+    function restoreSystemBotHome() {
+      if (!systemBotMascot || !systemBotStage
+          || systemBotMascot.parentElement === systemBotStage) return;
+      systemBotMascot.getAnimations().forEach(animation => animation.cancel());
+      systemBotMascot.classList.add('system-bot-transferring');
+      systemBotMascot.classList.remove('system-bot-in-loading-track');
+      systemBotStage.append(systemBotMascot);
+      window.requestAnimationFrame(() => {
+        systemBotMascot.classList.remove('system-bot-transferring');
+      });
+    }
 
     function playChillNote() {
       if (!chillContext || chillContext.state === 'closed') return;
@@ -227,6 +293,7 @@
         || (label ? `Đang ${label.toLocaleLowerCase('vi-VN')}…` : loadingMessages[0]);
       loading.hidden = false;
       document.body.classList.add('is-loading');
+      moveSystemBotToLoadingContent();
       startChillMusic();
       window.clearInterval(loadingMessageTimer);
       loadingMessageTimer = window.setInterval(() => {
@@ -240,6 +307,7 @@
       loading.hidden = true;
       loading.style.top = '';
       document.body.classList.remove('is-loading');
+      restoreSystemBotHome();
       stopChillMusic();
       cancelButton.disabled = false;
     }
