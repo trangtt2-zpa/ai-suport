@@ -787,6 +787,21 @@ body.is-loading .bot-track > .bot-runner {
   padding: 28px 32px 56px;
 }
 
+/* Title + tab nav của trang feature đứng yên (freeze) khi cuộn nội dung dài phía dưới — page vẫn
+   cuộn theo document (giống cách .sidebar sticky ở trên), chỉ có phần này bám lại đầu viewport. */
+.feature-header-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  margin: -28px -32px 0;
+  padding: 28px 32px 12px;
+}
+
+@media (max-width: 860px) {
+  .feature-header-sticky { margin: -20px -18px 0; padding: 20px 18px 10px; }
+}
+
 @media (max-width: 860px) {
   .app-shell { flex-direction: column; }
   .sidebar {

@@ -1,26 +1,28 @@
 {% extends "base.html" %}
 {% block title %}{{ feature.title }} — CE Agent{% endblock %}
 {% block content %}
-<p><a href="/kb">← CE Knowledge</a></p>
-<h1>{{ feature.title }}</h1>
+<div class="feature-header-sticky">
+  <p><a href="/kb">← CE Knowledge</a></p>
+  <h1>{{ feature.title }}</h1>
 
-{% if staleness %}
-<p style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px;">
-  ⚠️ Nội dung có thể đã lỗi thời — trang Confluence nguồn được sửa lần cuối
-  <strong>{{ staleness.source_updated }}</strong>, trong khi doc này xác minh lần cuối
-  <strong>{{ staleness.doc_updated }}</strong>. Kiểm tra lại và cập nhật file
-  <code>docs/features/{{ staleness.doc_file }}</code> nếu cần.
-</p>
-{% endif %}
-
-{% if curated %}
-<div class="tabs">
-  <a href="#" class="{{ 'active' if initial_tab == 'knowledge' else '' }}" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
-  <a href="#" class="{{ 'active' if initial_tab == 'test' else '' }}" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
-  {% if test_data_factory %}
-  <a href="#" class="{{ 'active' if initial_tab == 'datatest' else '' }}" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">🧬 Data Test</a>
+  {% if staleness %}
+  <p style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px;">
+    ⚠️ Nội dung có thể đã lỗi thời — trang Confluence nguồn được sửa lần cuối
+    <strong>{{ staleness.source_updated }}</strong>, trong khi doc này xác minh lần cuối
+    <strong>{{ staleness.doc_updated }}</strong>. Kiểm tra lại và cập nhật file
+    <code>docs/features/{{ staleness.doc_file }}</code> nếu cần.
+  </p>
   {% endif %}
-  <a href="#" class="{{ 'active' if initial_tab == 'regression' else '' }}" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
+
+  {% if curated %}
+  <div class="tabs">
+    <a href="#" class="{{ 'active' if initial_tab == 'knowledge' else '' }}" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
+    <a href="#" class="{{ 'active' if initial_tab == 'test' else '' }}" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
+    {% if test_data_factory %}
+    <a href="#" class="{{ 'active' if initial_tab == 'datatest' else '' }}" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">🧬 Data Test</a>
+    {% endif %}
+    <a href="#" class="{{ 'active' if initial_tab == 'regression' else '' }}" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
+  </div>
 </div>
 
 <div class="card" id="knowledge-section" style="{{ '' if initial_tab == 'knowledge' else 'display:none' }}">
