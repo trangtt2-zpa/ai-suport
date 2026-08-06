@@ -141,9 +141,17 @@ async def _ensure_logged_in(page):
     try:
         await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=LOGIN_WAIT_TIMEOUT_MS)
     except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        current_url = "unknown"
+        try:
+            current_url = page.url
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
         raise BrowserRecoveryError(
             "Không thấy màn hình Thu hồi tiền sau khi chờ đăng nhập — kiểm tra lại URL CS Tool / "
-            "thao tác đăng nhập trong cửa sổ vừa mở."
+            f"thao tác đăng nhập trong cửa sổ vừa mở. URL hiện tại khi timeout: {current_url}"
         ) from e
     await _session.save_state()
 
@@ -161,13 +169,31 @@ async def _select_by_index(page, field_id, index):
     await page.wait_for_timeout(200)
 
 
+async def _select_by_text(page, field_id, text):
+    """Giống _select_by_index() nhưng khớp option theo TEXT hiển thị thay vì vị trí — dùng khi
+    biết tên option cần chọn (vd tên phòng ban "CE") nhưng chưa xác định được index cố định qua
+    dò DOM thật. Phát hiện thật (2026-08-06): "Bộ phận tạo yêu cầu" (`createdByDepartment`) là
+    antd Select, KHÔNG PHẢI text input như ghi nhận ban đầu ở docstring create_request() — .fill()
+    không có tác dụng thật trên field này."""
+    await page.locator(f'[id="{field_id}"]').click(force=True)
+    await page.wait_for_timeout(400)
+    options = page.locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+    )
+    await options.first.wait_for(state="visible", timeout=10000)
+    await options.filter(has_text=text).first.click(force=True)
+    await page.wait_for_timeout(200)
+
+
 async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPARTMENT,
                           request_type_index=DEFAULT_REQUEST_TYPE_INDEX, description=DEFAULT_DESCRIPTION,
                           trans_id=None):
     """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu thu hồi tiền đơn lẻ, trả về response thật.
 
-    Field id thật (dò DOM 2026-07-30): `requestType` (select, Loại yêu cầu — 10 option, chọn
-    theo index), `createdByDepartment` (text, Bộ phận tạo yêu cầu — bắt buộc), `userFrom` (text,
+    Field id thật (dò DOM 2026-07-30, đính chính 2026-08-06): `requestType` (select, Loại yêu cầu
+    — 10 option, chọn theo index), `createdByDepartment` (**select** antd, Bộ phận tạo yêu cầu —
+    bắt buộc, chọn theo TEXT qua `_select_by_text()` — ghi nhận ban đầu là "text" SAI, .fill()
+    không có tác dụng thật), `userFrom` (text,
     User ID cần thu hồi), `files` (input type=file, Chứng từ đính kèm — BẮT BUỘC, dùng
     ATTACHMENT_PATH), `reason` (textarea, Mô tả chi tiết giao dịch — bắt buộc). `userCreate`/
     `requestDate` readonly tự điền. `userTo` (User ID nhận tiền) disabled với giá trị mặc định
@@ -190,7 +216,7 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         await page.wait_for_timeout(1000)
 
         await _select_by_index(page, _field_id("requestType"), request_type_index)
-        await page.locator(f'[id="{_field_id("createdByDepartment")}"]').fill(department)
+        await _select_by_text(page, _field_id("createdByDepartment"), department)
         await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
         await page.locator('[id="amount"]').fill(str(amount))
 
