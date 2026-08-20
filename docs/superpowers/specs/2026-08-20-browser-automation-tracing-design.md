@@ -1,5 +1,7 @@
 # Playwright trace-on-failure for CS Tool browser automation
 
+*(Vietnamese version: [2026-08-20-browser-automation-tracing-design.vi.md](2026-08-20-browser-automation-tracing-design.vi.md) — this English version is authoritative if they diverge.)*
+
 ## Problem
 
 When a `browser_*.py` automated action hangs or errors mid-run, the only
