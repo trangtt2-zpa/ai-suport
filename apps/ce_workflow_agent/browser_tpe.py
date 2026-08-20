@@ -10,6 +10,8 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+import browser_trace
+
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 TPE_CS_URL = CS_ROOT_URL.rstrip("/") + "/ce_loopup/tpe"
 STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
@@ -193,7 +195,11 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
         }
 
     try:
-        return await asyncio.wait_for(_do_search(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="tpe-search_transactions",
+            debug_path=Path(__file__).resolve().parent / "_debug_tpe_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
