@@ -17,6 +17,8 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+import browser_trace
+
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 MONEY_RECOVERY_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/cxm_regain_money_module/requests"
 STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
@@ -283,7 +285,11 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         }
 
     try:
-        return await asyncio.wait_for(_do_create(), timeout=CREATE_REQUEST_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="recovery-create_request",
+            debug_path=Path(__file__).resolve().parent / "_debug_recovery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create(), timeout=CREATE_REQUEST_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
