@@ -17,6 +17,7 @@ from pathlib import Path
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 import browser_shared_session as shared_session
+import browser_trace
 
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 USER_QUERY_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/ce_user_information"
@@ -368,7 +369,11 @@ async def search_profile(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None
                  "kyc_detail": kyc_detail}
 
     try:
-        return await asyncio.wait_for(_do_search(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-search_profile",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -500,7 +505,11 @@ async def create_account_request(user_id, request_type, description, reason=None
         return {"user_id": user_id, "request_type": request_type, "description": description, "reason": reason}
 
     try:
-        return await asyncio.wait_for(_do_create(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-create_account_request",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -647,7 +656,11 @@ async def set_fraud_status(user_id, mark_fraud, comment, info_type=DEFAULT_INFO_
                  "latest_entry": latest_entry}
 
     try:
-        return await asyncio.wait_for(_do_set(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-set_fraud_status",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_set(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -772,7 +785,11 @@ async def toggle_mmf_lock(user_id, reason, info_type=DEFAULT_INFO_TYPE, search_v
                  "status_after": status_after, "action": button_text}
 
     try:
-        return await asyncio.wait_for(_do_toggle(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-toggle_mmf_lock",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_toggle(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -872,7 +889,11 @@ async def open_device_activity_log(user_id, info_type=DEFAULT_INFO_TYPE, search_
         return {"device_id": device_id, "url": tab_url, "row_count": count, "rows": results}
 
     try:
-        return await asyncio.wait_for(_do_open(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-open_device_activity_log",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_open(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -1129,7 +1150,11 @@ async def search_request_list(request_type="Tất cả", search_value="", status
                  "count": count, "rows": results, "exports": exports}
 
     try:
-        return await asyncio.wait_for(_do_search(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-search_request_list",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -1340,7 +1365,11 @@ async def create_and_process_user_request(user_id, request_type, description, pr
         }
 
     try:
-        return await asyncio.wait_for(_do_create_and_process(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-create_and_process_user_request",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create_and_process(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -1447,7 +1476,11 @@ async def bulk_toggle_account_via_file(file_path):
         return results
 
     try:
-        return await asyncio.wait_for(_do_bulk(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-bulk_toggle_account_via_file",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_bulk(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -1532,7 +1565,11 @@ async def bulk_toggle_mmf_via_file(file_path):
         return {"submitted": True, "message": message}
 
     try:
-        return await asyncio.wait_for(_do_bulk(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-bulk_toggle_mmf_via_file",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_bulk(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -1855,7 +1892,11 @@ async def review_kyc_post_check(section, verdict, description, reason=None,
         }
 
     try:
-        return await asyncio.wait_for(_do_review(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-review_kyc_post_check",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_review(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -2092,7 +2133,11 @@ async def review_face_authen_post_check(action="Accept", row_index=-1):
                  "post_verify": post_verify}
 
     try:
-        return await asyncio.wait_for(_do_review(), timeout=SEARCH_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-review_face_authen_post_check",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_review(), timeout=SEARCH_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
