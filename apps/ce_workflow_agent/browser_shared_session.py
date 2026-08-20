@@ -1,0 +1,138 @@
+"""1 browser Chromium THẬT + 1 context DÙNG CHUNG giữa nhiều module browser_*.py.
+
+Trước đây mỗi module (browser_outapp.py, browser_userquery.py, ...) tự launch Chromium + context
+RIÊNG cho mình, dù tất cả đã dùng chung 1 file storage_state (`.playwright_outapp_state.json`)
+để khỏi đăng nhập lại. Hệ quả: 1 luồng cần phối hợp nhiều module trong CÙNG 1 lần chạy (vd TC-04
+ở Quản lý chứng từ — browser_userquery.create_account_request() khoá tài khoản trước, rồi
+browser_outapp.create_ticket() mới tạo ticket Out-App) mở ra tới 2 CỬA SỔ Chromium cùng lúc dù
+chỉ đang chạy 1 test case — theo yêu cầu người vận hành, gộp về DÙNG CHUNG đúng 1 cửa sổ.
+
+Mỗi module gọi `get_page(name)` với 1 cái tên riêng (vd "outapp", "userquery") để lấy TAB RIÊNG
+của mình trong context dùng chung — KHÔNG dùng chung 1 tab giữa các module, vì 2 module có thể
+cần điều hướng độc lập (vd module A đang ở trang chi tiết ticket trong khi module B cần vào
+trang Thông tin tài khoản) mà không phá luồng của nhau.
+
+idle-close cũng dùng CHUNG 1 timer duy nhất ở đây — nếu để mỗi module tự schedule/cancel riêng
+như trước, module A đóng browser trong lúc module B (dùng chung browser đó) đang thao tác dở sẽ
+làm gãy action của B giữa chừng."""
+
+import asyncio
+from pathlib import Path
+
+from playwright.async_api import async_playwright
+
+STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
+# Tự đóng browser nếu KHÔNG module nào có action mới trong 1 khoảng thời gian — tránh treo cửa
+# sổ/tốn RAM khi người vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state
+# đã lưu. Tăng từ 120s lên 300s (2026-08-13, phát hiện lúc debug TC-07): luồng ①②③ của Out-App
+# Ticket cần người vận hành đọc kết quả/quyết định giữa các bước (vd đọc log ①, rồi mới bấm ②) —
+# 120s quá ngắn, dễ khiến ② báo lỗi "Target page, context or browser has been closed" dù thao
+# tác vẫn đang tiếp tục bình thường, không phải operator bỏ dở.
+IDLE_CLOSE_SECONDS = 300
+
+
+class _SharedBrowser:
+    def __init__(self):
+        self.playwright = None
+        self.browser = None
+        self.context = None
+        self.pages = {}
+        self.idle_close_task = None
+        # 2 module (outapp/userquery) — hoặc 2 request THẬT của 2 người vận hành khác nhau — có
+        # thể gọi vào session dùng chung này CÙNG LÚC. Không có lock, verify thật 2026-08-13 gặp
+        # đúng race: request A đang relaunch browser (thấy browser cũ chết) trong khi request B
+        # cũng đang ensure_ready() cùng lúc — cả 2 cùng launch, ghi đè self.browser/self.context
+        # của nhau, request thua cuộc kết thúc với reference vào browser ĐÃ BỊ THAY THẾ/ĐÓNG →
+        # "Target page, context or browser has been closed" dù vẫn đang chạy bình thường. Lock
+        # này serialize MỌI thao tác thay đổi vòng đời browser (launch/relaunch/đóng do idle) để
+        # tại 1 thời điểm chỉ 1 request được thắng.
+        self._lock = asyncio.Lock()
+
+    async def _ensure_ready(self):
+        async with self._lock:
+            self._cancel_idle_close()
+            if self.browser is not None:
+                # `browser is not None` không có nghĩa là còn dùng được — cửa sổ có thể đã bị
+                # đóng (user tự tắt, crash, hết bộ nhớ...) giữa các lần gọi — tự relaunch nếu phát
+                # hiện đã chết thay vì kẹt cứng (cùng lý do đã verify thật ở từng module riêng
+                # trước đây).
+                try:
+                    if self.browser.is_connected():
+                        return
+                except Exception:
+                    pass
+                self.playwright = None
+                self.browser = None
+                self.context = None
+                self.pages = {}
+
+            self.playwright = await async_playwright().start()
+            self.browser = await self.playwright.chromium.launch(
+                headless=False, args=["--start-maximized"]
+            )
+            storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
+            # accept_downloads=True cho MỌI module dùng chung (chỉ browser_userquery.py cần cho
+            # nút "Xuất pdf"/"Xuất excel", nhưng bật sẵn ở context dùng chung không hại gì các
+            # module khác không dùng tới).
+            self.context = await self.browser.new_context(
+                storage_state=storage_state, no_viewport=True, accept_downloads=True,
+            )
+            await self.context.tracing.start(screenshots=True, snapshots=True, sources=True)
+            self.pages = {}
+
+    async def get_page(self, name):
+        """Trả về tab riêng đặt tên `name` của 1 module trong browser dùng chung — tạo mới nếu
+        chưa có, hoặc nếu tab cũ đã bị đóng (user tự tắt tab, không phải cả cửa sổ)."""
+        await self._ensure_ready()
+        async with self._lock:
+            page = self.pages.get(name)
+            try:
+                if page is not None and not page.is_closed():
+                    return page
+            except Exception:
+                pass
+            page = await self.context.new_page()
+            self.pages[name] = page
+            return page
+
+    async def new_untitled_page(self):
+        """Mở thêm 1 tab KHÔNG đặt tên/không track trong `pages` (vd tab hash link do
+        create_ticket() mở song song với tab CS Tool chính) — vẫn trong browser dùng chung."""
+        await self._ensure_ready()
+        async with self._lock:
+            return await self.context.new_page()
+
+    async def save_state(self):
+        if self.context:
+            await self.context.storage_state(path=str(STATE_PATH))
+
+    def _cancel_idle_close(self):
+        if self.idle_close_task and not self.idle_close_task.done():
+            self.idle_close_task.cancel()
+        self.idle_close_task = None
+
+    def schedule_idle_close(self):
+        self._cancel_idle_close()
+        self.idle_close_task = asyncio.create_task(self._close_after_idle())
+
+    async def _close_after_idle(self):
+        try:
+            await asyncio.sleep(IDLE_CLOSE_SECONDS)
+        except asyncio.CancelledError:
+            return
+        async with self._lock:
+            try:
+                if self.browser:
+                    await self.browser.close()
+                if self.playwright:
+                    await self.playwright.stop()
+            except Exception:
+                pass
+            self.playwright = None
+            self.browser = None
+            self.context = None
+            self.pages = {}
+            self.idle_close_task = None
+
+
+shared_browser = _SharedBrowser()

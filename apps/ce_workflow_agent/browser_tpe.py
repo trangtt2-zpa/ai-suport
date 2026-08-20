@@ -56,6 +56,7 @@ class _Session:
         )
         storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
         self.context = await self.browser.new_context(storage_state=storage_state, no_viewport=True)
+        await self.context.tracing.start(screenshots=True, snapshots=True, sources=True)
         self.page = await self.context.new_page()
 
     async def save_state(self):
