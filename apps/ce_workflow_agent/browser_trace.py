@@ -10,14 +10,30 @@ docs/superpowers/specs/2026-08-20-browser-automation-tracing-design.md.
 nhiệm của từng module/browser_shared_session.py, KHÔNG nằm trong helper này.
 """
 
+import asyncio
 import contextlib
+
+# Bound every underlying Playwright tracing call so a headed Chromium that has lost OS focus
+# (the documented hang-forever-with-no-exception failure mode this whole tracing feature exists
+# to help diagnose) can't make these "never raise" helpers block the caller's own
+# asyncio.wait_for(...) guard forever. asyncio.TimeoutError is an Exception subclass, so it is
+# still swallowed by the existing except Exception blocks below.
+_TRACING_CALL_TIMEOUT_SECONDS = 30
 
 
 async def start_chunk(context, name):
     """Khởi động chunk tracing mới. Không bao giờ raise — tracing chỉ là công cụ chẩn đoán phụ
     trợ, lỗi ở đây không được che lấp action thật."""
     try:
-        await context.tracing.start_chunk(name=name)
+        # `title=` is what Playwright actually shows in the Trace Viewer; `name=` only sets an
+        # intermediate trace-file prefix and is never displayed. Passing both is harmless — keep
+        # `name=` for the file-prefix side effect, but `title=` is the one operators need to see
+        # which of several chunks (e.g. all 11 browser_userquery.py actions share one trace file)
+        # produced a given trace.
+        await asyncio.wait_for(
+            context.tracing.start_chunk(name=name, title=name),
+            timeout=_TRACING_CALL_TIMEOUT_SECONDS,
+        )
     except Exception:
         pass
 
@@ -25,7 +41,7 @@ async def start_chunk(context, name):
 async def discard_chunk(context):
     """Kết thúc chunk hiện tại, KHÔNG ghi file (dùng khi action thành công)."""
     try:
-        await context.tracing.stop_chunk()
+        await asyncio.wait_for(context.tracing.stop_chunk(), timeout=_TRACING_CALL_TIMEOUT_SECONDS)
     except Exception:
         pass
 
@@ -34,7 +50,10 @@ async def save_chunk_on_failure(context, path):
     """Kết thúc chunk hiện tại, ghi ra `path` (dùng khi action raise). Không bao giờ raise —
     tracing chỉ là công cụ chẩn đoán phụ trợ, lỗi ở đây không được che lấp lỗi thật của action."""
     try:
-        await context.tracing.stop_chunk(path=str(path))
+        await asyncio.wait_for(
+            context.tracing.stop_chunk(path=str(path)),
+            timeout=_TRACING_CALL_TIMEOUT_SECONDS,
+        )
     except Exception:
         pass
 
