@@ -14,7 +14,12 @@ import contextlib
 
 
 async def start_chunk(context, name):
-    await context.tracing.start_chunk(name=name)
+    """Khởi động chunk tracing mới. Không bao giờ raise — tracing chỉ là công cụ chẩn đoán phụ
+    trợ, lỗi ở đây không được che lấp action thật."""
+    try:
+        await context.tracing.start_chunk(name=name)
+    except Exception:
+        pass
 
 
 async def discard_chunk(context):

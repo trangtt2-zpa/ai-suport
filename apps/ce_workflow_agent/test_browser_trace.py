@@ -4,12 +4,15 @@ import browser_trace
 
 
 class _FakeTracing:
-    def __init__(self, fail_on_stop_chunk=False):
+    def __init__(self, fail_on_start_chunk=False, fail_on_stop_chunk=False):
         self.chunks_started = []
         self.chunks_stopped = []
+        self._fail_on_start_chunk = fail_on_start_chunk
         self._fail_on_stop_chunk = fail_on_stop_chunk
 
     async def start_chunk(self, name):
+        if self._fail_on_start_chunk:
+            raise RuntimeError("boom on start")
         self.chunks_started.append(name)
 
     async def stop_chunk(self, path=None):
@@ -19,8 +22,8 @@ class _FakeTracing:
 
 
 class _FakeContext:
-    def __init__(self, fail_on_stop_chunk=False):
-        self.tracing = _FakeTracing(fail_on_stop_chunk=fail_on_stop_chunk)
+    def __init__(self, fail_on_start_chunk=False, fail_on_stop_chunk=False):
+        self.tracing = _FakeTracing(fail_on_start_chunk=fail_on_start_chunk, fail_on_stop_chunk=fail_on_stop_chunk)
 
 
 class BrowserTraceTest(unittest.IsolatedAsyncioTestCase):
@@ -28,6 +31,10 @@ class BrowserTraceTest(unittest.IsolatedAsyncioTestCase):
         context = _FakeContext()
         await browser_trace.start_chunk(context, name="feature-action")
         self.assertEqual(context.tracing.chunks_started, ["feature-action"])
+
+    async def test_start_chunk_swallows_tracing_errors(self):
+        context = _FakeContext(fail_on_start_chunk=True)
+        await browser_trace.start_chunk(context, name="feature-action")  # must not raise
 
     async def test_discard_chunk_stops_with_no_path(self):
         context = _FakeContext()
@@ -60,6 +67,13 @@ class BrowserTraceTest(unittest.IsolatedAsyncioTestCase):
             async with browser_trace.traced_action(context, name="f-a", debug_path="/tmp/x_trace.zip"):
                 raise ValueError("action failed")
         self.assertEqual(context.tracing.chunks_stopped, ["/tmp/x_trace.zip"])
+
+    async def test_traced_action_still_runs_when_start_chunk_fails(self):
+        context = _FakeContext(fail_on_start_chunk=True)
+        action_ran = False
+        async with browser_trace.traced_action(context, name="f-a", debug_path="/tmp/x_trace.zip"):
+            action_ran = True
+        self.assertTrue(action_ran)  # action ran despite start_chunk failing
 
 
 if __name__ == "__main__":
