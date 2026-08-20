@@ -48,6 +48,10 @@ class _Session:
     async def ensure_ready(self):
         self.page = await shared_session.shared_browser.get_page("userquery")
 
+    @property
+    def context(self):
+        return shared_session.shared_browser.context
+
     async def save_state(self):
         await shared_session.shared_browser.save_state()
 
