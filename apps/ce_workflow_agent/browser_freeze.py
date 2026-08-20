@@ -17,6 +17,8 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+import browser_trace
+
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 FREEZE_BALANCE_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/freeze_balance_module/ticket-list"
 # Dùng CHUNG file state với browser_outapp.py — cùng domain/session CS Tool, tránh phải đăng
@@ -260,7 +262,11 @@ async def create_ticket(user_id, amount=DEFAULT_AMOUNT, freeze_days=DEFAULT_FREE
         }
 
     try:
-        return await asyncio.wait_for(_do_create(), timeout=CREATE_TICKET_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="freeze-create_ticket",
+            debug_path=Path(__file__).resolve().parent / "_debug_freeze_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create(), timeout=CREATE_TICKET_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
