@@ -8,18 +8,13 @@ import asyncio
 import os
 from pathlib import Path
 
-from playwright.async_api import async_playwright
-
+import browser_shared_session as shared_session
 import browser_trace
 
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 TPE_CS_URL = CS_ROOT_URL.rstrip("/") + "/ce_loopup/tpe"
-STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
 LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000
 SEARCH_TIMEOUT_S = 360
-# Tự đóng browser nếu không có action mới trong 2 phút — tránh treo cửa sổ/tốn RAM khi người
-# vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state đã lưu.
-IDLE_CLOSE_SECONDS = 120
 
 # "Loại thông tin" verify thật 2026-07-31 — dropdown thật có 9 option (nhiều hơn 4 InfoType
 # ghi trong docs/features/tpe_transaction.md: TransID/UserID/AppUser/AppTransID/Phone number/
@@ -32,64 +27,24 @@ class BrowserTpeError(Exception):
 
 
 class _Session:
+    """Giữ 1 TAB riêng ("tpe") trong browser Chromium DÙNG CHUNG (browser_shared_session.py) —
+    module này KHÔNG tự launch Chromium riêng nữa."""
+
     def __init__(self):
-        self.playwright = None
-        self.browser = None
-        self.context = None
         self.page = None
-        self.idle_close_task = None
 
     async def ensure_ready(self):
-        self._cancel_idle_close()
-        if self.page is not None:
-            try:
-                if not self.page.is_closed() and self.browser.is_connected():
-                    return
-            except Exception:
-                pass
-            self.playwright = None
-            self.browser = None
-            self.context = None
-            self.page = None
+        self.page = await shared_session.shared_browser.get_page("tpe")
 
-        self.playwright = await async_playwright().start()
-        self.browser = await self.playwright.chromium.launch(
-            headless=False, args=["--start-maximized"]
-        )
-        storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
-        self.context = await self.browser.new_context(storage_state=storage_state, no_viewport=True)
-        await self.context.tracing.start(screenshots=True, snapshots=True, sources=True)
-        self.page = await self.context.new_page()
+    @property
+    def context(self):
+        return shared_session.shared_browser.context
 
     async def save_state(self):
-        await self.context.storage_state(path=str(STATE_PATH))
-
-    def _cancel_idle_close(self):
-        if self.idle_close_task and not self.idle_close_task.done():
-            self.idle_close_task.cancel()
-        self.idle_close_task = None
+        await shared_session.shared_browser.save_state()
 
     def schedule_idle_close(self):
-        self._cancel_idle_close()
-        self.idle_close_task = asyncio.create_task(self._close_after_idle())
-
-    async def _close_after_idle(self):
-        try:
-            await asyncio.sleep(IDLE_CLOSE_SECONDS)
-        except asyncio.CancelledError:
-            return
-        try:
-            if self.browser:
-                await self.browser.close()
-            if self.playwright:
-                await self.playwright.stop()
-        except Exception:
-            pass
-        self.playwright = None
-        self.browser = None
-        self.context = None
-        self.page = None
-        self.idle_close_task = None
+        shared_session.shared_browser.schedule_idle_close()
 
 
 _session = _Session()
