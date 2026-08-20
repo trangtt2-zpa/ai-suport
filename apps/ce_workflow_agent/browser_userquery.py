@@ -3,8 +3,8 @@ cửa sổ Chromium THẬT (headed) để tra cứu profile 1 user trên CS Tool
 (Freeze Balance/Money Recovery): đây là hành động ĐỌC thuần (không tạo ticket, không side
 effect thật nào trên hệ thống) nên rủi ro thấp hơn hẳn.
 
-Dùng LẠI session đăng nhập đã lưu của browser_outapp.py (`.playwright_outapp_state.json`) —
-cùng domain CS Tool. Verify DOM thật 2026-07-31: sau khi hoàn tất SSO login, trang redirect về
+Dùng CHUNG 1 browser Chromium với các module khác qua browser_shared_session.py (tab riêng
+tên "userquery") — không tự launch Chromium/context riêng nữa. Verify DOM thật 2026-07-31: sau khi hoàn tất SSO login, trang redirect về
 URL GỐC của CS Tool (`.../v4`) thay vì quay lại đúng deep-link `ce_user_information` như các
 module khác — phải tự `goto()` lại URL đích sau khi phát hiện đã login xong, không chỉ chờ
 element xuất hiện trên trang hiện tại (xem _ensure_logged_in())."""

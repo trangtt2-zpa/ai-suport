@@ -2,8 +2,8 @@
 sổ Chromium THẬT (headed) để tạo 1 yêu cầu thu hồi đơn lẻ trên CS Tool, giống cách
 browser_freeze.py làm cho Phong tỏa số dư.
 
-Dùng LẠI session đăng nhập đã lưu của browser_outapp.py (`.playwright_outapp_state.json`) —
-cùng domain CS Tool (qc-support.zalopay.vn). Chỉ tự động hoá bước TẠO yêu cầu (`INIT`) — quy
+Dùng CHUNG 1 browser Chromium với các module khác qua browser_shared_session.py (tab riêng
+tên "recovery") — không tự launch Chromium/context riêng nữa. Chỉ tự động hoá bước TẠO yêu cầu (`INIT`) — quy
 trình phê duyệt đa cấp (trưởng bộ phận → ... → CEO) không tự động hoá được vì cần nhiều role
 khác nhau mà 1 operator/test account không có sẵn.
 

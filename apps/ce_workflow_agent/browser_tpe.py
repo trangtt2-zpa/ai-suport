@@ -2,7 +2,8 @@
 Chromium THẬT (headed) để tra cứu log giao dịch theo UserID trên CS Tool. Giống
 browser_userquery.py: đây là hành động ĐỌC thuần, không có side effect.
 
-Dùng LẠI session đăng nhập đã lưu của browser_outapp.py (`.playwright_outapp_state.json`)."""
+Dùng CHUNG 1 browser Chromium với các module khác qua browser_shared_session.py (tab riêng
+tên "tpe") — không tự launch Chromium/context riêng nữa."""
 
 import asyncio
 import os
