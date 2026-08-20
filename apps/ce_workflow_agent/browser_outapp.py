@@ -46,6 +46,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import browser_shared_session as shared_session
+import browser_trace
 
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 OUTAPP_TICKET_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/out_app_ticket"
@@ -310,7 +311,11 @@ async def create_ticket(user_id, request_type=DEFAULT_REQUEST_TYPE, request_sour
         return {"ticket_id": ticket_id, "hash_link": hash_link, "detail_url": detail_url, "status": status}
 
     try:
-        return await asyncio.wait_for(_do_create(), timeout=ACTION_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="outapp-create_ticket",
+            debug_path=Path(__file__).resolve().parent / "_debug_outapp_create_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create(), timeout=ACTION_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -799,7 +804,11 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lá»‹ch sá
         return results
 
     try:
-        return await asyncio.wait_for(_do_submit(), timeout=ACTION_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="outapp-submit_documents",
+            debug_path=Path(__file__).resolve().parent / "_debug_outapp_submit_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_submit(), timeout=ACTION_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
@@ -957,7 +966,11 @@ async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_
         }
 
     try:
-        return await asyncio.wait_for(_do_approve(), timeout=ACTION_TIMEOUT_S)
+        async with browser_trace.traced_action(
+            _session.context, name="outapp-approve_ticket",
+            debug_path=Path(__file__).resolve().parent / "_debug_outapp_approve_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_approve(), timeout=ACTION_TIMEOUT_S)
     except asyncio.TimeoutError as e:
         debug_dir = Path(__file__).resolve().parent
         try:
