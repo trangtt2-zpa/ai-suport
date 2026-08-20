@@ -2,9 +2,8 @@
 cửa sổ Chromium THẬT (headed) để tạo ticket phong tỏa đơn lẻ trên CS Tool, giống cách
 browser_outapp.py làm cho Out-App Ticket.
 
-Dùng LẠI session đăng nhập đã lưu của browser_outapp.py (`.playwright_outapp_state.json`) —
-cùng domain CS Tool (qc-support.zalopay.vn), không cần đăng nhập riêng lần 2. Mỗi module vẫn
-giữ singleton browser session RIÊNG (cửa sổ Chromium khác nhau), chỉ chia sẻ file cookie login.
+Dùng CHUNG 1 browser Chromium với các module khác qua browser_shared_session.py (tab riêng tên
+"freeze") — không tự launch Chromium/context riêng nữa như trước.
 
 Field ID thật của modal "Tạo yêu cầu phong toả số dư ví" (verify DOM thật 2026-07-30, xem
 docstring create_ticket() để biết chi tiết dò tìm) — không đoán theo tên hiển thị UI vì label
@@ -15,15 +14,11 @@ import asyncio
 import os
 from pathlib import Path
 
-from playwright.async_api import async_playwright
-
+import browser_shared_session as shared_session
 import browser_trace
 
 CS_ROOT_URL = os.getenv("CS_URL", "https://qc-support.zalopay.vn/ce/master/v4")
 FREEZE_BALANCE_CS_URL = CS_ROOT_URL.rstrip("/") + "/apps/freeze_balance_module/ticket-list"
-# Dùng CHUNG file state với browser_outapp.py — cùng domain/session CS Tool, tránh phải đăng
-# nhập tay lần 2 cho module khác trong cùng CS Tool.
-STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
 LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000
 # An toàn chặn treo vô hạn (verify thật 2026-07-30: cửa sổ mất focus có thể khiến 1 action
 # Playwright treo mãi không lỗi, gặp lần đầu ở browser_outapp.py với Trust Thẻ, gặp lại ở đây).
@@ -31,9 +26,6 @@ LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000
 # LOGIN_WAIT_TIMEOUT_MS = 5 phút, nằm trong _ensure_logged_in) CỘNG THÊM buffer cho phần điền
 # form (~10-20s bình thường) — vẫn có giới hạn rõ ràng, không còn treo vô thời hạn như trước.
 CREATE_TICKET_TIMEOUT_S = 360
-# Tự đóng browser nếu không có action mới trong 2 phút — tránh treo cửa sổ/tốn RAM khi người
-# vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state đã lưu.
-IDLE_CLOSE_SECONDS = 120
 
 DEFAULT_AMOUNT = os.getenv("FREEZE_BALANCE_TEST_AMOUNT", "1000")
 DEFAULT_FREEZE_DAYS = os.getenv("FREEZE_BALANCE_TEST_DAYS", "30")
@@ -51,67 +43,24 @@ class BrowserFreezeError(Exception):
 
 
 class _Session:
-    """Giữ 1 browser context + page duy nhất cho cả process — riêng cửa sổ so với
-    browser_outapp.py, chỉ dùng chung file login state."""
+    """Giữ 1 TAB riêng ("freeze") trong browser Chromium DÙNG CHUNG (browser_shared_session.py)
+    — module này KHÔNG tự launch Chromium riêng nữa."""
 
     def __init__(self):
-        self.playwright = None
-        self.browser = None
-        self.context = None
         self.page = None
-        self.idle_close_task = None
 
     async def ensure_ready(self):
-        self._cancel_idle_close()
-        if self.page is not None:
-            try:
-                if not self.page.is_closed() and self.browser.is_connected():
-                    return
-            except Exception:
-                pass
-            self.playwright = None
-            self.browser = None
-            self.context = None
-            self.page = None
+        self.page = await shared_session.shared_browser.get_page("freeze")
 
-        self.playwright = await async_playwright().start()
-        self.browser = await self.playwright.chromium.launch(
-            headless=False, args=["--start-maximized"]
-        )
-        storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
-        self.context = await self.browser.new_context(storage_state=storage_state, no_viewport=True)
-        await self.context.tracing.start(screenshots=True, snapshots=True, sources=True)
-        self.page = await self.context.new_page()
+    @property
+    def context(self):
+        return shared_session.shared_browser.context
 
     async def save_state(self):
-        await self.context.storage_state(path=str(STATE_PATH))
-
-    def _cancel_idle_close(self):
-        if self.idle_close_task and not self.idle_close_task.done():
-            self.idle_close_task.cancel()
-        self.idle_close_task = None
+        await shared_session.shared_browser.save_state()
 
     def schedule_idle_close(self):
-        self._cancel_idle_close()
-        self.idle_close_task = asyncio.create_task(self._close_after_idle())
-
-    async def _close_after_idle(self):
-        try:
-            await asyncio.sleep(IDLE_CLOSE_SECONDS)
-        except asyncio.CancelledError:
-            return
-        try:
-            if self.browser:
-                await self.browser.close()
-            if self.playwright:
-                await self.playwright.stop()
-        except Exception:
-            pass
-        self.playwright = None
-        self.browser = None
-        self.context = None
-        self.page = None
-        self.idle_close_task = None
+        shared_session.shared_browser.schedule_idle_close()
 
 
 _session = _Session()
