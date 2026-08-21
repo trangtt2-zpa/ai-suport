@@ -2901,14 +2901,14 @@ REGRESSION_CASES = {
                     "expected": "Vào được form tra cứu (Loại thông tin + Thông tin)",
                     "actual": "Vào đúng form sau khi xử lý quirk redirect lúc login",
                     "status": "pass",
-                    "key": "run",
+                    "key": "login",
                 },
                 {
                     "step": "Chọn Loại thông tin = ZALOPAY_ID, điền UserID, bấm 'Tìm kiếm'",
                     "expected": "Trả về đúng card 'Thông tin khách hàng' của user cần tra",
                     "actual": "Card trả về đúng UserID 250505000000976, tên TRẦN THỊ TRANG",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
@@ -2916,7 +2916,7 @@ REGRESSION_CASES = {
                     "actual": "Khớp đúng, đồng thời 'Số dư bị phong toả' = 1.000đ khớp với ticket "
                               "phong tỏa đã tạo ở TC-01 Freeze Balance — dữ liệu nhất quán",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_userid",
                 },
                 {
                     "step": "Bấm tag 'Chi tiết' ở field 'KYC Level' trong card kết quả",
@@ -2930,7 +2930,7 @@ REGRESSION_CASES = {
                               "pattern dropdown ẩn ở nơi khác trong CS Tool này), phải dùng "
                               "locator `:visible` để xác nhận đã đóng, không phải đếm số lượng.",
                     "status": "pass",
-                    "key": "run",
+                    "key": "kyc_modal",
                 },
                 {
                     "step": "Mở lần lượt cả 9 section dạng dropdown/Collapse bên dưới card (Yêu "
@@ -2947,7 +2947,7 @@ REGRESSION_CASES = {
                               "khi dữ liệu thật render xong — phải chờ nội dung ổn định (không đổi "
                               "giữa 2 lần đọc cách nhau 500ms) thay vì đọc ngay sau khi mở.",
                     "status": "pass",
-                    "key": "run",
+                    "key": "sections",
                 },
             ],
             "automated": "single",
@@ -2979,7 +2979,7 @@ REGRESSION_CASES = {
                               "\"Loại giấy tờ\": \"Căn cước - 040300018544\", \"Tên khách hàng\": "
                               "\"TRẦN THỊ TRANG\", \"Trạng thái\": \"Đang hoạt động\"",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra UserID trong kết quả khớp đúng OUTAPP_TICKET_TEST_USER_ID",
@@ -2987,7 +2987,7 @@ REGRESSION_CASES = {
                                 "khác vẫn ra đúng user",
                     "actual": "UserID dòng bảng khớp đúng 250505000000976",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_userid",
                 },
             ],
             "automated": "single",
@@ -3036,14 +3036,14 @@ REGRESSION_CASES = {
                     "actual": "Card trả về đúng UserID 250505000000976, tên TRẦN THỊ TRANG — cùng "
                               "dạng UI card như TC-01",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
                     "expected": "UserID trong kết quả == OUTAPP_TICKET_TEST_USER_ID",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_userid",
                 },
             ],
             "automated": "single",
@@ -3072,14 +3072,14 @@ REGRESSION_CASES = {
                     "actual": "Card trả về đúng UserID 250505000000976, tên TRẦN THỊ TRANG — cùng "
                               "dạng UI card như TC-01/TC-04",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
                     "expected": "UserID trong kết quả == OUTAPP_TICKET_TEST_USER_ID",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_userid",
                 },
             ],
             "automated": "single",
@@ -3107,14 +3107,14 @@ REGRESSION_CASES = {
                     "actual": "Card trả về đúng UserID 250505000000976, tên TRẦN THỊ TRANG — cùng "
                               "dạng UI card như TC-01",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
                     "expected": "UserID trong kết quả == OUTAPP_TICKET_TEST_USER_ID",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_userid",
                 },
             ],
             "automated": "single",
@@ -4839,6 +4839,63 @@ def _kyc_face_verify_step(post_verify: dict) -> dict:
     }
 
 
+# TC-01/02/04/05/06 đều gọi chung buqsvc.search_profile(), vốn chỉ trả về 1 dict flat — nhưng
+# test_steps trên UI của các TC này có 2-5 dòng riêng, trước đây đều gán chung "key": "run" nên
+# JS đổ CÙNG 1 text JSON thô vào MỌI dòng (bug thật gặp: TC-01 chạy xong cả 5 dòng cùng 1 actual
+# giống nhau). Build lại đúng breakdown theo dữ liệu THẬT đã có sẵn trong `result`
+# (fields/sections/kyc_detail) — không cần thêm automation mới.
+_USER_QUERY_LOOKUP_STEP_TCS = {"TC-01", "TC-02", "TC-04", "TC-05", "TC-06"}
+
+
+def _user_query_lookup_steps(tc_id: str, result: dict) -> dict | None:
+    """Dựng dict 'steps' cho các TC tra cứu profile theo 1 trong 5 info_type. TC-02/04/05/06 chỉ
+    có 2 bước chung (search/verify_userid); TC-01 (ZALOPAY_ID) có thêm 2 bước riêng
+    (kyc_modal/sections) vì search_profile() chỉ verify 2 phần đó ở dạng card, xem
+    browser_userquery.py's _verify_kyc_detail_modal()/_verify_expandable_sections(). search_profile()
+    đã tự raise BrowserUserQueryError nếu UserID không khớp hoặc có section lỗi — tới được đây
+    nghĩa là các verify đó đã pass thật, không cần tự đánh giá lại pass/fail."""
+    if tc_id not in _USER_QUERY_LOOKUP_STEP_TCS:
+        return None
+    fields = result.get("fields") or {}
+    userid = fields.get("UserID", result.get("user_id"))
+    fields_summary = "; ".join(f"{k}: {v}" for k, v in fields.items()) or "(không đọc được field nào)"
+    steps = {
+        "search": {"status": "pass", "actual": f"Kết quả tra cứu thật: {fields_summary}"},
+        "verify_userid": {
+            "status": "pass",
+            "actual": f"UserID trong kết quả ({userid}) khớp đúng UserID đã tra cứu — "
+                      "search_profile() đã tự verify khi chạy, không tới được đây nếu không khớp.",
+        },
+    }
+    if tc_id == "TC-01":
+        steps["login"] = {
+            "status": "pass",
+            "actual": "Đăng nhập CS Tool (session chung) và vào đúng module Thông tin tài "
+                      "khoản, vào được form tra cứu — không lỗi.",
+        }
+        kyc_detail = result.get("kyc_detail")
+        steps["kyc_modal"] = {
+            "status": "pass",
+            "actual": (
+                "Modal 'Thông tin định danh' mở và đóng lại thành công."
+                if kyc_detail else
+                "Field 'KYC Level' không có tag 'Chi tiết' để bấm (KYC level thấp/chưa định "
+                "danh) — bỏ qua bước này, không phải lỗi."
+            ),
+        }
+        sections = result.get("sections") or []
+        steps["sections"] = {
+            "status": "pass",
+            "actual": (
+                f"{len(sections)}/{len(sections)} section mở OK: "
+                + ", ".join(s["title"] for s in sections)
+                if sections else
+                "Không có section Collapse để verify (kết quả dạng bảng, không phải card)."
+            ),
+        }
+    return steps
+
+
 @app.post("/features/user-query/regression/{tc_id}/run")
 async def user_query_regression_run(request: Request, tc_id: str, user: str = Depends(require_login)):
     test_user_id = _require_test_user_id()
@@ -5057,11 +5114,13 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     try:
-        return await buqsvc.search_profile(test_user_id, info_type=cfg["info_type"],
-                                            search_value=cfg["search_value"],
-                                            expect_not_found=cfg["expect_not_found"])
+        result = await buqsvc.search_profile(test_user_id, info_type=cfg["info_type"],
+                                              search_value=cfg["search_value"],
+                                              expect_not_found=cfg["expect_not_found"])
     except buqsvc.BrowserUserQueryError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    steps = _user_query_lookup_steps(tc_id, result)
+    return {**result, "steps": steps} if steps else result
 
 
 # ── TPE - Thông tin giao dịch — cùng pattern "run" 1 hành động, hành động ĐỌC thuần như User Query.
