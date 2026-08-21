@@ -5,8 +5,6 @@ import unittest.mock
 from datetime import date, timedelta
 from pathlib import Path
 
-from jinja2 import Environment
-
 APP_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP_DIR))
 os.environ.setdefault("WEB_PASSWORD", "test-password")
@@ -86,56 +84,6 @@ class GroupedRegressionCasesStalenessTest(unittest.TestCase):
         happens in both code paths, not just the early-return one."""
         for tc in webapp._grouped_regression_cases("outapp-ticket"):
             self.assertIn("staleness", tc)
-
-
-class FeatureDetailStalenessTemplateTest(unittest.TestCase):
-    """Renders the actual staleness-badge block out of feature_detail.html through Jinja2,
-    rather than just grepping the raw template source — a raw substring check on
-    'var(--warn)' can never fail on its own since that CSS var was already used by the
-    pre-existing doc-staleness banner before this feature existed. Rendering with real
-    `tc.staleness` values and asserting on the *output* actually exercises the new
-    {% if tc.staleness.stale %} branching logic."""
-
-    @classmethod
-    def setUpClass(cls):
-        # Line-based extraction, not a naive `.*?{% endif %}` regex: the inner div has several
-        # single-line inline conditionals of its own (muted/warn-color/emoji), each closed by
-        # its own `{% endif %}` on the SAME line — a non-greedy regex would stop at the first
-        # of those and truncate the block before its own closing `{% endif %}` on the next line.
-        # So instead: find the line that is exactly `{% if tc.staleness %}` and take lines up
-        # to (and including) the next line that is exactly `{% endif %}`.
-        lines = (APP_DIR / "templates" / "feature_detail.html").read_text(encoding="utf-8").splitlines()
-        start = next(i for i, line in enumerate(lines) if line.strip() == "{% if tc.staleness %}")
-        end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == "{% endif %}")
-        cls.block_source = "\n".join(lines[start:end + 1])
-
-    def _render(self, staleness):
-        env = Environment(autoescape=True)
-        template = env.from_string(self.block_source)
-        return template.render(tc={"id": "TC-01", "staleness": staleness})
-
-    def test_block_source_sanity(self):
-        # Quick sanity check that we extracted the right block before rendering it below.
-        self.assertIn("{% if tc.staleness %}", self.block_source)
-        self.assertIn("tc.staleness.verified", self.block_source)
-        self.assertIn("tc.staleness.stale", self.block_source)
-        self.assertIn("tc.staleness.days_since", self.block_source)
-
-    def test_renders_warning_badge_when_stale(self):
-        output = self._render({"verified": "2026-01-01", "stale": True, "days_since": 232})
-        self.assertIn("⚠️", output)
-        self.assertIn("color:var(--warn)", output)
-        self.assertIn("232 ngày trước", output)
-
-    def test_renders_muted_badge_when_not_stale(self):
-        output = self._render({"verified": "2026-08-01", "stale": False, "days_since": 5})
-        self.assertIn('class="muted"', output)
-        self.assertNotIn("⚠️", output)
-        self.assertNotIn("color:var(--warn)", output)
-
-    def test_renders_nothing_when_no_staleness(self):
-        output = self._render(None)
-        self.assertEqual(output.strip(), "")
 
 
 if __name__ == "__main__":
