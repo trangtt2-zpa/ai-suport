@@ -141,6 +141,20 @@ Implementation notes:
 - On failure, every module's action (wrapped via `browser_trace.traced_action(...)`) also leaves a `_debug_<feature>_trace.zip` next to the existing screenshot/HTML dump — open it with `playwright show-trace apps/ce_workflow_agent/_debug_<feature>_trace.zip` for an action-by-action timeline (network, console, DOM snapshots), useful for exactly the kind of hang described above. Nothing is written on a successful run. See `docs/superpowers/specs/2026-08-20-browser-automation-tracing-design.md`.
 - **When adding a 6th module**: use the `automating-antd-apps` personal skill (`~/.claude/skills/automating-antd-apps/`) for the generic Playwright/antd exploration technique (locating antd Select by label instead of its auto-generated `rc_select_N` id, excluding hidden dropdown panels, `exact=True` on ambiguous button text, reading antd Descriptions per-container instead of zipping two lists) — that skill is intentionally generic/reusable and doesn't know about this repo. This section is the repo-specific half: wire the new module in as `browser_<feature>.py` that (1) imports `browser_shared_session` and (2) uses `shared_browser.get_page(name)` to get its own named tab in the shared browser (follow `browser_freeze.py` as your reference for the pattern), add a `REGRESSION_CASES` entry with `"automated": "single"`, add the `POST /features/{slug}/regression/{tc_id}/run` route, and add a "Verify qua browser automation thật (ngày) — ..." paragraph to that feature's `docs/features/*.md` documenting what the live DOM actually showed vs what the doc assumed.
 
+### TC Request Queue (`/tc-requests`) — a backlog, not an automation pipeline
+
+`service_tc_requests.py` is a small SQLite-backed CRUD service (same structural pattern as
+`service_notes.py`) letting an operator describe a desired new automated regression testcase
+directly on the web app. It **only stores and displays requests** — it never generates, wires, or
+runs any `browser_<feature>.py` / `REGRESSION_CASES` code, and there is no daemon/cron picking
+requests up automatically (this repo/environment has none). A request gets resolved by a human
+opening a real Claude Code session, working through the exact same manual process described in
+the "When adding a 6th module" section above (with the user reviewing before anything runs
+against live CS Tool), and then recording the outcome back onto the request via
+`update_status()` (`done` + a `result_note` describing what was added, or `rejected` + a reason).
+See `docs/superpowers/specs/2026-08-21-tc-request-queue-design.md` for the full design rationale,
+including why a fully autonomous generate-and-run pipeline was explicitly rejected.
+
 ## Testing convention
 
 Run the automated suite first:
