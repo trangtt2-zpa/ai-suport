@@ -466,16 +466,23 @@
   // cập nhật DOM ngay trước mắt người dùng (bug thật gặp: status/actual cập nhật đúng nhưng
   // "Lần chạy gần nhất" vẫn hiện "Chưa chạy lần nào" vì dòng ghi localStorage phía sau bị chặn).
   // Cập nhật DOM TRƯỚC, ghi localStorage SAU (best-effort) để đảm bảo thứ tự ưu tiên đúng.
+  // TC id (vd "TC-01") LẶP LẠI giữa các feature — luôn gắn thêm SLUG vào key localStorage để 1
+  // TC-01 outapp-ticket thật (link/ket qua thật) không lẫn vào TC-01 của feature khác đang đọc
+  // đúng cùng key (bug thật gặp: Mark link "out_app_ticket/..." lạc sang TC-01 feature khác).
+  function lsKey(prefix, id) {
+    return prefix + '-' + SLUG + '-' + id;
+  }
+
   function markLastRun(id) {
     const formatted = new Date().toLocaleString('vi-VN', { hour12: false });
     const el = document.getElementById('tc-lastrun-' + id);
     if (el) el.textContent = formatted;
-    try { localStorage.setItem('tc-lastrun-' + id, formatted); } catch (e) { /* best-effort */ }
+    try { localStorage.setItem(lsKey('tc-lastrun', id), formatted); } catch (e) { /* best-effort */ }
   }
 
   function loadLastRun(id) {
     let saved;
-    try { saved = localStorage.getItem('tc-lastrun-' + id); } catch (e) { return; }
+    try { saved = localStorage.getItem(lsKey('tc-lastrun', id)); } catch (e) { return; }
     const el = document.getElementById('tc-lastrun-' + id);
     if (el && saved) el.textContent = saved;
   }
@@ -493,7 +500,7 @@
       status: tr.querySelector('.tc-step-status').value,
       actual: tr.querySelector('.tc-step-actual').textContent,
     }));
-    try { localStorage.setItem('tc-stepresults-' + id, JSON.stringify(rows)); } catch (e) { /* best-effort */ }
+    try { localStorage.setItem(lsKey('tc-stepresults', id), JSON.stringify(rows)); } catch (e) { /* best-effort */ }
   }
 
   // Match kết quả đã lưu vào dòng step hiện tại theo "key" (data-key mỗi dòng), KHÔNG theo vị
@@ -506,7 +513,7 @@
   function applyStepResults(id) {
     const table = document.getElementById('tc-steps-' + id);
     let saved;
-    try { saved = localStorage.getItem('tc-stepresults-' + id); } catch (e) { return false; }
+    try { saved = localStorage.getItem(lsKey('tc-stepresults', id)); } catch (e) { return false; }
     if (!table || !saved) return false;
     let rows;
     try { rows = JSON.parse(saved); } catch (e) { return false; }
@@ -551,14 +558,14 @@
   function saveMarkLink(id, html) {
     const hashEl = document.getElementById('tc-hashlink-' + id);
     if (hashEl) hashEl.innerHTML = html;
-    try { localStorage.setItem('tc-mark-' + id, html); } catch (e) { /* best-effort */ }
+    try { localStorage.setItem(lsKey('tc-mark', id), html); } catch (e) { /* best-effort */ }
   }
 
   function loadMarkLink(id) {
     const hashEl = document.getElementById('tc-hashlink-' + id);
     if (!hashEl) return;
     let saved;
-    try { saved = localStorage.getItem('tc-mark-' + id); } catch (e) { return; }
+    try { saved = localStorage.getItem(lsKey('tc-mark', id)); } catch (e) { return; }
     if (saved) hashEl.innerHTML = saved;
   }
 
