@@ -9,7 +9,7 @@ import asyncio
 import subprocess
 import markdown
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Depends, Form, HTTPException
@@ -4134,6 +4134,26 @@ MD_EXTENSIONS = ["nl2br", "sane_lists", "fenced_code", "tables"]
 # theo thời gian giống lỗi 2 nguồn KB cũ (xem service_kb.py đã xoá).
 _STALENESS_CACHE_TTL = 2 * 3600
 _staleness_cache = {}  # slug -> (timestamp, result dict hoặc None)
+
+# Staleness riêng cho từng regression case — KHÁC _check_staleness() ở trên (so doc .md với
+# Confluence): đây chỉ so ngày hôm nay với 1 field "verified" khai tay trên chính case đó, không
+# gọi API ngoài nên không cần cache. "verified" là optional, tự điền tay khi verify thật (xem
+# spec docs/superpowers/specs/2026-08-21-regression-staleness-badge-design.md) — không backfill
+# ngày lịch sử, case nào chưa có ngày thì không hiện badge gì cả (không báo giả).
+REGRESSION_STALENESS_DAYS = 60
+
+
+def _regression_case_staleness(tc):
+    verified = tc.get("verified")
+    if not tc.get("automated") or not verified:
+        return None
+    verified_date = date.fromisoformat(verified)
+    days_since = (date.today() - verified_date).days
+    return {
+        "verified": verified,
+        "days_since": days_since,
+        "stale": days_since > REGRESSION_STALENESS_DAYS,
+    }
 
 
 def _doc_last_modified(path):
