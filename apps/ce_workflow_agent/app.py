@@ -2678,7 +2678,7 @@ REGRESSION_CASES = {
     "freeze-balance": [
         {
             "id": "TC-01",
-            "summary": "Tạo ticket phong tỏa đơn lẻ thành công cho 1 user ngẫu nhiên (phong tỏa dương)",
+            "summary": "Tạo ticket phong tỏa đơn lẻ thành công (phong tỏa dương)",
             "highlight": "phong tỏa đơn lẻ",
             "pre_condition": "1 account Zalopay đã có sẵn, balance ví > số tiền dự kiến phong tỏa "
                               "(để tool tự chọn \"Chỉ phong toả số dư ví\" — xem tab Data Test)",
@@ -2735,7 +2735,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-02",
-            "summary": "Tạo ticket phong tỏa đơn lẻ thành công cho 1 user ngẫu nhiên (phong tỏa âm)",
+            "summary": "Tạo ticket phong tỏa đơn lẻ thành công (phong tỏa âm)",
             "highlight": "phong tỏa âm",
             "pre_condition": "Không cần điều kiện đặc biệt — dùng số tiền phong tỏa CỰC LỚN "
                               "(999,999,999,999đ) để chắc chắn vượt balance thật của user, buộc "
@@ -2784,7 +2784,7 @@ REGRESSION_CASES = {
     "money-recovery": [
         {
             "id": "TC-01",
-            "summary": "Tạo yêu cầu thu hồi tiền đơn lẻ thành công cho 1 user ngẫu nhiên",
+            "summary": "Tạo yêu cầu thu hồi tiền đơn lẻ thành công",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
                               "TẠO yêu cầu (khác lúc duyệt, cần balance đủ/thiếu tuỳ case — xem "
@@ -3731,7 +3731,7 @@ REGRESSION_CASES = {
     "tpe-transaction": [
         {
             "id": "TC-01",
-            "summary": "Tra cứu giao dịch thành công theo UserID cho 1 user ngẫu nhiên",
+            "summary": "Tra cứu giao dịch thành công theo UserID",
             "highlight": "tra cứu giao dịch",
             "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
                               "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
