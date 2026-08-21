@@ -22,9 +22,11 @@ import browser_recovery
 
 TIMEOUT_MS = 8000
 
-# Mỗi anchor mirror lại (qua đọc code, không import trực tiếp) đúng locator mà
-# _ensure_logged_in() của module đó chờ sau login — nếu anchor thật của 1 module đổi, bảng này
-# cần cập nhật đúng 1 dòng tương ứng.
+# Mỗi row's `url` import trực tiếp từ constant công khai của module thật (không bao giờ chép
+# lại thành literal riêng) để canary không lệch pha khỏi 1 lần đổi URL thật. Mỗi row's
+# anchor_description/locate lambda thì KHÔNG import từ _ensure_logged_in() (hàm private, gắn
+# chặt với page/session riêng của module đó) — chỉ mirror lại bằng tay qua đọc code. Nếu
+# anchor thật của 1 module đổi, bảng này cần cập nhật đúng 1 dòng tương ứng.
 MODULES = [
     {
         "name": "outapp",
