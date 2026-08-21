@@ -2878,7 +2878,7 @@ REGRESSION_CASES = {
         {
             "id": "TC-01",
             "verified": "2026-08-11",
-            "summary": "Tra cứu profile cơ bản thành công theo ZALOPAY_ID cho 1 user ngẫu nhiên",
+            "summary": "Tra cứu profile cơ bản thành công theo ZALOPAY_ID",
             "highlight": "ZALOPAY_ID",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
@@ -2955,7 +2955,7 @@ REGRESSION_CASES = {
         {
             "id": "TC-02",
             "verified": "2026-07-31",
-            "summary": "Tra cứu profile thành công theo \"Số giấy tờ\" cho 1 user ngẫu nhiên",
+            "summary": "Tra cứu profile thành công theo \"Số giấy tờ\"",
             "highlight": "Số giấy tờ",
             "pre_condition": "Cần biết trước số giấy tờ (CCCD/VNeID) của user test — lấy từ field "
                               "\"Thông tin định danh\" trong kết quả TC-01",
@@ -3017,7 +3017,7 @@ REGRESSION_CASES = {
         {
             "id": "TC-04",
             "verified": "2026-08-11",
-            "summary": "Tra cứu profile thành công theo Số điện thoại cho 1 user ngẫu nhiên",
+            "summary": "Tra cứu profile thành công theo Số điện thoại",
             "highlight": "Số điện thoại",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
@@ -3051,7 +3051,7 @@ REGRESSION_CASES = {
         {
             "id": "TC-05",
             "verified": "2026-08-11",
-            "summary": "Tra cứu profile thành công theo Số điện thoại Zalo cho 1 user ngẫu nhiên",
+            "summary": "Tra cứu profile thành công theo Số điện thoại Zalo",
             "highlight": "Số điện thoại Zalo",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
@@ -3087,7 +3087,7 @@ REGRESSION_CASES = {
         {
             "id": "TC-06",
             "verified": "2026-08-11",
-            "summary": "Tra cứu profile thành công theo ZALO_ID cho 1 user ngẫu nhiên",
+            "summary": "Tra cứu profile thành công theo ZALO_ID",
             "highlight": "ZALO_ID",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
