@@ -979,7 +979,9 @@ async def _verify_exports(page):
     4. 2 nút "Xuất pdf"/"Xuất excel" cũng gặp lỗi `get_by_role` giống nút "Tạo yêu cầu" ở
        create_account_request() (không tìm thấy dù có text hiển thị rõ) — phải dùng
        `get_by_text(..., exact=True).first.click(force=True)`.
-    5. Cần `accept_downloads=True` lúc tạo browser context (xem `_Session.ensure_ready()`) —
+    5. Cần `accept_downloads=True` lúc tạo browser context (xem `browser_shared_session.py`'s
+       `_SharedBrowser._ensure_ready()` — module này không còn tự launch context riêng qua
+       `_Session`, đã đổi sang dùng chung qua `shared_session.make_session("userquery")`) —
        thiếu cờ này nhánh "Xuất excel" (download thật) sẽ không bao giờ bắt được sự kiện.
 
     Trả về dict `{label: {"kind": "download"|"response", "size", ...}}` — raise nếu 1 trong 2

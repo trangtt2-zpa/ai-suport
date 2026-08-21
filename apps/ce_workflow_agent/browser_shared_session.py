@@ -125,9 +125,21 @@ class _SharedBrowser:
         except asyncio.CancelledError:
             return
         async with self._lock:
+            # tracing.stop() lỗi (context đã bị đóng do user tự tắt cửa sổ trước khi idle timer
+            # chạy, hoặc tracing.start() ở _ensure_ready() lỡ không chạy được nhưng self.context
+            # vẫn được gán) KHÔNG được phép chặn browser.close()/playwright.stop() phía dưới —
+            # nếu không, self.browser/self.playwright vẫn bị set None ngay sau block này dù tiến
+            # trình Playwright driver THẬT (OS-level) chưa hề được đóng, mồ côi vĩnh viễn. Tách
+            # try/except riêng + bọc timeout 30s (giống _TRACING_CALL_TIMEOUT_SECONDS ở
+            # browser_trace.py) vì tracing.stop() trên 1 cửa sổ Chromium đã mất focus/đã chết có
+            # thể treo vô thời hạn không raise gì — mà lệnh này đang giữ self._lock, treo ở đây sẽ
+            # làm nghẽn MỌI module dùng chung session này.
+            if self.context:
+                try:
+                    await asyncio.wait_for(self.context.tracing.stop(), timeout=30)
+                except Exception:
+                    pass
             try:
-                if self.context:
-                    await self.context.tracing.stop()
                 if self.browser:
                     await self.browser.close()
                 if self.playwright:
