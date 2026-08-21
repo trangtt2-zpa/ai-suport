@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ tc_request.title }} — TC Requests — CE Agent{% endblock %}
+{% block content %}
+<div class="notes-heading">
+  <div>
+    <h1>{{ tc_request.title }}</h1>
+    <p class="muted">{{ feature_labels.get(tc_request.feature, tc_request.feature) }} — {{ status_labels.get(tc_request.status, tc_request.status) }}</p>
+  </div>
+  <a class="btn secondary" href="/tc-requests">← Danh sách</a>
+</div>
+
+<section class="card" style="margin-bottom:20px">
+  <div class="qtm-section-label">Mô tả</div>
+  <p style="white-space:pre-wrap">{{ tc_request.description }}</p>
+  <p class="muted">Gửi lúc {{ tc_request.created_display }} — cập nhật lúc {{ tc_request.updated_display }}</p>
+</section>
+
+{% if tc_request.result_note %}
+<section class="card" style="margin-bottom:20px">
+  <div class="qtm-section-label">Kết quả</div>
+  <p style="white-space:pre-wrap">{{ tc_request.result_note }}</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="qtm-section-label">Cập nhật</div>
+  <form method="post" action="/tc-requests/save">
+    <input type="hidden" name="request_id" value="{{ tc_request.id }}">
+    <div class="form-row">
+      <label for="tcreq-status">Trạng thái</label>
+      <select id="tcreq-status" name="status" required>
+        {% for value, label in status_options %}
+        <option value="{{ value }}" {{ "selected" if tc_request.status == value }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="tcreq-result-note">Ghi chú / kết quả</label>
+      <textarea id="tcreq-result-note" name="result_note" maxlength="5000" rows="4"
+                placeholder="Vd: Đã thêm TC-09 vào freeze-balance, xem commit abc123">{{ tc_request.result_note or '' }}</textarea>
+    </div>
+    <button class="btn" type="submit">Lưu cập nhật</button>
+  </form>
+</section>
+{% endblock %}

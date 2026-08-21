@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}TC Requests — CE Agent{% endblock %}
+{% block content %}
+<div class="notes-heading">
+  <div>
+    <h1>TC Requests</h1>
+    <p class="muted">Đề xuất testcase automation mới cho từng feature — request nằm chờ tới khi
+      có người xử lý trong 1 session Claude Code thật (xem
+      docs/superpowers/specs/2026-08-21-tc-request-queue-design.md).</p>
+  </div>
+</div>
+
+<section class="card" style="margin-bottom:20px">
+  <div class="qtm-section-label">Gửi request mới</div>
+  <form method="post" action="/tc-requests/save">
+    <div class="form-row">
+      <label for="tcreq-title">Tiêu đề</label>
+      <input id="tcreq-title" type="text" name="title" maxlength="200" required
+             placeholder="Ví dụ: Tự động hoá TC khoá thẻ Tap2pay">
+    </div>
+    <div class="form-row">
+      <label for="tcreq-feature">Feature</label>
+      <select id="tcreq-feature" name="feature" required>
+        {% for value, label in feature_options %}
+        <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="tcreq-description">Mô tả (các bước mong muốn + kết quả mong đợi)</label>
+      <textarea id="tcreq-description" name="description" maxlength="20000" rows="6" required
+                placeholder="Mô tả luồng CS Tool muốn automation và kết quả mong đợi…"></textarea>
+    </div>
+    <button class="btn" type="submit">Gửi request</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="qtm-section-label">Danh sách request</div>
+  <form class="toolbar" method="get" action="/tc-requests" style="margin-bottom:12px">
+    <select name="feature">
+      <option value="">Tất cả feature</option>
+      {% for value, label in feature_options %}
+      <option value="{{ value }}" {{ "selected" if feature_filter == value }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="status">
+      <option value="">Tất cả trạng thái</option>
+      {% for value, label in status_options %}
+      <option value="{{ value }}" {{ "selected" if status_filter == value }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn secondary" type="submit">Lọc</button>
+    {% if feature_filter or status_filter %}<a href="/tc-requests">Xóa bộ lọc</a>{% endif %}
+  </form>
+
+  {% for item in requests %}
+  <a class="notes-list-item" href="/tc-requests/{{ item.id }}" style="display:block; margin-bottom:8px">
+    <strong>{{ item.title }}</strong>
+    <span class="muted"> — {{ feature_labels.get(item.feature, item.feature) }} — {{ status_labels.get(item.status, item.status) }}</span>
+    <br><small class="muted">Cập nhật {{ item.updated_display }}</small>
+  </a>
+  {% else %}
+  <div class="notes-empty">
+    <strong>{{ "Không có request phù hợp bộ lọc" if (feature_filter or status_filter) else "Chưa có request nào" }}</strong>
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}
