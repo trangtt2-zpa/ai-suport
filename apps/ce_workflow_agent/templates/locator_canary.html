@@ -10,7 +10,7 @@
   </div>
 </div>
 
-<div class="card" id="locator-canary-section">
+<div class="card" id="locator-canary-section" data-loading-container>
   <button class="btn" id="locator-canary-run-btn" type="button" onclick="runLocatorCanary()">▶ Chạy kiểm tra</button>
   <p id="locator-canary-collapsed-message" class="muted" style="display:none; margin-top:12px;"></p>
   <table style="margin-top:16px; width:100%; border-collapse:collapse;">
@@ -59,7 +59,12 @@ async function runLocatorCanary() {
       method: 'POST',
       signal: loadingHandle?.signal,
     });
-    const data = await res.json();
+    let data;
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      throw new Error('HTTP ' + res.status);
+    }
     if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
 
     const messageEl = document.getElementById('locator-canary-collapsed-message');

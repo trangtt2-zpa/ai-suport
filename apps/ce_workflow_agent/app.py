@@ -4407,7 +4407,13 @@ async def locator_canary_page(request: Request, user: str = Depends(require_logi
 
 @app.post("/tools/locator-canary/run")
 async def locator_canary_run(user: str = Depends(require_login)):
-    return await canary.run_all_checks()
+    try:
+        return await canary.run_all_checks()
+    except Exception as e:
+        # run_all_checks() không raise 1 typed error riêng cho lỗi hạ tầng (VD Chromium chưa
+        # install/launch fail) như các module browser_* khác — bắt Exception rộng ở đây để
+        # trả về 1 JSON lỗi tử tế thay vì để lộ 1 trang 500 plaintext mặc định của Starlette.
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/data-test")

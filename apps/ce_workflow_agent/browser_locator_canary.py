@@ -84,12 +84,19 @@ async def _classify_module(page, module, timeout_ms=TIMEOUT_MS):
     except Exception:
         pass
 
-    try:
-        login_count = await page.get_by_text("Login", exact=False).count()
-    except Exception:
-        login_count = 0
+    # URL không còn khớp target của module → dấu hiệu mạnh là đã bị redirect sang 1 luồng đăng
+    # nhập (SSO login page, CS Tool root, ...), bất kể trang đó hiển thị text gì. Chỉ khi URL
+    # vẫn khớp target mới fallback sang probe text "Login" (trường hợp CS Tool hiện login prompt
+    # ngay trong trang, không redirect) — probe text là substring không phân biệt hoa/thường nên
+    # dễ dính false positive (VD "Last login") nếu áp dụng vô điều kiện.
+    not_logged_in = page.url.rstrip("/") != module["url"].rstrip("/")
+    if not not_logged_in:
+        try:
+            not_logged_in = await page.get_by_text("Login", exact=False).count() > 0
+        except Exception:
+            not_logged_in = False
 
-    if login_count > 0:
+    if not_logged_in:
         return {
             "name": module["name"], "url": module["url"], "status": "not_logged_in",
             "detail": "Chưa đăng nhập.", "elapsed_ms": _elapsed_ms(start),
@@ -125,7 +132,12 @@ async def run_all_checks():
             str(browser_shared_session.STATE_PATH)
             if browser_shared_session.STATE_PATH.exists() else None
         )
-        context = await browser.new_context(storage_state=storage_state, no_viewport=True)
+        # KHÔNG truyền no_viewport=True: option đó chỉ có ý nghĩa khi đi kèm 1 cửa sổ thật có
+        # kích thước (browser_shared_session.py dùng headless=False +
+        # --start-maximized) — ở đây headless=True nên bỏ no_viewport để dùng viewport mặc định
+        # 1280×720 của Playwright, khớp (hoặc rộng hơn) những gì các module thật render, tránh
+        # 1 layout responsive antd ẩn mất anchor sau breakpoint và gây false drift.
+        context = await browser.new_context(storage_state=storage_state)
         page = await context.new_page()
         results = [await _classify_module(page, module) for module in MODULES]
         await browser.close()

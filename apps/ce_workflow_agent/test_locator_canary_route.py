@@ -29,6 +29,17 @@ class LocatorCanaryRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response, fake_result)
         run_all_checks.assert_called_once()
 
+    async def test_run_route_converts_launch_failure_to_http_exception(self):
+        # run_all_checks() không có typed error riêng cho lỗi hạ tầng (VD Chromium chưa
+        # install/launch fail) — route phải bắt Exception rộng và trả về HTTPException 400
+        # thay vì để lộ 1 traceback 500 plaintext cho operator.
+        with patch.object(webapp.canary, "run_all_checks",
+                           side_effect=RuntimeError("Executable doesn't exist")):
+            with self.assertRaises(webapp.HTTPException) as ctx:
+                await webapp.locator_canary_run(user="qe")
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertIn("Executable doesn't exist", ctx.exception.detail)
+
     async def test_page_route_renders_template_with_section(self):
         request = _RequestStub()
         response = await webapp.locator_canary_page(request, user="qe")
