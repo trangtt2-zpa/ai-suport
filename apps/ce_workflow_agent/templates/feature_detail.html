@@ -6,11 +6,14 @@
   <h1>{{ feature.title }}</h1>
 
   {% if staleness %}
-  <p style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px;">
-    ⚠️ Nội dung có thể đã lỗi thời — trang Confluence nguồn được sửa lần cuối
-    <strong>{{ staleness.source_updated }}</strong>, trong khi doc này xác minh lần cuối
-    <strong>{{ staleness.doc_updated }}</strong>. Kiểm tra lại và cập nhật file
-    <code>docs/features/{{ staleness.doc_file }}</code> nếu cần.
+  <p id="staleness-banner" style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
+    <span>
+      ⚠️ Nội dung có thể đã lỗi thời — trang Confluence nguồn được sửa lần cuối
+      <strong>{{ staleness.source_updated }}</strong>, trong khi doc này xác minh lần cuối
+      <strong>{{ staleness.doc_updated }}</strong>. Kiểm tra lại và cập nhật file
+      <code>docs/features/{{ staleness.doc_file }}</code> nếu cần.
+    </span>
+    <button type="button" class="btn small" style="flex-shrink:0; white-space:nowrap" onclick="dismissStalenessBanner('{{ slug }}')">Tôi hiểu rồi</button>
   </p>
   {% endif %}
 
@@ -36,7 +39,7 @@
 </div>
 
 {% if test_data_factory %}
-<div class="card test-data-factory" id="datatest-section" data-loading-container
+<div class="card test-data-factory" id="datatest-section"
      style="{{ '' if initial_tab == 'datatest' else 'display:none' }}">
   <div class="test-data-factory-head">
     <div>
@@ -49,7 +52,7 @@
 
   <div class="test-data-factory-grid">
     <form method="post" action="/features/{{ slug }}/test-data" class="test-data-form"
-          data-loading-container-id="datatest-section"
+          data-loading-container-id="datatest-results-workspace"
           data-loading-message="Đang tạo test data pack cho {{ feature.title }}…"
           data-cancel-label="Hủy tạo data pack">
       <div class="form-row">
@@ -102,7 +105,7 @@
       <p class="test-data-safe-note">Không hỗ trợ production. Pack không chứa secret và chưa tạo account/giao dịch/ticket thật.</p>
     </form>
 
-    <div class="test-data-output">
+    <div class="test-data-output" id="datatest-results-workspace" data-loading-container>
       {% if selected_test_data_pack %}
       {% set pack = selected_test_data_pack %}
       <div class="test-data-pack-topline">
@@ -187,6 +190,16 @@
       </tbody>
     </table>
   </details>
+
+  {% if grpc_created_user_id %}
+  <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border)">
+    <p class="muted" style="font-size:13px; margin:0">
+      ✓ TC-17/18/19 đang tự động dùng UserID: <b>{{ grpc_created_user_id }}</b> (tạo qua gRPC ở
+      <a href="/data-test">Tools &gt; Data Test</a>, chỉ áp dụng cho session hiện tại của bạn —
+      xoá/tạo mới cũng ở đó).
+    </p>
+  </div>
+  {% endif %}
 </div>
 {% endif %}
 
@@ -198,11 +211,32 @@
   <h3 style="margin-top:24px">Test case</h3>
 
   <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
-    <button type="button" class="btn small" id="btn-run-all-tc" onclick="runAllTestCases()">▶ Run tất cả</button>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+      <button type="button" class="btn small" id="btn-run-all-tc" onclick="runAllTestCases()">▶ Run tất cả</button>
+      {% for g in regression_groups %}
+      <span style="display:flex; align-items:center; gap:6px">
+        <button type="button" class="btn small secondary" id="btn-run-group-{{ g.group_key }}"
+                onclick="runGroupTestCases('{{ g.group }}', '{{ g.group_key }}')">▶ {{ g.group }}</button>
+        <span id="group-summary-{{ g.group_key }}" class="muted" style="font-size:11px"></span>
+      </span>
+      {% endfor %}
+    </div>
     <div id="tc-summary" class="muted" style="font-size:13px"></div>
   </div>
 
+  {% set ns = namespace(last_group=None) %}
   {% for tc in regression_cases %}
+  {% if tc.group and tc.group != ns.last_group %}
+  {% if not loop.first %}</div>{% endif %}
+  <div style="display:flex; align-items:center; gap:6px; margin:20px 0 8px; {{ 'margin-top:8px;' if loop.first }} cursor:pointer" onclick="toggleGroupBody('{{ tc.group_key }}')">
+    <h4 style="margin:0; display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em">
+      <span id="group-chevron-{{ tc.group_key }}" style="display:inline-flex; transition:transform .15s">▾</span>
+      {{ tc.group }}
+    </h4>
+  </div>
+  <div id="group-body-{{ tc.group_key }}" style="display:flex; flex-direction:column">
+  {% set ns.last_group = tc.group %}
+  {% endif %}
   <div class="card" style="margin-bottom:12px; background:var(--sunken)">
     <div style="cursor:pointer; display:flex; align-items:center; gap:6px" onclick="toggleTcBody('{{ tc.id }}')">
       <span id="tc-chevron-{{ tc.id }}" style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:6px; background:var(--border); transition:transform .15s; transform:rotate(-90deg); font-size:13px; flex-shrink:0">▾</span>
@@ -274,7 +308,7 @@
         {% endfor %}
       </tbody>
     </table>
-    {% if tc.automated == true %}
+    {% if tc.automated == true or tc.automated == "single" %}
     <table style="margin-top:10px; font-size:13px">
       <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Mark</td><td style="border:none"><span id="tc-hashlink-{{ tc.id }}">—</span></td></tr>
     </table>
@@ -290,6 +324,7 @@
     </div>
   </div>
   {% endfor %}
+  {% if ns.last_group %}</div>{% endif %}
   {% endif %}
 </div>
 
@@ -304,9 +339,29 @@
     return false;
   }
 
-  const REGRESSION_CASES = {{ (regression_cases or []) | tojson }};
-  const SLUG = {{ slug | tojson }};
-  const copyTestDataPackButton = document.getElementById('copy-test-data-pack');
+  // Ẩn banner staleness cho session hiện tại (server ghi vào request.session, xem route
+  // /features/{slug}/dismiss-staleness) — không dùng localStorage vì yêu cầu là ẩn theo SESSION
+  // (đăng nhập lại/trình duyệt khác phải thấy lại nếu file doc vẫn chưa cập nhật), khác hẳn
+  // pattern "Lần chạy gần nhất" ở trên vốn cố ý bền theo trình duyệt.
+  function dismissStalenessBanner(slug) {
+    const banner = document.getElementById('staleness-banner');
+    if (banner) banner.style.display = 'none';
+    fetch('/features/' + slug + '/dismiss-staleness', { method: 'POST' }).catch(() => {});
+  }
+
+  // "var" (không phải "const"/"let") ở SCOPE NGOÀI CÙNG của script này là bắt buộc — trang này
+  // được điều hướng qua cơ chế "background navigation" của base.html (fetch + document.write()
+  // để thay nội dung trang mà KHÔNG reload thật). document.write() KHÔNG reset global lexical
+  // environment của tab, nên "const"/"let" top-level bị coi là redeclare khi trang này (hoặc
+  // trang feature khác dùng chung template) được load lần 2 trở đi qua cơ chế đó — ném
+  // "Identifier ... has already been declared" NGAY GIỮA document.write(), khiến TOÀN BỘ phần
+  // script còn lại (mọi function bên dưới, kể cả vòng lặp khôi phục kết quả từ localStorage) im
+  // lặng không chạy — bug thật gặp: click qua feature khác rồi quay lại thấy status "Not run"
+  // dù đã Pass, F5 (reload thật) thì lại đúng vì lúc đó global scope được cấp phát mới hoàn
+  // toàn. "var" không có vấn đề này (redeclare an toàn, chỉ gán lại giá trị).
+  var REGRESSION_CASES = {{ (regression_cases or []) | tojson }};
+  var SLUG = {{ slug | tojson }};
+  var copyTestDataPackButton = document.getElementById('copy-test-data-pack');
   if (copyTestDataPackButton) {
     copyTestDataPackButton.addEventListener('click', async () => {
       const source = document.getElementById('test-data-pack-json');
@@ -339,6 +394,17 @@
   function toggleTcBody(id) {
     const body = document.getElementById('tc-body-' + id);
     const chevron = document.getElementById('tc-chevron-' + id);
+    if (!body) return;
+    const collapsed = body.style.display === 'none';
+    body.style.display = collapsed ? '' : 'none';
+    if (chevron) chevron.style.transform = collapsed ? 'rotate(0deg)' : 'rotate(-90deg)';
+  }
+
+  // Thu gọn/mở rộng cả 1 nhóm test case (Thông tin/Yêu cầu/Hậu kiểm) — cùng pattern chevron với
+  // toggleTcBody() ở trên nhưng thu/mở NGUYÊN 1 nhóm thay vì 1 test case.
+  function toggleGroupBody(groupKey) {
+    const body = document.getElementById('group-body-' + groupKey);
+    const chevron = document.getElementById('group-chevron-' + groupKey);
     if (!body) return;
     const collapsed = body.style.display === 'none';
     body.style.display = collapsed ? '' : 'none';
@@ -379,6 +445,7 @@
     table.querySelectorAll('.tc-step-actual').forEach(td => { td.textContent = '—'; });
     recomputeStatus(id);
     saveStepResults(id);
+    saveMarkLink(id, '—'); // ticket cũ không còn ý nghĩa với vòng test mới — xem ghi chú trên
   }
 
   function setRowsByKey(id, key, status, actualText) {
@@ -394,15 +461,21 @@
 
   // Lần chạy gần nhất lưu ở localStorage (theo trình duyệt, không phải server) — đủ dùng cho
   // 1 người vận hành tự theo dõi lần chạy trước, không cần thêm chỗ lưu ở backend.
+  // localStorage có thể ném lỗi (chế độ duyệt riêng tư ở 1 số trình duyệt, chính sách chặn
+  // storage của công ty/extension...) — bọc try/catch để 1 lỗi storage không làm mất luôn phần
+  // cập nhật DOM ngay trước mắt người dùng (bug thật gặp: status/actual cập nhật đúng nhưng
+  // "Lần chạy gần nhất" vẫn hiện "Chưa chạy lần nào" vì dòng ghi localStorage phía sau bị chặn).
+  // Cập nhật DOM TRƯỚC, ghi localStorage SAU (best-effort) để đảm bảo thứ tự ưu tiên đúng.
   function markLastRun(id) {
     const formatted = new Date().toLocaleString('vi-VN', { hour12: false });
-    localStorage.setItem('tc-lastrun-' + id, formatted);
     const el = document.getElementById('tc-lastrun-' + id);
     if (el) el.textContent = formatted;
+    try { localStorage.setItem('tc-lastrun-' + id, formatted); } catch (e) { /* best-effort */ }
   }
 
   function loadLastRun(id) {
-    const saved = localStorage.getItem('tc-lastrun-' + id);
+    let saved;
+    try { saved = localStorage.getItem('tc-lastrun-' + id); } catch (e) { return; }
     const el = document.getElementById('tc-lastrun-' + id);
     if (el && saved) el.textContent = saved;
   }
@@ -415,32 +488,78 @@
   function saveStepResults(id) {
     const table = document.getElementById('tc-steps-' + id);
     if (!table) return;
-    const rows = Array.from(table.querySelectorAll('.tc-step-status')).map((sel, i) => ({
-      status: sel.value,
-      actual: table.querySelectorAll('.tc-step-actual')[i].textContent,
+    const rows = Array.from(table.querySelectorAll('tbody tr')).map(tr => ({
+      key: tr.dataset.key || '',
+      status: tr.querySelector('.tc-step-status').value,
+      actual: tr.querySelector('.tc-step-actual').textContent,
     }));
-    localStorage.setItem('tc-stepresults-' + id, JSON.stringify(rows));
+    try { localStorage.setItem('tc-stepresults-' + id, JSON.stringify(rows)); } catch (e) { /* best-effort */ }
   }
 
+  // Match kết quả đã lưu vào dòng step hiện tại theo "key" (data-key mỗi dòng), KHÔNG theo vị
+  // trí — nếu sau này 1 TC được thêm/bớt step (vd thêm step "query" cho TC-14/15/16), số dòng
+  // đổi khiến so khớp theo vị trí (cách cũ) coi toàn bộ dữ liệu là "không hợp lệ" rồi RESET SẠCH
+  // về "Chưa test", xoá mất luôn kết quả thật đã chạy trước đó của step cũ dù step đó không hề
+  // đổi — bug thật gặp khi thêm step "query". Match theo key cho phép áp đúng dữ liệu cũ vào
+  // đúng step cũ, chỉ những step MỚI (chưa từng có key này trong lần lưu trước) mới giữ nguyên
+  // giá trị mặc định (server-render) — không làm mất kết quả thật của các step không đổi.
   function applyStepResults(id) {
     const table = document.getElementById('tc-steps-' + id);
-    const saved = localStorage.getItem('tc-stepresults-' + id);
+    let saved;
+    try { saved = localStorage.getItem('tc-stepresults-' + id); } catch (e) { return false; }
     if (!table || !saved) return false;
     let rows;
     try { rows = JSON.parse(saved); } catch (e) { return false; }
-    const statusEls = table.querySelectorAll('.tc-step-status');
-    const actualEls = table.querySelectorAll('.tc-step-actual');
-    if (rows.length !== statusEls.length) return false;
-    rows.forEach((r, i) => {
-      statusEls[i].value = r.status;
-      actualEls[i].textContent = r.actual;
-    });
-    return true;
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+
+    const rowEls = Array.from(table.querySelectorAll('tbody tr'));
+    const hasKeys = rows.every(r => r && typeof r === 'object' && 'key' in r);
+    let matchedAny = false;
+
+    if (hasKeys) {
+      const byKey = new Map();
+      rows.forEach(r => { if (r.key) byKey.set(r.key, r); });
+      rowEls.forEach(tr => {
+        const match = tr.dataset.key ? byKey.get(tr.dataset.key) : undefined;
+        if (match) {
+          tr.querySelector('.tc-step-status').value = match.status;
+          tr.querySelector('.tc-step-actual').textContent = match.actual;
+          matchedAny = true;
+        }
+      });
+    } else if (rows.length === rowEls.length) {
+      // Dữ liệu cũ lưu trước khi có "key" trong storage — chỉ áp được khi số dòng khớp, tránh
+      // gán nhầm nội dung sang sai step khi cấu trúc bảng đã đổi.
+      rows.forEach((r, i) => {
+        rowEls[i].querySelector('.tc-step-status').value = r.status;
+        rowEls[i].querySelector('.tc-step-actual').textContent = r.actual;
+      });
+      matchedAny = true;
+    }
+    return matchedAny;
   }
 
   function onStepStatusChange(id) {
     recomputeStatus(id);
     saveStepResults(id);
+  }
+
+  // "Mark" (link evidence, vd ticket Out-App/yêu cầu vừa tạo) lưu/khôi phục theo localStorage
+  // CÙNG PATTERN với kết quả step (saveStepResults/applyStepResults) — trước đây chỉ update DOM
+  // trong lúc chạy, mất ngay khi tải lại trang/chuyển qua feature khác rồi quay lại, không nhất
+  // quán với status vốn đã bền theo trình duyệt.
+  function saveMarkLink(id, html) {
+    const hashEl = document.getElementById('tc-hashlink-' + id);
+    if (hashEl) hashEl.innerHTML = html;
+    try { localStorage.setItem('tc-mark-' + id, html); } catch (e) { /* best-effort */ }
+  }
+
+  function loadMarkLink(id) {
+    const hashEl = document.getElementById('tc-hashlink-' + id);
+    if (!hashEl) return;
+    let saved;
+    try { saved = localStorage.getItem('tc-mark-' + id); } catch (e) { return; }
+    if (saved) hashEl.innerHTML = saved;
   }
 
   function runTestCase(id) {
@@ -539,7 +658,20 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
-      setRowsByKey(id, 'run', 'pass', 'Thành công: ' + JSON.stringify(data));
+      // Vài case (vd TC-14/15/16) trả thêm "steps" (dict key -> {status, actual}) để ghi kết
+      // quả cho TỪNG dòng step riêng (vd bước lọc filter, bước thao tác thật) thay vì gộp
+      // chung 1 dòng "run" như mặc định — case không trả "steps" vẫn dùng lại hành vi cũ.
+      if (data.steps && typeof data.steps === 'object') {
+        Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
+      } else {
+        setRowsByKey(id, 'run', 'pass', 'Thành công: ' + JSON.stringify(data));
+      }
+      // "Mark" — giống pattern hash link của Out-App Ticket (tc-hashlink-{id}): CHỈ set khi
+      // response THẬT SỰ có detail_url (không phải mọi case "single" đều có, vd các case đọc
+      // thuần TC-01..16 không trả field này) — giữ "—" mặc định nếu không có.
+      if (data.detail_url) {
+        saveMarkLink(id, '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>');
+      }
       btn.textContent = '↻ Run lại';
     } catch (e) {
       setRowsByKey(id, 'run', 'fail', 'Lỗi: ' + e.message);
@@ -575,6 +707,36 @@
     }
   }
 
+  // Chạy riêng 1 nhóm (Thông tin/Yêu cầu/Hậu kiểm) — cùng logic dispatch với runAllTestCases()
+  // nhưng chỉ lọc đúng các TC thuộc `groupName` (field "group" gắn thêm ở app.py, không phải
+  // mọi feature đều có — case không group thì filter ra rỗng, không hiện nút này trên UI).
+  async function runGroupTestCases(groupName, groupKey) {
+    const cases = REGRESSION_CASES.filter(tc => tc.group === groupName);
+    const loadingHandle = startRegressionLoading('Bot đang chạy nhóm "' + groupName + '"…', 'Hủy chạy nhóm');
+    const btn = document.getElementById('btn-run-group-' + groupKey);
+    const summaryEl = document.getElementById('group-summary-' + groupKey);
+    if (btn) btn.disabled = true;
+    if (summaryEl) summaryEl.textContent = `Đang chạy 0/${cases.length}...`;
+    try {
+      for (let i = 0; i < cases.length; i++) {
+        const tc = cases[i];
+        if (loadingHandle?.signal?.aborted) break;
+        if (tc.automated === true) {
+          await outappRunAll(tc.id);
+        } else if (tc.automated === 'single') {
+          await runSingleAutomatedCase(tc.id, SLUG);
+        } else {
+          await runTestCase(tc.id);
+        }
+        if (summaryEl) summaryEl.textContent = `Đang chạy ${i + 1}/${cases.length}...`;
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+      finishRegressionLoading(loadingHandle);
+      updateTcSummary();
+    }
+  }
+
   function updateTcSummary() {
     const summaryEl = document.getElementById('tc-summary');
     if (!summaryEl) return;
@@ -590,8 +752,9 @@
     summaryEl.textContent = `${total} testcase — ✅ Pass: ${pass} · ❌ Fail: ${fail} · ⏳ Not run: ${pending}`;
   }
 
-  const OUTAPP_TICKET_IDS = {};
-  const OUTAPP_MODES = {};
+  // Cùng lý do "var" ở trên (redeclare-an-toàn qua document.write() background navigation).
+  var OUTAPP_TICKET_IDS = {};
+  var OUTAPP_MODES = {};
 
   function outappSelectedMode(id) {
     const checked = document.querySelector('input[name="mode-' + id + '"]:checked');
@@ -601,7 +764,6 @@
   async function outappCreateTicket(id) {
     const loadingHandle = startRegressionLoading('Bot đang tạo ticket test cho ' + id + '…');
     markLastRun(id);
-    const hashEl = document.getElementById('tc-hashlink-' + id);
     const btn1 = document.getElementById('tc-btn1-' + id);
     const btn3 = document.getElementById('tc-btn3-' + id);
     const mode = outappSelectedMode(id);
@@ -620,7 +782,7 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
       OUTAPP_TICKET_IDS[id] = data.ticket_id;
-      hashEl.innerHTML = data.detail_url ? '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>' : '—';
+      saveMarkLink(id, data.detail_url ? '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>' : '—');
       setRowsByKey(id, 'create', 'pass', '① Ticket ' + data.ticket_id + ' — status: ' + data.status);
       if (btn3) btn3.disabled = (mode === 'api');
       btn1.disabled = false; // cho phép bấm lại ① để chạy 1 vòng test mới (sẽ tạo thêm ticket thật mới)
@@ -733,6 +895,7 @@
   // nguyên "Actual Result" làm tham khảo lịch sử).
   REGRESSION_CASES.forEach(tc => {
     loadLastRun(tc.id);
+    loadMarkLink(tc.id);
     if (applyStepResults(tc.id)) {
       recomputeStatus(tc.id);
     } else {
