@@ -4255,7 +4255,7 @@ def _grouped_regression_cases(slug: str) -> list:
         tc_groups = {tc_id: cfg["request_type_label"] for tc_id, cfg in OUTAPP_TC_CONFIG.items()}
         group_order, group_keys = OUTAPP_TICKET_GROUP_ORDER, OUTAPP_TICKET_GROUP_KEYS
     else:
-        return cases
+        return [{**tc, "staleness": _regression_case_staleness(tc)} for tc in cases]
 
     def _sort_key(indexed_tc):
         original_index, tc = indexed_tc
@@ -4267,7 +4267,10 @@ def _grouped_regression_cases(slug: str) -> list:
     result = []
     for _, tc in ordered:
         group = tc_groups.get(tc["id"])
-        result.append({**tc, "group": group, "group_key": group_keys.get(group)})
+        result.append({
+            **tc, "group": group, "group_key": group_keys.get(group),
+            "staleness": _regression_case_staleness(tc),
+        })
     return result
 
 
