@@ -1,26 +1,33 @@
 import unittest
 
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
 import browser_locator_canary as canary
 
 
 class _FakeLocator:
-    def __init__(self, visible=True, count=0):
+    def __init__(self, visible=True, count=0, wait_for_error=None):
         self._visible = visible
         self._count = count
+        self._wait_for_error = wait_for_error
 
     async def wait_for(self, state="visible", timeout=None):
+        if self._wait_for_error:
+            raise self._wait_for_error
         if not self._visible:
-            raise TimeoutError("not visible")
+            raise PlaywrightTimeoutError("not visible")
 
     async def count(self):
         return self._count
 
 
 class _FakePage:
-    def __init__(self, anchor_visible=True, login_count=0, goto_error=None, url=None):
+    def __init__(self, anchor_visible=True, login_count=0, goto_error=None, url=None,
+                 anchor_wait_for_error=None):
         self._anchor_visible = anchor_visible
         self._login_count = login_count
         self._goto_error = goto_error
+        self._anchor_wait_for_error = anchor_wait_for_error
         self.goto_calls = []
         # Nếu không truyền `url` riêng, mặc định page.url sẽ khớp URL goto() gần nhất — tức là
         # "không bị redirect", giữ đúng behavior cũ (fallback vào probe text "Login") cho các
@@ -35,10 +42,10 @@ class _FakePage:
             raise self._goto_error
 
     def get_by_role(self, role, name=None, exact=False):
-        return _FakeLocator(visible=self._anchor_visible)
+        return _FakeLocator(visible=self._anchor_visible, wait_for_error=self._anchor_wait_for_error)
 
     def locator(self, selector):
-        return _FakeLocator(visible=self._anchor_visible)
+        return _FakeLocator(visible=self._anchor_visible, wait_for_error=self._anchor_wait_for_error)
 
     def get_by_text(self, text, exact=False):
         return _FakeLocator(count=self._login_count)
@@ -101,6 +108,12 @@ class ClassifyModuleTest(unittest.IsolatedAsyncioTestCase):
         result = await canary._classify_module(page, _fake_module(), timeout_ms=10)
         self.assertEqual(result["status"], "error")
         self.assertIn("Lỗi điều hướng", result["detail"])
+
+    async def test_error_when_anchor_check_raises_non_timeout_exception(self):
+        page = _FakePage(anchor_visible=False, anchor_wait_for_error=RuntimeError("trang crash"))
+        result = await canary._classify_module(page, _fake_module(), timeout_ms=10)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("trang crash", result["detail"])
 
     async def test_locate_uses_css_locator_when_module_specifies_it(self):
         page = _FakePage(anchor_visible=True)

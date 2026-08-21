@@ -18,6 +18,16 @@ class LocatorCanaryTemplateTest(unittest.TestCase):
         self.assertIn('href="/tools/locator-canary"', base)
         self.assertIn("locator-canary", base)
 
+    def test_run_button_disabled_while_running(self):
+        template = (APP_DIR / "templates" / "locator_canary.html").read_text(encoding="utf-8")
+        self.assertIn("runBtn.disabled = true", template)
+        self.assertIn("runBtn.disabled = false", template)
+
+    def test_results_escape_html_before_interpolation(self):
+        template = (APP_DIR / "templates" / "locator_canary.html").read_text(encoding="utf-8")
+        self.assertIn("function escapeHtml(", template)
+        self.assertIn("escapeHtml(r.detail", template)
+
 
 if __name__ == "__main__":
     unittest.main()

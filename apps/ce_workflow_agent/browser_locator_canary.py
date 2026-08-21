@@ -12,6 +12,7 @@ Xem spec: docs/superpowers/specs/2026-08-20-locator-canary-design.md
 import time
 
 from playwright.async_api import async_playwright
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 import browser_shared_session
 import browser_outapp
@@ -81,8 +82,13 @@ async def _classify_module(page, module, timeout_ms=TIMEOUT_MS):
             "name": module["name"], "url": module["url"], "status": "ok",
             "detail": "", "elapsed_ms": _elapsed_ms(start),
         }
-    except Exception:
+    except PlaywrightTimeoutError:
         pass
+    except Exception as e:
+        return {
+            "name": module["name"], "url": module["url"], "status": "error",
+            "detail": f"Lỗi khi kiểm tra anchor: {e}", "elapsed_ms": _elapsed_ms(start),
+        }
 
     # URL không còn khớp target của module → dấu hiệu mạnh là đã bị redirect sang 1 luồng đăng
     # nhập (SSO login page, CS Tool root, ...), bất kể trang đó hiển thị text gì. Chỉ khi URL

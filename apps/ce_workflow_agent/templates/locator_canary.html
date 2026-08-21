@@ -41,6 +41,12 @@ function canaryStatusBadge(status) {
   return `<span class="tc-status" style="font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:${bg}; color:${color}; white-space:nowrap">${text}</span>`;
 }
 
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+
 function startCanaryLoading() {
   return window.CELoading?.start({
     containerId: 'locator-canary-section',
@@ -53,6 +59,8 @@ function finishCanaryLoading(handle) {
 }
 
 async function runLocatorCanary() {
+  const runBtn = document.getElementById('locator-canary-run-btn');
+  runBtn.disabled = true;
   const loadingHandle = startCanaryLoading();
   try {
     const res = await fetch('/tools/locator-canary/run', {
@@ -78,10 +86,10 @@ async function runLocatorCanary() {
     const tbody = document.getElementById('locator-canary-results-body');
     tbody.innerHTML = data.results.map(r => `
       <tr>
-        <td style="padding:6px 8px;">${r.name}</td>
-        <td style="padding:6px 8px;">${r.url}</td>
+        <td style="padding:6px 8px;">${escapeHtml(r.name)}</td>
+        <td style="padding:6px 8px;">${escapeHtml(r.url)}</td>
         <td style="padding:6px 8px;">${canaryStatusBadge(r.status)}</td>
-        <td style="padding:6px 8px;">${r.detail || ''}</td>
+        <td style="padding:6px 8px;">${escapeHtml(r.detail || '')}</td>
         <td style="padding:6px 8px;">${r.elapsed_ms}</td>
       </tr>
     `).join('');
@@ -91,6 +99,7 @@ async function runLocatorCanary() {
     }
   } finally {
     finishCanaryLoading(loadingHandle);
+    runBtn.disabled = false;
   }
 }
 </script>
