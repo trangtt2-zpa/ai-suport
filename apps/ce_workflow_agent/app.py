@@ -2885,7 +2885,7 @@ REGRESSION_CASES = {
             # Khác Freeze Balance/Money Recovery: đây là hành động đọc, rủi ro thấp nhất trong
             # các TC đã tự động hoá.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "Zalopay_id (Userid)", "value": "250505000000976"},
                 {"label": "Loại thông tin", "value": "ZALOPAY_ID (USER_QUERY_TEST_INFO_TYPE, 1 trong 5 option: Số điện thoại/ZALOPAY_ID/ZALO_ID/Số giấy tờ/Số điện thoại Zalo)"},
             ],
             # Verify thật 2026-07-31 — pass ngay lần chạy đầu tiên (sau khi xử lý xong 1 quirk
