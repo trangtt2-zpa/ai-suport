@@ -4147,8 +4147,11 @@ def _regression_case_staleness(tc):
     verified = tc.get("verified")
     if not tc.get("automated") or not verified:
         return None
-    verified_date = date.fromisoformat(verified)
-    days_since = (date.today() - verified_date).days
+    try:
+        verified_date = date.fromisoformat(verified)
+        days_since = (date.today() - verified_date).days
+    except ValueError:
+        return None  # ngày khai tay sai định dạng — không hiện badge, không làm sập cả trang feature
     return {
         "verified": verified,
         "days_since": days_since,
