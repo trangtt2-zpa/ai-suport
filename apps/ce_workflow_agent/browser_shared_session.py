@@ -27,8 +27,12 @@ STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
 # đã lưu. Tăng từ 120s lên 300s (2026-08-13, phát hiện lúc debug TC-07): luồng ①②③ của Out-App
 # Ticket cần người vận hành đọc kết quả/quyết định giữa các bước (vd đọc log ①, rồi mới bấm ②) —
 # 120s quá ngắn, dễ khiến ② báo lỗi "Target page, context or browser has been closed" dù thao
-# tác vẫn đang tiếp tục bình thường, không phải operator bỏ dở.
-IDLE_CLOSE_SECONDS = 300
+# tác vẫn đang tiếp tục bình thường, không phải operator bỏ dở. Tăng tiếp từ 300s lên 420s
+# (2026-08-21, cleanup pass): mọi module đều có action timeout riêng 300-360s
+# (ACTION_TIMEOUT_S/SEARCH_TIMEOUT_S/CREATE_TICKET_TIMEOUT_S/...) — 300s cũ THẤP HƠN mức 360s
+# cao nhất, nghĩa là 1 action đang chạy lâu có thể bị đóng browser giữa chừng bởi chính idle
+# timer này trước khi hết đúng budget riêng của nó. 420s để dư an toàn trên mọi ngưỡng 360s.
+IDLE_CLOSE_SECONDS = 420
 
 
 class _SharedBrowser:
