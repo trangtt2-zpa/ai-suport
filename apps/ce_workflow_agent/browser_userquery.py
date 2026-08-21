@@ -34,32 +34,7 @@ class BrowserUserQueryError(Exception):
     pass
 
 
-class _Session:
-    """Giữ 1 TAB riêng ("userquery") trong browser Chromium DÙNG CHUNG
-    (browser_shared_session.py) — module này KHÔNG tự launch Chromium riêng nữa. Trước đây mỗi
-    module launch browser riêng, khiến 1 lần chạy TC-04 ở Quản lý chứng từ (khoá tài khoản qua
-    module này rồi tạo ticket Out-App qua browser_outapp.py) mở tới 2 cửa sổ Chromium cùng lúc —
-    theo yêu cầu người vận hành, gộp về dùng chung đúng 1 cửa sổ. accept_downloads=True (cần cho
-    nút "Xuất pdf"/"Xuất excel" của search_request_list()) đã bật sẵn ở context dùng chung."""
-
-    def __init__(self):
-        self.page = None
-
-    async def ensure_ready(self):
-        self.page = await shared_session.shared_browser.get_page("userquery")
-
-    @property
-    def context(self):
-        return shared_session.shared_browser.context
-
-    async def save_state(self):
-        await shared_session.shared_browser.save_state()
-
-    def schedule_idle_close(self):
-        shared_session.shared_browser.schedule_idle_close()
-
-
-_session = _Session()
+_session = shared_session.make_session("userquery")
 
 
 async def _ensure_logged_in(page):

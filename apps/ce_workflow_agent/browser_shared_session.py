@@ -136,3 +136,28 @@ class _SharedBrowser:
 
 
 shared_browser = _SharedBrowser()
+
+
+def make_session(name):
+    """Tạo 1 _Session generic cho module chỉ cần đúng 1 tab riêng trong shared_browser (không
+    có tab phụ nào khác như browser_outapp.py's submit_page) — gộp boilerplate đang lặp giống
+    hệt nhau ở browser_tpe.py/browser_freeze.py/browser_recovery.py/browser_userquery.py."""
+
+    class _Session:
+        def __init__(self):
+            self.page = None
+
+        async def ensure_ready(self):
+            self.page = await shared_browser.get_page(name)
+
+        @property
+        def context(self):
+            return shared_browser.context
+
+        async def save_state(self):
+            await shared_browser.save_state()
+
+        def schedule_idle_close(self):
+            shared_browser.schedule_idle_close()
+
+    return _Session()

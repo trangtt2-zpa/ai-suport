@@ -27,28 +27,7 @@ class BrowserTpeError(Exception):
     pass
 
 
-class _Session:
-    """Giữ 1 TAB riêng ("tpe") trong browser Chromium DÙNG CHUNG (browser_shared_session.py) —
-    module này KHÔNG tự launch Chromium riêng nữa."""
-
-    def __init__(self):
-        self.page = None
-
-    async def ensure_ready(self):
-        self.page = await shared_session.shared_browser.get_page("tpe")
-
-    @property
-    def context(self):
-        return shared_session.shared_browser.context
-
-    async def save_state(self):
-        await shared_session.shared_browser.save_state()
-
-    def schedule_idle_close(self):
-        shared_session.shared_browser.schedule_idle_close()
-
-
-_session = _Session()
+_session = shared_session.make_session("tpe")
 
 
 async def _ensure_logged_in(page):
