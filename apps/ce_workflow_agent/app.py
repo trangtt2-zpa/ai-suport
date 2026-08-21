@@ -1277,7 +1277,11 @@ async def tc_requests_save(
             return RedirectResponse(url=f"/tc-requests/{tc_request['id']}", status_code=303)
         except tcreqsvc.TCRequestError as exc:
             flash(request, str(exc), "error")
-            return RedirectResponse(url=f"/tc-requests/{request_id}", status_code=303)
+            try:
+                safe_request_id = int(request_id)
+            except (TypeError, ValueError):
+                return RedirectResponse(url="/tc-requests", status_code=303)
+            return RedirectResponse(url=f"/tc-requests/{safe_request_id}", status_code=303)
     try:
         tcreqsvc.create_request(feature, title, description)
         flash(request, "Đã gửi request.")

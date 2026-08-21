@@ -102,6 +102,45 @@ class TCRequestsRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers["location"], "/tc-requests")
         self.assertEqual(request.session["_flashes"][0]["category"], "error")
 
+    async def test_list_route_renders_successfully(self):
+        request = _RequestStub()
+        with patch.object(
+            webapp.tcreqsvc,
+            "list_requests",
+            return_value=[{
+                "id": 1, "feature": "freeze-balance", "title": "TC mới",
+                "status": "new", "updated_display": "2026-08-21 10:00",
+            }],
+        ):
+            response = await webapp.tc_requests_page(request, feature="", status="", user="qe")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"TC m\xe1\xbb\x9bi", response.body)
+
+    async def test_detail_route_renders_successfully(self):
+        request = _RequestStub()
+        with patch.object(
+            webapp.tcreqsvc,
+            "get_request",
+            return_value={
+                "id": 7, "feature": "freeze-balance", "title": "TC mới",
+                "description": "Mo ta chi tiet", "status": "new", "result_note": None,
+                "created_display": "2026-08-21 10:00", "updated_display": "2026-08-21 10:00",
+            },
+        ):
+            response = await webapp.tc_request_detail(request, "7", user="qe")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Mo ta chi tiet", response.body)
+
+    def test_feature_options_match_service_feature_set(self):
+        self.assertEqual(
+            {value for value, _label in webapp.TC_REQUEST_FEATURES}, webapp.tcreqsvc.FEATURES
+        )
+
+    def test_status_options_match_service_status_set(self):
+        self.assertEqual(
+            {value for value, _label in webapp.TC_REQUEST_STATUSES}, webapp.tcreqsvc.STATUSES
+        )
+
     def test_template_exposes_save_and_filter_contract(self):
         list_template = (APP_DIR / "templates" / "tc_requests.html").read_text(encoding="utf-8")
         detail_template = (

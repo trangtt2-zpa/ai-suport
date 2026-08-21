@@ -104,6 +104,9 @@ def _display(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
 def create_request(feature: str, title: str, description: str) -> dict[str, Any]:
     feature = _clean_feature(feature)
     title, description = _clean_title_and_description(title, description)
+    # milliseconds (not "seconds" like other services here) — sub-second precision keeps
+    # updated_at strictly increasing across back-to-back writes in the same test/request cycle,
+    # so ORDER BY updated_at DESC never has to fall back to the id DESC tiebreak.
     now = datetime.now().astimezone().isoformat(timespec="milliseconds")
     try:
         with _connection() as connection:
@@ -171,6 +174,9 @@ def update_status(
         normalized_id = int(request_id)
     except (TypeError, ValueError):
         raise TCRequestError("Mã request không hợp lệ.") from None
+    # milliseconds (not "seconds" like other services here) — same reasoning as create_request()
+    # above: keeps updated_at strictly increasing across rapid create-then-update sequences so the
+    # list sort never has to fall back to the id DESC tiebreak.
     now = datetime.now().astimezone().isoformat(timespec="milliseconds")
     try:
         with _connection() as connection:
