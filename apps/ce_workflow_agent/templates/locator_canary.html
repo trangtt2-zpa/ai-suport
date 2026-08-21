@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Locator Canary — CE Agent{% endblock %}
+{% block content %}
+<div class="notes-heading">
+  <div>
+    <h1>Locator Canary</h1>
+    <p class="muted">Kiểm tra độc lập xem 5 trang CS Tool chính còn hiển thị đúng anchor mà mỗi
+      module automation mong đợi hay không — không ảnh hưởng tới regression case thật, không tự
+      sửa selector.</p>
+  </div>
+</div>
+
+<div class="card" id="locator-canary-section">
+  <button class="btn" id="locator-canary-run-btn" type="button" onclick="runLocatorCanary()">▶ Chạy kiểm tra</button>
+  <p id="locator-canary-collapsed-message" class="muted" style="display:none; margin-top:12px;"></p>
+  <table style="margin-top:16px; width:100%; border-collapse:collapse;">
+    <thead>
+      <tr style="text-align:left; border-bottom:1px solid var(--border);">
+        <th style="padding:6px 8px;">Module</th>
+        <th style="padding:6px 8px;">URL</th>
+        <th style="padding:6px 8px;">Trạng thái</th>
+        <th style="padding:6px 8px;">Chi tiết</th>
+        <th style="padding:6px 8px;">Thời gian (ms)</th>
+      </tr>
+    </thead>
+    <tbody id="locator-canary-results-body">
+      <tr><td colspan="5" class="muted" style="padding:6px 8px;">Chưa chạy lần nào.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+function canaryStatusBadge(status) {
+  const map = {
+    ok: ['✅ OK', 'var(--success-soft)', 'var(--success)'],
+    drift: ['❌ Drift', 'var(--danger-soft)', 'var(--danger)'],
+    not_logged_in: ['⚠️ Chưa đăng nhập', 'var(--border)', 'var(--muted)'],
+    error: ['❌ Lỗi', 'var(--danger-soft)', 'var(--danger)'],
+  };
+  const [text, bg, color] = map[status] || ['? Không rõ', 'var(--border)', 'var(--muted)'];
+  return `<span class="tc-status" style="font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:${bg}; color:${color}; white-space:nowrap">${text}</span>`;
+}
+
+function startCanaryLoading() {
+  return window.CELoading?.start({
+    containerId: 'locator-canary-section',
+    message: 'Đang kiểm tra 5 trang CS Tool…',
+    cancelLabel: 'Hủy kiểm tra',
+  });
+}
+function finishCanaryLoading(handle) {
+  window.CELoading?.finish(handle);
+}
+
+async function runLocatorCanary() {
+  const loadingHandle = startCanaryLoading();
+  try {
+    const res = await fetch('/tools/locator-canary/run', {
+      method: 'POST',
+      signal: loadingHandle?.signal,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+
+    const messageEl = document.getElementById('locator-canary-collapsed-message');
+    if (data.collapsed) {
+      messageEl.textContent = data.message;
+      messageEl.style.display = 'block';
+    } else {
+      messageEl.style.display = 'none';
+    }
+
+    const tbody = document.getElementById('locator-canary-results-body');
+    tbody.innerHTML = data.results.map(r => `
+      <tr>
+        <td style="padding:6px 8px;">${r.name}</td>
+        <td style="padding:6px 8px;">${r.url}</td>
+        <td style="padding:6px 8px;">${canaryStatusBadge(r.status)}</td>
+        <td style="padding:6px 8px;">${r.detail || ''}</td>
+        <td style="padding:6px 8px;">${r.elapsed_ms}</td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      alert('Lỗi khi chạy kiểm tra: ' + e.message);
+    }
+  } finally {
+    finishCanaryLoading(loadingHandle);
+  }
+}
+</script>
+{% endblock %}
