@@ -54,6 +54,11 @@
           <a href="/features/freeze-balance" class="{{ 'active' if slug == 'freeze-balance' }}" data-loading-link>Phong tỏa số dư</a>
           <a href="/features/money-recovery" class="{{ 'active' if slug == 'money-recovery' }}" data-loading-link>Thu hồi tiền</a>
           <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}" data-loading-link>TPE - Thông tin giao dịch</a>
+          <a href="/tc-requests" class="{{ 'active' if section == 'tc-requests' }}"
+             data-loading-link data-loading-message="Đang mở TC Requests…">
+            TC Requests
+            <span class="sidenav-new-badge">NEW</span>
+          </a>
           <span class="sidenav-sublabel">Inapp</span>
           <a href="/features/submit-ticket" class="{{ 'active' if slug == 'submit-ticket' }}" data-loading-link>Submit ticket</a>
           <a href="/features/chatbot" class="{{ 'active' if slug == 'chatbot' }}" data-loading-link>Chatbot</a>
@@ -102,11 +107,6 @@
              data-loading-link data-loading-message="Đang mở Notes…">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M5 3.5h8.5A1.5 1.5 0 0 1 15 5v10.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-11a1 1 0 0 1 .5-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 7h5.5M7 10h5.5M7 13h3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
             Notes
-          </a>
-          <a href="/tc-requests" class="{{ 'active' if section == 'tc-requests' }}"
-             data-loading-link data-loading-message="Đang mở TC Requests…">
-            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M4 5.5h12M4 10h12M4 14.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-            TC Requests
           </a>
         </div>
 
