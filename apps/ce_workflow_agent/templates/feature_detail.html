@@ -269,6 +269,9 @@
       {% endif %}
     </div>
     <div class="muted" style="font-size:11px; margin-top:4px; text-align:right">Lần chạy gần nhất: <span id="tc-lastrun-{{ tc.id }}">Chưa chạy lần nào</span></div>
+    {% if tc.staleness %}
+    <div id="tc-staleness-{{ tc.id }}" class="{% if not tc.staleness.stale %}muted{% endif %}" style="font-size:11px; margin-top:2px; text-align:right{% if tc.staleness.stale %}; color:var(--warn){% endif %}">{% if tc.staleness.stale %}⚠️ {% endif %}Verify thật lần cuối: {{ tc.staleness.verified }}{% if tc.staleness.stale %} ({{ tc.staleness.days_since }} ngày trước) — có thể đã lỗi thời{% endif %}</div>
+    {% endif %}
     <div id="tc-body-{{ tc.id }}" style="display:none">
     <table style="margin-top:10px; font-size:13px">
       <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Test Data</td><td style="border:none">

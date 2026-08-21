@@ -70,5 +70,15 @@ class GroupedRegressionCasesStalenessTest(unittest.TestCase):
             self.assertIn("staleness", tc)
 
 
+class FeatureDetailStalenessTemplateTest(unittest.TestCase):
+    def test_template_renders_staleness_line_conditionally(self):
+        template = (APP_DIR / "templates" / "feature_detail.html").read_text(encoding="utf-8")
+        self.assertIn("{% if tc.staleness %}", template)
+        self.assertIn("tc.staleness.verified", template)
+        self.assertIn("tc.staleness.stale", template)
+        self.assertIn("tc.staleness.days_since", template)
+        self.assertIn("var(--warn)", template)
+
+
 if __name__ == "__main__":
     unittest.main()
