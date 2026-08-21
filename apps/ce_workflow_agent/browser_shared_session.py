@@ -126,6 +126,8 @@ class _SharedBrowser:
             return
         async with self._lock:
             try:
+                if self.context:
+                    await self.context.tracing.stop()
                 if self.browser:
                     await self.browser.close()
                 if self.playwright:
