@@ -2877,6 +2877,7 @@ REGRESSION_CASES = {
     "user-query": [
         {
             "id": "TC-01",
+            "verified": "2026-08-11",
             "summary": "Tra cứu profile cơ bản thành công theo ZALOPAY_ID cho 1 user ngẫu nhiên",
             "highlight": "ZALOPAY_ID",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -2953,6 +2954,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-02",
+            "verified": "2026-07-31",
             "summary": "Tra cứu profile thành công theo \"Số giấy tờ\" cho 1 user ngẫu nhiên",
             "highlight": "Số giấy tờ",
             "pre_condition": "Cần biết trước số giấy tờ (CCCD/VNeID) của user test — lấy từ field "
@@ -3014,6 +3016,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-04",
+            "verified": "2026-08-11",
             "summary": "Tra cứu profile thành công theo Số điện thoại cho 1 user ngẫu nhiên",
             "highlight": "Số điện thoại",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -3047,6 +3050,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-05",
+            "verified": "2026-08-11",
             "summary": "Tra cứu profile thành công theo Số điện thoại Zalo cho 1 user ngẫu nhiên",
             "highlight": "Số điện thoại Zalo",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -3082,6 +3086,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-06",
+            "verified": "2026-08-11",
             "summary": "Tra cứu profile thành công theo ZALO_ID cho 1 user ngẫu nhiên",
             "highlight": "ZALO_ID",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -3116,6 +3121,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-07",
+            "verified": "2026-08-11",
             "summary": "Tạo yêu cầu Khóa/Mở khóa tài khoản thành công cho 1 user",
             "highlight": "Tạo yêu cầu",
             "pre_condition": "1 account Zalopay đã có sẵn — LƯU Ý KHÁC TC-01..06: đây là hành "
@@ -3156,6 +3162,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-08",
+            "verified": "2026-08-11",
             "summary": "Đánh dấu và bỏ đánh dấu 'Nghi ngờ gian lận' thành công cho 1 user",
             "highlight": "Nghi ngờ gian lận",
             "pre_condition": "1 account Zalopay đã có sẵn — LƯU Ý KHÁC TC-01..06: đây là hành "
@@ -3198,6 +3205,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-09",
+            "verified": "2026-08-11",
             "summary": "Khóa và mở khóa dịch vụ tài chính MMF thành công cho 1 user",
             "highlight": "MMF",
             "pre_condition": "1 account Zalopay đã có sẵn sản phẩm tài chính MMF — LƯU Ý KHÁC "
@@ -3237,6 +3245,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-10",
+            "verified": "2026-08-11",
             "summary": "Bấm Device ID trong 'Hoạt động' mở tab mới hiển thị đúng list hoạt động",
             "highlight": "Hoạt động",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -3271,6 +3280,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-11",
+            "verified": "2026-08-11",
             "summary": "Lọc danh sách 'Yêu cầu' theo Yêu cầu/UserId/Trạng thái trả đúng kết quả",
             "highlight": "Yêu cầu",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -3316,6 +3326,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-12",
+            "verified": "2026-08-12",
             "summary": "Khóa/mở tài khoản hàng loạt qua upload file Excel thành công",
             "highlight": "Mở/Khóa hàng loạt",
             "pre_condition": "Cần sẵn 1 file Excel liệt kê userID/actionType/description (mặc "
@@ -3353,6 +3364,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-13",
+            "verified": "2026-08-12",
             "summary": "Tạo yêu cầu khóa/mở tài khoản MMF hàng loạt qua upload file thành công",
             "highlight": "SDSL hàng loạt",
             "pre_condition": "Cần sẵn 1 file Excel liệt kê userID cần khóa/mở MMF (mặc định "
@@ -3386,6 +3398,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-14",
+            "verified": "2026-08-12",
             "summary": "Hậu kiểm KYC 'Đạt' cho 1 hồ sơ tại 'Yêu cầu định danh'",
             "highlight": "Yêu cầu định danh",
             "pre_condition": "LƯU Ý QUAN TRỌNG KHÁC MỌI TC KHÁC: đây là hành động GHI thật trên "
@@ -3449,6 +3462,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-15",
+            "verified": "2026-08-12",
             "summary": "Hậu kiểm KYC 'Không đạt' cho 1 hồ sơ tại 'Cập nhật định danh'",
             "highlight": "Cập nhật định danh",
             "pre_condition": "LƯU Ý QUAN TRỌNG KHÁC MỌI TC KHÁC: cùng tính chất TC-14 nhưng ở "
@@ -3511,6 +3525,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-16",
+            "verified": "2026-08-12",
             "summary": "Hậu kiểm Face Authen 'Accept' cho dòng cuối trong danh sách",
             "highlight": "Face Authen",
             "pre_condition": "LƯU Ý QUAN TRỌNG như TC-14/15: hành động GHI thật trên hồ sơ Face "
@@ -3575,6 +3590,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-17",
+            "verified": "2026-08-14",
             "summary": "Tạo yêu cầu Reset Mật khẩu thanh toán qua menu Yêu cầu, query lại và Xử lý",
             "highlight": "Reset Mật khẩu thanh toán",
             "pre_condition": "LƯU Ý KHÁC TC-07: đây là hành động GHI thật, tạo THẲNG từ tab "
@@ -3623,6 +3639,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-18",
+            "verified": "2026-08-14",
             "summary": "Tạo yêu cầu Reset Profile Level qua menu Yêu cầu, query lại và Xử lý",
             "highlight": "Reset Profile Level",
             "pre_condition": "LƯU Ý KHÁC TC-07: đây là hành động GHI thật, tạo THẲNG từ tab "
@@ -3664,6 +3681,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-19",
+            "verified": "2026-08-14",
             "summary": "Tạo yêu cầu Reset KYC qua menu Yêu cầu, query lại và Xử lý",
             "highlight": "Reset KYC",
             "pre_condition": "LƯU Ý KHÁC TC-07: đây là hành động GHI thật, tạo THẲNG từ tab "
