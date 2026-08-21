@@ -1,13 +1,18 @@
 """Playwright chunked-trace helper dùng chung cho mọi module browser_*.py. Lưu 1 đoạn trace
 (`tracing.start_chunk`/`stop_chunk`) CHỈ khi action thất bại — khớp chính sách debug dump
 _debug_*.png/html hiện có (không tốn disk cho các lần chạy pass). Dùng chunk thay vì
-tracing.start()/stop() toàn context vì browser_outapp.py/browser_userquery.py dùng CHUNG 1
-BrowserContext qua browser_shared_session.py — 2 module không thể mỗi bên tự start()/stop()
-toàn context mà không đè lên nhau. Xem spec:
+tracing.start()/stop() toàn context vì cả 5 module browser_*.py dùng CHUNG 1 BrowserContext qua
+browser_shared_session.py — nhiều module không thể mỗi bên tự start()/stop() toàn context mà
+không đè lên nhau. Xem spec:
 docs/superpowers/specs/2026-08-20-browser-automation-tracing-design.md.
 
 `context.tracing.start(...)` (khởi động tracing tổng, chỉ gọi 1 lần khi tạo context) là trách
 nhiệm của từng module/browser_shared_session.py, KHÔNG nằm trong helper này.
+
+GIỚI HẠN ĐÃ BIẾT: chunking giảm nhưng không loại bỏ hoàn toàn rủi ro va chạm nếu 2 request thật
+cùng lúc chạm context dùng chung — 1 trace lưu ra có thể lẫn event của action khác đang chạy
+song song. Không ảnh hưởng tới đúng/sai của action (mọi lỗi tracing đều bị nuốt), chỉ ảnh hưởng
+độ tin cậy của trace lúc debug.
 """
 
 import asyncio
