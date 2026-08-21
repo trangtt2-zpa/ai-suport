@@ -6,6 +6,22 @@
   <title>{% block title %}CE Agent{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <script>
+    window.CEDialog = {
+      open(id) {
+        const dialog = document.getElementById(id);
+        if (!dialog || dialog.open) return;
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.setAttribute('open', '');
+      },
+      close(id) {
+        const dialog = document.getElementById(id);
+        if (!dialog || !dialog.open) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
+    };
+  </script>
 </head>
 <body>
 {% if user %}
@@ -33,10 +49,10 @@
         <div class="sidenav-group">
           <span class="sidenav-label">Main Features</span>
           <span class="sidenav-sublabel">CSTool</span>
+          <a href="/features/user-query" class="{{ 'active' if slug == 'user-query' }}" data-loading-link>Thông tin tài khoản</a>
           <a href="/features/outapp-ticket" class="{{ 'active' if slug == 'outapp-ticket' }}" data-loading-link>Quản lý chứng từ</a>
           <a href="/features/freeze-balance" class="{{ 'active' if slug == 'freeze-balance' }}" data-loading-link>Phong tỏa số dư</a>
           <a href="/features/money-recovery" class="{{ 'active' if slug == 'money-recovery' }}" data-loading-link>Thu hồi tiền</a>
-          <a href="/features/user-query" class="{{ 'active' if slug == 'user-query' }}" data-loading-link>Thông tin tài khoản</a>
           <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}" data-loading-link>TPE - Thông tin giao dịch</a>
           <span class="sidenav-sublabel">Inapp</span>
           <a href="/features/submit-ticket" class="{{ 'active' if slug == 'submit-ticket' }}" data-loading-link>Submit ticket</a>
@@ -71,6 +87,30 @@
              data-loading-link data-loading-message="Đang mở Test Design…">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M6 3.5h8L15.5 6v10.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 9.5 9 11l3.5-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Test Design
+          </a>
+          <a href="/data-test" class="{{ 'active' if section == 'data-test' }}"
+             data-loading-link data-loading-message="Đang mở Data Test…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M7 3.5h6v3.2c0 .5.15.98.44 1.38l3.2 4.4c.9 1.24.01 2.97-1.52 2.97H4.88c-1.53 0-2.42-1.73-1.52-2.97l3.2-4.4c.29-.4.44-.88.44-1.38V3.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.5 12h9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            Data Test
+          </a>
+          <a href="/notes" class="{{ 'active' if section == 'notes' }}"
+             data-loading-link data-loading-message="Đang mở Notes…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M5 3.5h8.5A1.5 1.5 0 0 1 15 5v10.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-11a1 1 0 0 1 .5-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 7h5.5M7 10h5.5M7 13h3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            Notes
+          </a>
+        </div>
+
+        <div class="sidenav-group">
+          <span class="sidenav-label">Reference</span>
+          <a href="/test-plan" class="{{ 'active' if section == 'test-plan' }}"
+             data-loading-link data-loading-message="Đang mở Generate Test Plan…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M5 3.5h7l3 3v10H5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 3.5v3h3M7.5 10h5M7.5 13h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            Generate Test Plan
+          </a>
+          <a href="/qc-report" class="{{ 'active' if section == 'qc-report' }}"
+             data-loading-link data-loading-message="Đang mở QC Report Automation…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M4 3.5h12v13H4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="m7 10 2 2 4-4M7 6.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            QC Report Automation
           </a>
         </div>
       </nav>
@@ -474,6 +514,20 @@
           showRequestMessage(`Không thể hoàn tất yêu cầu: ${error.message}. Vui lòng thử lại.`);
         }
       }
+    });
+
+    // 2 handler ở trên (click link / submit form) đều điều hướng bằng pushState() +
+    // document.write() thay vì navigate thật, để giữ hiệu ứng loading mượt — nhưng KHÔNG có
+    // handler nào lắng nghe "popstate" (nút Back/Forward thật của trình duyệt). Hệ quả thật gặp:
+    // URL bar đổi đúng khi bấm Back, nhưng DOM hiển thị vẫn là trang TRƯỚC ĐÓ (document.write
+    // cũ), không khớp URL — vd rời "Thông tin tài khoản" sang "Quản lý chứng từ" rồi bấm Back,
+    // URL về đúng /features/user-query nhưng DOM vẫn là trang "Quản lý chứng từ" (2 trang dùng
+    // CHUNG template feature_detail.html nên nhiều id trùng nhau như "tc-status-TC-04", khiến
+    // lỗi này rất dễ bị hiểu lầm thành "kết quả bị mất" trong khi thực chất đang xem NHẦM trang).
+    // Fix: buộc navigate LẠI THẬT (reload) khi có popstate, đảm bảo DOM luôn khớp URL — đánh đổi
+    // mất hiệu ứng loading mượt lúc bấm Back/Forward, nhưng đây là lúc bắt buộc phải đúng.
+    window.addEventListener('popstate', () => {
+      window.location.reload();
     });
   })();
 </script>
