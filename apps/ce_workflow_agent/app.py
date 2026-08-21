@@ -4153,7 +4153,7 @@ def _regression_case_staleness(tc):
     except ValueError:
         return None  # ngày khai tay sai định dạng — không hiện badge, không làm sập cả trang feature
     return {
-        "verified": verified,
+        "verified": verified_date.isoformat(),
         "days_since": days_since,
         "stale": days_since > REGRESSION_STALENESS_DAYS,
     }

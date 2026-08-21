@@ -46,6 +46,13 @@ class RegressionCaseStalenessTest(unittest.TestCase):
         self.assertEqual(result["days_since"], 60)
         self.assertFalse(result["stale"])
 
+    def test_verified_date_normalized_to_canonical_iso_format(self):
+        verified_date = date.today() - timedelta(days=10)
+        non_canonical = verified_date.strftime("%Y%m%d")  # vd "20260801", không có gạch ngang
+        tc = {"id": "TC-01", "automated": True, "verified": non_canonical}
+        result = webapp._regression_case_staleness(tc)
+        self.assertEqual(result["verified"], verified_date.isoformat())
+
     def test_none_when_verified_date_malformed(self):
         """A hand-typed 'verified' date that isn't valid ISO-8601 (wrong month, wrong
         separator, stray whitespace, ...) must degrade to no badge, never raise — this
