@@ -37,14 +37,30 @@ class BrowserUserQueryError(Exception):
 _session = shared_session.make_session("userquery")
 
 
+async def _navigate_to_user_query(page):
+    """Click qua menu thật từ trang gốc CS Tool tới Thông tin tài khoản — giống cách 1 operator
+    thật vào tay, thay vì goto() thẳng deep-link. Verify sống 2026-08-22: "Phong toả & Thu hồi"
+    là 1 group mà text chứa cả substring "Thu hồi" của item con ở feature khác — LUÔN dùng
+    exact=True, non-exact match có thể trúng nhầm header group (đóng lại group thay vì mở đúng
+    item)."""
+    await page.get_by_text("TÀI KHOẢN", exact=True).first.click()
+    await page.wait_for_timeout(500)
+    await page.get_by_text("Thông tin", exact=True).first.click()
+
+
 async def _ensure_logged_in(page):
-    """Điều hướng tới trang Thông tin tài khoản; nếu session hết hạn thì lái qua Login +
-    account picker. QUAN TRỌNG (verify thật 2026-07-31): sau khi login xong, trang redirect về
-    URL GỐC CS Tool (`.../v4`) — KHÔNG tự quay lại đúng deep-link như Out-App Ticket/Freeze
-    Balance/Money Recovery. Phải tự `goto()` lại URL đích, lặp lại tối đa 15 lần x 20s (~5 phút)
-    để chờ user thao tác Face/PIN/security key xong rồi mới goto lại thành công."""
-    await page.goto(USER_QUERY_CS_URL, wait_until="load")
+    """Điều hướng tới trang Thông tin tài khoản qua menu thật (xem _navigate_to_user_query());
+    nếu session hết hạn thì lái qua Login + account picker. QUAN TRỌNG (verify thật 2026-07-31):
+    sau khi login xong, trang có thể redirect về URL GỐC CS Tool (`.../v4`) — phải tự `goto()`
+    lại trang gốc rồi click qua menu lần nữa, lặp lại tối đa 15 lần x 20s (~5 phút) để chờ user
+    thao tác Face/PIN/security key xong.
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry này (click lại sau khi login lại) chỉ được thiết kế
+    theo đúng logic cũ, CHƯA verify sống được (không chủ động làm hết hạn session hiện tại để
+    test) — cần verify lần đăng nhập lại tự nhiên tiếp theo."""
+    await page.goto(CS_ROOT_URL, wait_until="load")
     try:
+        await _navigate_to_user_query(page)
         await page.locator('[id="type"]').wait_for(timeout=4000)
         return
     except Exception:
@@ -67,12 +83,13 @@ async def _ensure_logged_in(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
+            await _navigate_to_user_query(page)
             await page.locator('[id="type"]').wait_for(timeout=20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(USER_QUERY_CS_URL, wait_until="load", timeout=10000)
+                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
