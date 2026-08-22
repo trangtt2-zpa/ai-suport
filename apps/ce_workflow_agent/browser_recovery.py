@@ -53,9 +53,28 @@ def _field_id(field):
     return f"{MODAL_FORM_NAME}_{field}"
 
 
+async def _navigate_to_money_recovery(page):
+    """Click qua menu thật từ trang gốc CS Tool tới Thu hồi tiền. Verify sống 2026-08-22:
+    "Phong toả & Thu hồi" là 1 group cần expand trước — group header text CHỨA substring
+    "Thu hồi" của chính item con này, nên click item con PHẢI exact=True (non-exact trúng nhầm
+    header, đóng lại group thay vì mở đúng item) — xem
+    browser_userquery.py._navigate_to_user_query() cho chi tiết bug thật gặp."""
+    await page.get_by_text("Phong toả & Thu hồi", exact=True).first.click()
+    await page.wait_for_timeout(500)
+    await page.get_by_text("Thu hồi", exact=True).first.click()
+
+
 async def _ensure_logged_in(page):
-    await page.goto(MONEY_RECOVERY_CS_URL, wait_until="domcontentloaded")
+    """Điều hướng tới trang Thu hồi tiền qua menu thật (xem _navigate_to_money_recovery()); nếu
+    session hết hạn thì lái qua Login + account picker. Đổi 2026-08-22: thêm vòng lặp
+    poll+goto-root-lại (trước đây chỉ chờ 1 lần rồi hard-fail) — cùng lý do đồng nhất với
+    browser_freeze.py.
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
+    browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    await page.goto(CS_ROOT_URL, wait_until="domcontentloaded")
     try:
+        await _navigate_to_money_recovery(page)
         await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=5000)
         return
     except Exception:
@@ -75,22 +94,31 @@ async def _ensure_logged_in(page):
     except Exception:
         pass
 
-    try:
-        await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=LOGIN_WAIT_TIMEOUT_MS)
-    except Exception as e:
-        debug_dir = Path(__file__).resolve().parent
-        current_url = "unknown"
+    deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
+    for _ in range(deadline_polls):
         try:
-            current_url = page.url
-            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
-            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+            await _navigate_to_money_recovery(page)
+            await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=20000)
+            await _session.save_state()
+            return
         except Exception:
-            pass
-        raise BrowserRecoveryError(
-            "Không thấy màn hình Thu hồi tiền sau khi chờ đăng nhập — kiểm tra lại URL CS Tool / "
-            f"thao tác đăng nhập trong cửa sổ vừa mở. URL hiện tại khi timeout: {current_url}"
-        ) from e
-    await _session.save_state()
+            try:
+                await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
+            except Exception:
+                pass
+
+    debug_dir = Path(__file__).resolve().parent
+    current_url = "unknown"
+    try:
+        current_url = page.url
+        await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+        (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+    except Exception:
+        pass
+    raise BrowserRecoveryError(
+        "Không thấy màn hình Thu hồi tiền sau khi chờ đăng nhập — kiểm tra lại URL CS Tool / "
+        f"thao tác đăng nhập trong cửa sổ vừa mở. URL hiện tại khi timeout: {current_url}"
+    )
 
 
 async def _select_by_index(page, field_id, index):
