@@ -57,11 +57,15 @@ async def _navigate_to_money_recovery(page):
     """Click qua menu thật từ trang gốc CS Tool tới Thu hồi tiền. Verify sống 2026-08-22:
     "Phong toả & Thu hồi" là 1 group cần expand trước — group header text CHỨA substring
     "Thu hồi" của chính item con này, nên click item con PHẢI exact=True (non-exact trúng nhầm
-    header, đóng lại group thay vì mở đúng item) — xem
-    browser_userquery.py._navigate_to_user_query() cho chi tiết bug thật gặp."""
-    await page.get_by_text("Phong toả & Thu hồi", exact=True).first.click()
-    await page.wait_for_timeout(500)
-    await page.get_by_text("Thu hồi", exact=True).first.click()
+    header, đóng lại group thay vì mở đúng item — đây là ví dụ THẬT gặp phải của bug này). Kiểm
+    tra leaf đã hiển thị sẵn trước khi bấm group header — group có thể đã mở sẵn từ 1 lần gọi
+    trước trong cùng tab/session (vd retry loop gọi lại hàm này), bấm lại group header lúc đó sẽ
+    ĐÓNG group thay vì mở (không idempotent), khiến click leaf kế tiếp thất bại."""
+    leaf = page.get_by_text("Thu hồi", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("Phong toả & Thu hồi", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
 
 
 async def _ensure_logged_in(page):
@@ -94,6 +98,7 @@ async def _ensure_logged_in(page):
     except Exception:
         pass
 
+    last_error = None
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
@@ -101,7 +106,8 @@ async def _ensure_logged_in(page):
             await page.get_by_role("button", name="Tạo yêu cầu", exact=True).wait_for(timeout=20000)
             await _session.save_state()
             return
-        except Exception:
+        except Exception as e:
+            last_error = e
             try:
                 await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
             except Exception:
@@ -118,7 +124,7 @@ async def _ensure_logged_in(page):
     raise BrowserRecoveryError(
         "Không thấy màn hình Thu hồi tiền sau khi chờ đăng nhập — kiểm tra lại URL CS Tool / "
         f"thao tác đăng nhập trong cửa sổ vừa mở. URL hiện tại khi timeout: {current_url}"
-    )
+    ) from last_error
 
 
 async def _select_by_index(page, field_id, index):

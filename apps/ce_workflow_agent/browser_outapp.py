@@ -122,12 +122,13 @@ async def _navigate_to_outapp_ticket(page):
     2026-08-22: nút search không có aria-label/tên accessible nào để chọn theo — nó là nút
     icon-only THỨ 2 trong header (nút đầu là icon help/chat), chọn theo index đã verify ổn
     định. Kết quả search hiện đúng text "Outapp - Quản lý chứng từ" — exact=True để tránh khớp
-    nhầm kết quả khác."""
-    await page.locator("header button.ant-btn-icon-only").nth(1).click()
+    nhầm kết quả khác. Ô nhập tìm kiếm scope vào `.ant-modal` (không phải input:visible toàn
+    trang) — tránh trúng nhầm 1 input visible khác nếu trang gốc render sẵn."""
+    await page.locator("header button.ant-btn-icon-only").nth(1).click(timeout=5000)
     await page.wait_for_timeout(500)
-    await page.locator("input:visible").first.fill("chứng từ")
+    await page.locator(".ant-modal input:visible").first.fill("chứng từ")
     await page.wait_for_timeout(800)
-    await page.get_by_text("Outapp - Quản lý chứng từ", exact=True).first.click()
+    await page.get_by_text("Outapp - Quản lý chứng từ", exact=True).first.click(timeout=5000)
 
 
 async def _ensure_logged_in(page):

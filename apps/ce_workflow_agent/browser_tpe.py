@@ -34,10 +34,15 @@ async def _navigate_to_tpe(page):
     """Click qua menu thật từ trang gốc CS Tool tới TPE - Thông tin giao dịch. Verify sống
     2026-08-22: "Thông tin giao dịch" là 1 group cần expand trước, item con thật tên đúng
     "TPE - Thông tin giao dịch" (khớp y hệt title dùng ở MAIN_FEATURES trong app.py) — luôn
-    exact=True, xem browser_userquery.py._navigate_to_user_query() cho lý do."""
-    await page.get_by_text("Thông tin giao dịch", exact=True).first.click()
-    await page.wait_for_timeout(500)
-    await page.get_by_text("TPE - Thông tin giao dịch", exact=True).first.click()
+    exact=True, xem browser_recovery.py._navigate_to_money_recovery() cho lý do. Kiểm tra leaf đã
+    hiển thị sẵn trước khi bấm group header — group có thể đã mở sẵn từ 1 lần gọi trước trong
+    cùng tab/session (vd retry loop gọi lại hàm này), bấm lại group header lúc đó sẽ ĐÓNG group
+    thay vì mở (không idempotent), khiến click leaf kế tiếp thất bại."""
+    leaf = page.get_by_text("TPE - Thông tin giao dịch", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("Thông tin giao dịch", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
 
 
 async def _ensure_logged_in(page):

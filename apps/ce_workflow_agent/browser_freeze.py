@@ -49,10 +49,15 @@ async def _navigate_to_freeze_balance(page):
     """Click qua menu thật từ trang gốc CS Tool tới Phong tỏa số dư (Đóng băng số dư). Verify
     sống 2026-08-22: "Phong toả & Thu hồi" là 1 group cần expand trước — group header text CHỨA
     substring "Thu hồi" (của item con Money Recovery), nên mọi click ở đây PHẢI exact=True, xem
-    browser_userquery.py._navigate_to_user_query() cho chi tiết bug thật gặp."""
-    await page.get_by_text("Phong toả & Thu hồi", exact=True).first.click()
-    await page.wait_for_timeout(500)
-    await page.get_by_text("Đóng băng số dư", exact=True).first.click()
+    browser_recovery.py._navigate_to_money_recovery() cho chi tiết bug thật gặp. Kiểm tra leaf đã
+    hiển thị sẵn trước khi bấm group header — group có thể đã mở sẵn từ 1 lần gọi trước trong
+    cùng tab/session (vd retry loop gọi lại hàm này), bấm lại group header lúc đó sẽ ĐÓNG group
+    thay vì mở (không idempotent), khiến click leaf kế tiếp thất bại."""
+    leaf = page.get_by_text("Đóng băng số dư", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("Phong toả & Thu hồi", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
 
 
 async def _ensure_logged_in(page):

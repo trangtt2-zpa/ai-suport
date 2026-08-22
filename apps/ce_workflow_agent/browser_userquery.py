@@ -40,12 +40,17 @@ _session = shared_session.make_session("userquery")
 async def _navigate_to_user_query(page):
     """Click qua menu thật từ trang gốc CS Tool tới Thông tin tài khoản — giống cách 1 operator
     thật vào tay, thay vì goto() thẳng deep-link. Verify sống 2026-08-22: "Phong toả & Thu hồi"
-    là 1 group mà text chứa cả substring "Thu hồi" của item con ở feature khác — LUÔN dùng
+    là 1 group mà text chứa cả substring "Thu hồi" của item con ở feature khác (xem
+    browser_recovery.py._navigate_to_money_recovery() cho ví dụ THẬT gặp bug này) — LUÔN dùng
     exact=True, non-exact match có thể trúng nhầm header group (đóng lại group thay vì mở đúng
-    item)."""
-    await page.get_by_text("TÀI KHOẢN", exact=True).first.click()
-    await page.wait_for_timeout(500)
-    await page.get_by_text("Thông tin", exact=True).first.click()
+    item). Kiểm tra leaf đã hiển thị sẵn trước khi bấm group header — group có thể đã mở sẵn từ 1
+    lần gọi trước trong cùng tab/session (vd retry loop gọi lại hàm này), bấm lại group header
+    lúc đó sẽ ĐÓNG group thay vì mở (không idempotent), khiến click leaf kế tiếp thất bại."""
+    leaf = page.get_by_text("Thông tin", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("TÀI KHOẢN", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
 
 
 async def _ensure_logged_in(page):
