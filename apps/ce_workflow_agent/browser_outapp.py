@@ -116,19 +116,37 @@ class _Session:
 _session = _Session()
 
 
+async def _navigate_to_outapp_ticket(page):
+    """Click qua UI thật từ trang gốc CS Tool tới Out-App Ticket — feature này KHÔNG có mục
+    riêng trong sidebar, chỉ tìm được qua search chung (icon 🔍 ở header). Verify sống
+    2026-08-22: nút search không có aria-label/tên accessible nào để chọn theo — nó là nút
+    icon-only THỨ 2 trong header (nút đầu là icon help/chat), chọn theo index đã verify ổn
+    định. Kết quả search hiện đúng text "Outapp - Quản lý chứng từ" — exact=True để tránh khớp
+    nhầm kết quả khác."""
+    await page.locator("header button.ant-btn-icon-only").nth(1).click()
+    await page.wait_for_timeout(500)
+    await page.locator("input:visible").first.fill("chứng từ")
+    await page.wait_for_timeout(800)
+    await page.get_by_text("Outapp - Quản lý chứng từ", exact=True).first.click()
+
+
 async def _ensure_logged_in(page):
-    """Điều hướng tới CS Tool; nếu chưa đăng nhập (session hết hạn — xảy ra ~hàng ngày), tự lái
-    qua bấm "Login" + chọn account trong picker (hoặc điền email nếu picker không hiện) — verify
-    thật 2026-07-29 các bước này tự động được, KHÔNG cần chính chủ. Chỉ còn lại đúng phần thật
-    sự cần user tự thao tác: Face/fingerprint/PIN/security key (và "Stay signed in?" nếu hiện).
+    """Điều hướng tới CS Tool qua menu/search thật (xem _navigate_to_outapp_ticket()); nếu chưa
+    đăng nhập (session hết hạn — xảy ra ~hàng ngày), tự lái qua bấm "Login" + chọn account
+    trong picker (hoặc điền email nếu picker không hiện) — verify thật 2026-07-29 các bước này
+    tự động được, KHÔNG cần chính chủ. Chỉ còn lại đúng phần thật sự cần user tự thao tác:
+    Face/fingerprint/PIN/security key (và "Stay signed in?" nếu hiện).
 
     QUAN TRỌNG (phát hiện 2026-08-11, giống browser_userquery.py/browser_tpe.py): sau khi user
     thao tác xong bước sinh trắc học, CS Tool CÓ THỂ redirect về URL GỐC thay vì quay lại đúng
-    deep-link `/apps/out_app_ticket` — chờ 1 lần duy nhất trên trang gốc đó thì nút "Tạo Link"
-    không bao giờ xuất hiện, treo tới hết LOGIN_WAIT_TIMEOUT_MS rồi lỗi ("đứng ở trang home").
-    Poll + tự `goto()` lại thay vì chỉ chờ 1 lần để chịu được cả 2 trường hợp."""
-    await page.goto(OUTAPP_TICKET_CS_URL, wait_until="domcontentloaded")
+    trang đích — poll + tự `goto()` lại trang gốc rồi click/search lại thay vì chỉ chờ 1 lần để
+    chịu được cả 2 trường hợp.
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
+    browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    await page.goto(CS_ROOT_URL, wait_until="domcontentloaded")
     try:
+        await _navigate_to_outapp_ticket(page)
         await page.get_by_role("button", name="Tạo Link").wait_for(timeout=5000)
         return  # đã đăng nhập sẵn (storage_state còn hiệu lực)
     except Exception:
@@ -156,12 +174,13 @@ async def _ensure_logged_in(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
+            await _navigate_to_outapp_ticket(page)
             await page.get_by_role("button", name="Tạo Link").wait_for(timeout=20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(OUTAPP_TICKET_CS_URL, wait_until="domcontentloaded", timeout=10000)
+                await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
             except Exception:
                 pass
 
