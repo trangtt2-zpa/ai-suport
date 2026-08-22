@@ -17,6 +17,7 @@ như trước, module A đóng browser trong lúc module B (dùng chung browser 
 làm gãy action của B giữa chừng."""
 
 import asyncio
+import os
 from pathlib import Path
 
 from playwright.async_api import async_playwright
@@ -71,8 +72,13 @@ class _SharedBrowser:
                 self.pages = {}
 
             self.playwright = await async_playwright().start()
+            # slow_mo: thêm 1 khoảng dừng nhỏ sau MỖI thao tác Playwright (click/fill/...) — theo
+            # yêu cầu người vận hành, để mắt thường theo dõi kịp từng action trên cửa sổ visible,
+            # không chỉ thấy kết quả cuối cùng đã xong. Chỉnh qua BROWSER_SLOW_MO_MS nếu cần
+            # nhanh/chậm hơn.
+            slow_mo_ms = int(os.getenv("BROWSER_SLOW_MO_MS", "300"))
             self.browser = await self.playwright.chromium.launch(
-                headless=False, args=["--start-maximized"]
+                headless=False, args=["--start-maximized"], slow_mo=slow_mo_ms
             )
             storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
             # accept_downloads=True cho MỌI module dùng chung (chỉ browser_userquery.py cần cho
