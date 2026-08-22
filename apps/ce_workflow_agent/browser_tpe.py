@@ -30,11 +30,26 @@ class BrowserTpeError(Exception):
 _session = shared_session.make_session("tpe")
 
 
+async def _navigate_to_tpe(page):
+    """Click qua menu thật từ trang gốc CS Tool tới TPE - Thông tin giao dịch. Verify sống
+    2026-08-22: "Thông tin giao dịch" là 1 group cần expand trước, item con thật tên đúng
+    "TPE - Thông tin giao dịch" (khớp y hệt title dùng ở MAIN_FEATURES trong app.py) — luôn
+    exact=True, xem browser_userquery.py._navigate_to_user_query() cho lý do."""
+    await page.get_by_text("Thông tin giao dịch", exact=True).first.click()
+    await page.wait_for_timeout(500)
+    await page.get_by_text("TPE - Thông tin giao dịch", exact=True).first.click()
+
+
 async def _ensure_logged_in(page):
-    """Giống browser_userquery.py._ensure_logged_in() — sau login CÓ THỂ bị redirect về URL
-    gốc CS Tool thay vì quay lại đúng deep-link, nên poll + tự goto() lại thay vì chỉ chờ 1 lần."""
-    await page.goto(TPE_CS_URL, wait_until="load")
+    """Giống browser_userquery.py._ensure_logged_in() — điều hướng qua menu thật (xem
+    _navigate_to_tpe()); sau login CÓ THỂ bị redirect về URL gốc CS Tool, nên poll + tự goto()
+    lại trang gốc rồi click qua menu lần nữa thay vì chỉ chờ 1 lần.
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
+    browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    await page.goto(CS_ROOT_URL, wait_until="load")
     try:
+        await _navigate_to_tpe(page)
         await page.get_by_role("button", name="Tìm kiếm", exact=True).wait_for(timeout=4000)
         return
     except Exception:
@@ -57,12 +72,13 @@ async def _ensure_logged_in(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
+            await _navigate_to_tpe(page)
             await page.get_by_role("button", name="Tìm kiếm", exact=True).wait_for(timeout=20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(TPE_CS_URL, wait_until="load", timeout=10000)
+                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
