@@ -54,8 +54,10 @@ OUTAPP_TICKET_CORE_URL=...      # owl-out-app-ticket-core base URL — "api" mod
 OUTAPP_TICKET_BFF_URL=...       # owl-out-app-ticket (BFF) base URL — "api" mode only, used for check-link
 OUTAPP_TICKET_SESSION_TOKEN=... # CS Tool session cookie (user_token) — "api" mode only
 CS_URL=...                      # CS Tool ROOT URL, shared by all 5 browser_*.py modules — "browser"
-                                 # mode only (defaults to QC). Each module appends its own hardcoded
-                                 # feature path on top of this (not env-configurable per feature).
+                                 # mode only (defaults to QC). Each module goes to this root page
+                                 # and clicks through the real CS Tool menu to reach its feature
+                                 # (not a hardcoded deep-link goto(), and not env-configurable per
+                                 # feature — see _navigate_to_<feature>() in each browser_*.py).
 OUTAPP_TICKET_TEST_ZNS_PHONE=... # SĐT nhận ZNS cho TC-01 — "browser" mode only, defaults to
                                  # "84388838362" (an existing test ticket's phone) if unset
 OUTAPP_TICKET_TEST_IMAGE_PATH=... # image file used for every document upload slot in the
@@ -140,6 +142,21 @@ Implementation notes:
 - Every module wraps its action in `asyncio.wait_for(..., timeout=300-360)` — a headed Chromium window that loses OS focus can make a Playwright action hang forever with no exception, which previously took a 40-minute stuck request to diagnose (`browser_outapp.py`'s Trust Thẻ case) before this guard existed.
 - On failure, every module's action (wrapped via `browser_trace.traced_action(...)`) also leaves a `_debug_<feature>_trace.zip` next to the existing screenshot/HTML dump — open it with `playwright show-trace apps/ce_workflow_agent/_debug_<feature>_trace.zip` for an action-by-action timeline (network, console, DOM snapshots), useful for exactly the kind of hang described above. Nothing is written on a successful run. See `docs/superpowers/specs/2026-08-20-browser-automation-tracing-design.md`.
 - **When adding a 6th module**: use the `automating-antd-apps` personal skill (`~/.claude/skills/automating-antd-apps/`) for the generic Playwright/antd exploration technique (locating antd Select by label instead of its auto-generated `rc_select_N` id, excluding hidden dropdown panels, `exact=True` on ambiguous button text, reading antd Descriptions per-container instead of zipping two lists) — that skill is intentionally generic/reusable and doesn't know about this repo. This section is the repo-specific half: wire the new module in as `browser_<feature>.py` that (1) imports `browser_shared_session` and (2) uses `shared_browser.get_page(name)` to get its own named tab in the shared browser (follow `browser_freeze.py` as your reference for the pattern), add a `REGRESSION_CASES` entry with `"automated": "single"`, add the `POST /features/{slug}/regression/{tc_id}/run` route, and add a "Verify qua browser automation thật (ngày) — ..." paragraph to that feature's `docs/features/*.md` documenting what the live DOM actually showed vs what the doc assumed.
+- **Entry navigation goes through the real CS Tool menu, not a deep-link `goto()`** — each
+  module's `_ensure_logged_in()` calls a module-local `_navigate_to_<feature>(page)` helper that
+  clicks from `CS_ROOT_URL` through the actual sidebar (or, for Out-App Ticket, the global search
+  modal — that feature has no sidebar entry) to reach the feature, the way a human operator
+  would, instead of `goto()`-ing a hardcoded path. A 6th module's helper needs its own click
+  sequence discovered the same way (live Playwright exploration against the real CS Tool root —
+  see `docs/superpowers/specs/2026-08-22-menu-navigation-design.md` for how the first 5 were
+  found). Verified live 2026-08-22: some CS Tool sidebar groups have header text that is a
+  *substring* of one of their own child items (`"Phong toả & Thu hồi"` contains `"Thu hồi"`) —
+  every click in a `_navigate_to_<feature>()` helper must use `exact=True`, or a non-exact match
+  can hit the group header instead of the intended leaf item and silently fail to navigate
+  anywhere. This is the same `automating-antd-apps` skill's `exact=True` guidance referenced
+  above, just discovered again at the sidebar-navigation level rather than button-click level.
+  Internal `page.goto()` calls elsewhere in a module (mid-action refresh/search, not the initial
+  entry point) are unaffected by this pattern — they stay as direct `goto()` calls.
 
 ### TC Request Queue (`/tc-requests`) — a backlog, not an automation pipeline
 
