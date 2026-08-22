@@ -3086,8 +3086,8 @@ REGRESSION_CASES = {
                     "key": "search",
                 },
                 {
-                    "step": "Kiểm tra UserID trong kết quả khớp đúng OUTAPP_TICKET_TEST_USER_ID",
-                    "expected": "UserID == OUTAPP_TICKET_TEST_USER_ID, xác nhận search theo field "
+                    "step": "Kiểm tra UserID trong kết quả khớp đúng 250505000000976",
+                    "expected": "UserID == 250505000000976, xác nhận search theo field "
                                 "khác vẫn ra đúng user",
                     "actual": "UserID dòng bảng khớp đúng 250505000000976",
                     "status": "pass",
@@ -3144,7 +3144,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
-                    "expected": "UserID trong kết quả == OUTAPP_TICKET_TEST_USER_ID",
+                    "expected": "UserID trong kết quả == 250505000000976",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3180,7 +3180,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
-                    "expected": "UserID trong kết quả == OUTAPP_TICKET_TEST_USER_ID",
+                    "expected": "UserID trong kết quả == 250505000000976",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3196,8 +3196,7 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
             "test_data": [
-                {"label": "Zalo ID", "value": "5646320553329780240 (Zalo ID thật của "
-                                                "OUTAPP_TICKET_TEST_USER_ID)"},
+                {"label": "Zalo ID", "value": "5646320553329780240 (Zalo ID thật của 250505000000976)"},
                 {"label": "Loại thông tin", "value": "ZALO_ID (khác ZALOPAY_ID ở TC-01)"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu, không cần sửa code (search_profile() đã
@@ -3215,7 +3214,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
-                    "expected": "UserID trong kết quả == OUTAPP_TICKET_TEST_USER_ID",
+                    "expected": "UserID trong kết quả == 250505000000976",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3231,10 +3230,10 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — LƯU Ý KHÁC TC-01..06: đây là hành "
                               "động GHI thật (tạo yêu cầu Khóa/Mở khóa tài khoản qua nút 'Tạo yêu "
                               "cầu' ở trang Thông tin tài khoản), không phải đọc thuần. Test tự "
-                              "khóa RỒI TỰ MỞ KHÓA LẠI ngay để trả OUTAPP_TICKET_TEST_USER_ID — "
+                              "khóa RỒI TỰ MỞ KHÓA LẠI ngay để trả 250505000000976 — "
                               "account DÙNG CHUNG với mọi TC khác — về trạng thái hoạt động.",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "UserId", "value": "250505000000976"},
                 {"label": "Lý do khóa", "value": "Khóa theo yêu cầu chủ ví Zalopay (Lí do khác gian lận)"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua create_account_request() (đã dùng
@@ -3273,9 +3272,9 @@ REGRESSION_CASES = {
                               "động GHI thật (đánh dấu/bỏ đánh dấu Nghi ngờ gian lận qua nút icon "
                               "ở góc phải header card 'Thông tin khách hàng', KHÔNG nằm trong "
                               "'Tạo yêu cầu'). Test tự đánh dấu RỒI TỰ BỎ ĐÁNH DẤU ngay để trả "
-                              "OUTAPP_TICKET_TEST_USER_ID về trạng thái bình thường.",
+                              "250505000000976 về trạng thái bình thường.",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "UserId", "value": "250505000000976"},
                 {"label": "Mô tả (nội dung ghi chú)", "value": "test"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua set_fraud_status() (mới thêm, gọi
@@ -3320,7 +3319,7 @@ REGRESSION_CASES = {
                               "đang ACTIVE) — test gọi 2 lần liên tiếp nên tự trả về đúng trạng "
                               "thái gốc bất kể bắt đầu từ LOCKED hay ACTIVE.",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "UserId", "value": "250505000000976"},
                 {"label": "Loại dịch vụ", "value": "MMF"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua toggle_mmf_lock() (mới thêm, gọi
@@ -3355,7 +3354,7 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "UserId", "value": "250505000000976"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu. Cột "Device ID" trong section "Hoạt
             # động" là link thật (target="_blank", href=/apps/device_log/<deviceId>) — mở tab
@@ -3374,7 +3373,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra ít nhất 1 dòng trong bảng khớp đúng UserID đang tra",
-                    "expected": "Có dòng UserID == OUTAPP_TICKET_TEST_USER_ID trong bảng",
+                    "expected": "Có dòng UserID == 250505000000976 trong bảng",
                     "actual": "Dòng TRANSACTION khớp đúng UserID 250505000000976",
                     "status": "pass",
                     "key": "run",
@@ -3392,7 +3391,7 @@ REGRESSION_CASES = {
                               "KHÁC trang tạo yêu cầu ở TC-07)",
             "test_data": [
                 {"label": "Yêu cầu", "value": "Mở khóa tài khoản"},
-                {"label": "Thông tin (UserId)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "Thông tin (UserId)", "value": "250505000000976"},
                 {"label": "Trạng thái", "value": "DONE"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua search_request_list() (mới thêm).
@@ -3437,7 +3436,7 @@ REGRESSION_CASES = {
                               "định ~/Downloads/auto_request_lock_unlookZLP.xlsx, đổi qua env "
                               "USER_QUERY_BULK_ACCOUNT_FILE nếu cần) — LƯU Ý KHÁC TC-07..09: đây "
                               "là hành động GHI HÀNG LOẠT thật, tác động MỌI userID có trong "
-                              "file, không chỉ OUTAPP_TICKET_TEST_USER_ID.",
+                              "file, không chỉ 250505000000976.",
             "test_data": [
                 {"label": "File upload", "value": "~/Downloads/auto_request_lock_unlookZLP.xlsx"},
             ],
@@ -3508,7 +3507,7 @@ REGRESSION_CASES = {
             "pre_condition": "LƯU Ý QUAN TRỌNG KHÁC MỌI TC KHÁC: đây là hành động GHI thật trên "
                               "hồ sơ eKYC THẬT của 1 KHÁCH HÀNG THẬT đang chờ hậu kiểm (dòng đầu "
                               "danh sách 'Yêu cầu định danh' tại TÀI KHOẢN > Hậu kiểm > Hậu Kiểm "
-                              "KYC, KHÔNG phải OUTAPP_TICKET_TEST_USER_ID) — đã xác nhận với "
+                              "KYC, KHÔNG phải 250505000000976) — đã xác nhận với "
                               "người vận hành trước khi thêm TC này. Danh sách đổi liên tục nên "
                               "mỗi lần chạy tác động 1 hồ sơ khác nhau.",
             "test_data": [
