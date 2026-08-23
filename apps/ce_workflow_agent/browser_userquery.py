@@ -2084,7 +2084,14 @@ async def review_face_authen_post_check(action="Accept", row_index=-1):
 
         query_table = page.locator(".ant-table").first
         query_rows = query_table.locator("tbody tr.ant-table-row")
-        await query_rows.first.wait_for(state="visible", timeout=10000)
+        # Cùng bug đã fix ở _do_review() dưới: danh sách thật có thể trống (0 dòng) — wait_for
+        # sẽ timeout 10s rồi ném lỗi thay vì để hàm này trả "passed": False như đã tính đúng ở
+        # dòng dưới. Bọc try/except để rơi xuống đúng logic "row_count == 0" hiện có, không phải
+        # crash sớm ở đây trước khi kịp tính "passed".
+        try:
+            await query_rows.first.wait_for(state="visible", timeout=10000)
+        except Exception:
+            pass
         row_count = await query_rows.count()
         return {
             "status_filter": "Chưa hậu kiểm", "row_count": row_count, "passed": row_count > 0,
@@ -2097,7 +2104,15 @@ async def review_face_authen_post_check(action="Accept", row_index=-1):
 
         table = page.locator(".ant-table").first
         rows = table.locator("tbody tr.ant-table-row")
-        await rows.first.wait_for(state="visible", timeout=10000)
+        # Verify thật 2026-08-23 (bug thật gặp, TC-16 fail): nếu danh sách "Chưa hậu kiểm" thật
+        # sự trống (0 dòng), wait_for(state="visible") KHÔNG BAO GIỜ thấy dòng nào — timeout sau
+        # đúng 10s rồi ném PlaywrightTimeoutError, nên nhánh "row_count == 0" phía dưới KHÔNG BAO
+        # GIỜ chạy tới được (dead code). Bọc try/except để timeout rơi xuống đúng nhánh đó, cho
+        # ra thông báo rõ nghĩa thay vì lỗi generic mơ hồ.
+        try:
+            await rows.first.wait_for(state="visible", timeout=10000)
+        except Exception:
+            pass
         row_count = await rows.count()
         if row_count == 0:
             raise BrowserUserQueryError("Danh sách Hậu kiểm Face Authen không có dòng nào để xử lý.")
