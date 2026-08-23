@@ -5178,10 +5178,17 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         # Tự tạo UserID mới qua gRPC (RegisterByPhone) ngay trong lúc Run, không bắt operator phải
         # bấm form "Tạo user qua gRPC" riêng trước — giải quyết đúng vấn đề gốc: UserID cố định
         # dùng chung có thể đã đổi/thiếu SĐT hợp lệ giữa các lần chạy (xem TC-17/18 ở
-        # docs/features/user_query.md). Chỉ tạo MỚI nếu session chưa có sẵn UserID nào (từ lần tạo
-        # tự động trước đó hoặc từ form thủ công) — cả 3 TC dùng chung 1 UserID trong cùng session,
-        # giống thiết kế gốc; bấm "↺ Dùng lại UserID mặc định" (xoá session) để ép tạo mới lại.
-        effective_user_id = request.session.get("user_query_grpc_user_id")
+        # docs/features/user_query.md). Đổi 2026-08-23 (theo yêu cầu người vận hành): tự động
+        # Run (nhánh này) giờ để MỖI TC (17/18/19) tự có UserID RIÊNG của nó một khi đã tự tạo —
+        # chạy lại ĐÚNG TC đó dùng lại UserID của chính nó, chạy TC khác trong cùng session sẽ tự
+        # tạo UserID mới riêng cho TC đó, không còn dùng chung như trước. CỐ TÌNH giữ nguyên hành
+        # vi cũ cho phần THỦ CÔNG: nếu TC này CHƯA từng tự tạo UserID riêng, vẫn ưu tiên dùng
+        # UserID chung đã tạo qua form "Tạo user qua gRPC" ở /data-test (`user_query_grpc_user_id`,
+        # xem data_test_create_user_via_grpc()) nếu có — chỉ auto-create UserID MỚI khi cả 2
+        # nguồn đó đều trống. Bấm "↺ Dùng lại UserID mặc định" ở /data-test chỉ xoá UserID CHUNG
+        # đó, không xoá UserID riêng đã gán cho từng TC.
+        grpc_user_ids = request.session.get("user_query_grpc_user_ids") or {}
+        effective_user_id = grpc_user_ids.get(tc_id) or request.session.get("user_query_grpc_user_id")
         if not effective_user_id:
             phone_number = _generate_test_phone_number()
             try:
@@ -5194,7 +5201,8 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
                     detail=f"Không thể tự tạo UserID mới qua gRPC trước khi chạy {tc_id}: {exc}",
                 )
             effective_user_id = str(new_user_id)
-            request.session["user_query_grpc_user_id"] = effective_user_id
+            grpc_user_ids[tc_id] = effective_user_id
+            request.session["user_query_grpc_user_ids"] = grpc_user_ids
         try:
             result = await buqsvc.create_and_process_user_request(
                 effective_user_id, RESET_REQUEST_TC_TYPES[tc_id],
