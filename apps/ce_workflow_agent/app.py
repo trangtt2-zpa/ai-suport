@@ -3696,14 +3696,17 @@ REGRESSION_CASES = {
             "highlight": "Reset Mật khẩu thanh toán",
             "pre_condition": "LƯU Ý KHÁC TC-07: đây là hành động GHI thật, tạo THẲNG từ tab "
                               "'Yêu cầu' (không qua tìm kiếm ở tab 'Thông tin' trước như TC-07). "
-                              "UserID giờ TỰ TẠO MỚI qua gRPC (RegisterByPhone) ngay lúc Run, "
-                              "không còn dùng 1 UserID cố định chia sẻ nữa (account chia sẻ cũ "
-                              "260813000001024 từng bị đổi/thiếu SĐT hợp lệ giữa các lần chạy — "
-                              "xem docs mục Q) — cả 3 TC-17/18/19 dùng chung 1 UserID mới trong "
-                              "cùng session, xem Data Test tab để xem/xoá UserID hiện tại.",
+                              "UserID giờ TỰ TẠO MỚI HOÀN TOÀN qua gRPC (RegisterByPhone) ở MỌI "
+                              "lần Run, không còn dùng 1 UserID cố định chia sẻ nữa (account chia "
+                              "sẻ cũ 260813000001024 từng bị đổi/thiếu SĐT hợp lệ giữa các lần "
+                              "chạy — xem docs mục Q). Đổi 2026-08-23: mỗi lần Run tự tạo UserID "
+                              "+ SĐT mới riêng của lần đó, KHÔNG dùng chung với TC-18/19 hay với "
+                              "form thủ công ở Data Test tab nữa.",
             "test_data": [
                 {"label": "UserId", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
                                               "thật sau khi chạy)", "key": "userid"},
+                {"label": "Sđt", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
+                                          "thật sau khi chạy)", "key": "phone"},
                 {"label": "Mô tả (tạo)", "value": "Test tự động - CE Agent regression"},
                 {"label": "Mô tả xử lý", "value": "Test tự động - CE Agent regression (xử lý)"},
             ],
@@ -3745,11 +3748,14 @@ REGRESSION_CASES = {
             "summary": "Tạo yêu cầu Reset Profile Level qua menu Yêu cầu, query lại và Xử lý",
             "highlight": "Reset Profile Level",
             "pre_condition": "LƯU Ý KHÁC TC-07: đây là hành động GHI thật, tạo THẲNG từ tab "
-                              "'Yêu cầu'. UserID tự tạo mới qua gRPC ngay lúc Run, dùng chung "
-                              "với TC-17/19 trong cùng session — xem ghi chú ở TC-17.",
+                              "'Yêu cầu'. UserID tự tạo MỚI HOÀN TOÀN qua gRPC ở MỌI lần Run, "
+                              "KHÔNG dùng chung với TC-17/19 nữa (đổi 2026-08-23, xem ghi chú ở "
+                              "TC-17).",
             "test_data": [
                 {"label": "UserId", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
                                               "thật sau khi chạy)", "key": "userid"},
+                {"label": "Sđt", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
+                                          "thật sau khi chạy)", "key": "phone"},
                 {"label": "Mô tả (tạo)", "value": "Test tự động - CE Agent regression"},
                 {"label": "Mô tả xử lý", "value": "Test tự động - CE Agent regression (xử lý)"},
             ],
@@ -3788,13 +3794,16 @@ REGRESSION_CASES = {
             "summary": "Tạo yêu cầu Reset KYC qua menu Yêu cầu, query lại và Xử lý",
             "highlight": "Reset KYC",
             "pre_condition": "LƯU Ý KHÁC TC-07: đây là hành động GHI thật, tạo THẲNG từ tab "
-                              "'Yêu cầu'. UserID tự tạo mới qua gRPC ngay lúc Run, dùng chung "
-                              "với TC-17/18 trong cùng session — xem ghi chú ở TC-17. KHÁC 2 TC "
+                              "'Yêu cầu'. UserID tự tạo MỚI HOÀN TOÀN qua gRPC ở MỌI lần Run, "
+                              "KHÔNG dùng chung với TC-17/18 nữa (đổi 2026-08-23, xem ghi chú ở "
+                              "TC-17). KHÁC 2 TC "
                               "kia: 'Mô tả' của Reset KYC là 1 SELECT 2 lý do cụ thể (không phải "
                               "textarea tự do).",
             "test_data": [
                 {"label": "UserId", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
                                               "thật sau khi chạy)", "key": "userid"},
+                {"label": "Sđt", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
+                                          "thật sau khi chạy)", "key": "phone"},
                 {"label": "Mô tả (tạo, lý do)", "value": "Người dùng yêu cầu"},
                 {"label": "Mô tả xử lý", "value": "Test tự động - CE Agent regression (xử lý)"},
             ],
@@ -5210,6 +5219,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         return {
             **result,
             "user_id_used": effective_user_id,
+            "phone_number_used": phone_number,
             "steps": {
                 "create": {
                     "status": "pass" if result["created_ticket_id"] else "fail",

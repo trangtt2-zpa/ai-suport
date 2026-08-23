@@ -718,6 +718,9 @@
       if (data.user_id_used) {
         saveTestDataValue(id, 'userid', data.user_id_used);
       }
+      if (data.phone_number_used) {
+        saveTestDataValue(id, 'phone', data.phone_number_used);
+      }
       btn.textContent = '↻ Run lại';
     } catch (e) {
       setRowsByKey(id, 'run', 'fail', 'Lỗi: ' + e.message);
