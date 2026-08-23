@@ -4,10 +4,13 @@ cửa sổ Chromium THẬT (headed) để tra cứu profile 1 user trên CS Tool
 effect thật nào trên hệ thống) nên rủi ro thấp hơn hẳn.
 
 Dùng CHUNG 1 browser Chromium với các module khác qua browser_shared_session.py (tab riêng
-tên "userquery") — không tự launch Chromium/context riêng nữa. Verify DOM thật 2026-07-31: sau khi hoàn tất SSO login, trang redirect về
-URL GỐC của CS Tool (`.../v4`) thay vì quay lại đúng deep-link `ce_user_information` như các
-module khác — phải tự `goto()` lại URL đích sau khi phát hiện đã login xong, không chỉ chờ
-element xuất hiện trên trang hiện tại (xem _ensure_logged_in())."""
+tên "userquery") — không tự launch Chromium/context riêng nữa. Mọi hàm điều hướng vào 1 trang
+đích (Thông tin tài khoản, danh sách Yêu cầu, Hậu kiểm KYC, Hậu kiểm Face Authen) đều bắt đầu từ
+`goto(CS_ROOT_URL)` rồi bấm qua menu sidebar thật giống 1 operator thật, thay vì `goto()` thẳng
+deep-link — xem các hàm `_navigate_to_*()`. Verify DOM thật 2026-07-31: sau khi hoàn tất SSO
+login, trang có thể redirect về URL GỐC của CS Tool (`.../v4`) — hành vi này giờ được xử lý tự
+nhiên bởi vòng lặp retry sẵn có (goto lại root rồi bấm menu lại), không còn là 1 nhánh `goto()`
+lại URL đích riêng biệt nữa (xem từng `_ensure_logged_in*()`)."""
 
 import asyncio
 import os

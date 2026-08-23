@@ -3506,7 +3506,7 @@ REGRESSION_CASES = {
             "highlight": "Yêu cầu định danh",
             "pre_condition": "LƯU Ý QUAN TRỌNG KHÁC MỌI TC KHÁC: đây là hành động GHI thật trên "
                               "hồ sơ eKYC THẬT của 1 KHÁCH HÀNG THẬT đang chờ hậu kiểm (dòng đầu "
-                              "danh sách 'Yêu cầu định danh' tại TÀI KHOẢN > Hậu kiểm > Hậu Kiểm "
+                              "danh sách 'Yêu cầu định danh' tại Hậu kiểm > Hậu Kiểm "
                               "KYC, KHÔNG phải 250505000000976) — đã xác nhận với "
                               "người vận hành trước khi thêm TC này. Danh sách đổi liên tục nên "
                               "mỗi lần chạy tác động 1 hồ sơ khác nhau.",
@@ -3633,7 +3633,7 @@ REGRESSION_CASES = {
             "highlight": "Face Authen",
             "pre_condition": "LƯU Ý QUAN TRỌNG như TC-14/15: hành động GHI thật trên hồ sơ Face "
                               "Authen THẬT của khách hàng thật đang chờ hậu kiểm (dòng CUỐI đang "
-                              "hiển thị tại TÀI KHOẢN > Hậu kiểm > Hậu kiểm Face Authen, filter "
+                              "hiển thị tại Hậu kiểm > Hậu kiểm Face Authen, filter "
                               "mặc định 'Chưa hậu kiểm'), KHÔNG phải account test — đã xác nhận "
                               "với người vận hành (cùng lần xác nhận với TC-14/15).",
             "test_data": [

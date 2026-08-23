@@ -40,6 +40,9 @@ currently deep-links to:
 | Phong tỏa số dư | `browser_freeze.py` | Click `"Phong toả & Thu hồi"` (exact) → click `"Đóng băng số dư"` (exact) | `.../apps/freeze_balance_module/ticket-list` |
 | Thu hồi tiền | `browser_recovery.py` | Click `"Phong toả & Thu hồi"` (exact) → click `"Thu hồi"` (exact) | `.../apps/cxm_regain_money_module/requests` |
 | Quản lý chứng từ | `browser_outapp.py` | Click the 2nd icon-only button in `<header>` (opens the search modal — this one has **no** sidebar entry, only a global search) → fill the visible input with `"chứng từ"` → click the result text `"Outapp - Quản lý chứng từ"` (exact) | `.../apps/out_app_ticket` |
+| Yêu cầu (User Query) | `browser_userquery.py` | Click `"TÀI KHOẢN"` (exact) → click `"Yêu cầu"` (exact) | `.../apps/ce_user_request2` |
+| Hậu kiểm KYC | `browser_userquery.py` | Click `"Hậu kiểm"` (exact, top-level group — NOT nested under "TÀI KHOẢN") → click `"Hậu Kiểm KYC"` (exact) | `.../apps/ekyc_module/post-check` |
+| Hậu kiểm Face Authen | `browser_userquery.py` | Click `"Hậu kiểm"` (exact, same group as above) → click `"Hậu kiểm Face Authen"` (exact) | `.../apps/ekyc_module/post-check-face-authen` |
 
 **All labels above must use `exact=True`.** Discovered live: `"Phong toả & Thu hồi"` is itself a
 group whose header text *contains* the substring `"Thu hồi"` — a non-exact `text=Thu hồi` locator
