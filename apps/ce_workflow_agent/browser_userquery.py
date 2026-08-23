@@ -762,7 +762,15 @@ async def toggle_mmf_lock(user_id, reason, info_type=DEFAULT_INFO_TYPE, search_v
         confirm_text = "Mở khóa" if "Mở khóa" in button_text else "Khóa"
         confirm_button = modal.first.get_by_role("button", name=confirm_text, exact=True)
         await confirm_button.click()
-        await page.wait_for_timeout(1500)
+        # Verify thật 2026-08-23 (bug thật gặp, TC-09 fail): API updatelock + reload profile sau
+        # khi bấm xác nhận có lúc mất ~3s — chờ CỨNG 1500ms không đủ, code đọc modal "vẫn còn mở"
+        # rồi raise fail SAI dù action đã thành công thật ngay sau đó. Chờ modal tự đóng (tối đa
+        # 8s) thay vì chờ cứng 1 khoảng thời gian đoán trước; timeout ở đây không lỗi ngay — rơi
+        # xuống 2 check dưới (error_markers/modal vẫn mở) để tự quyết định fail thật hay không.
+        try:
+            await page.locator(".ant-modal-content:visible").wait_for(state="hidden", timeout=8000)
+        except Exception:
+            pass
 
         error_markers = page.locator(
             ".ant-modal-content:visible .ant-form-item-explain-error, .ant-message-error"
