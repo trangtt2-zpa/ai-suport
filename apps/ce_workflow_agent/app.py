@@ -3511,9 +3511,8 @@ REGRESSION_CASES = {
                               "người vận hành trước khi thêm TC này. Danh sách đổi liên tục nên "
                               "mỗi lần chạy tác động 1 hồ sơ khác nhau.",
             "test_data": [
-                {"label": "Hồ sơ (verify thật 2026-08-12, re-run sau fix)", "value": "UserID "
-                                                                       "260812000000001, EkycID "
-                                                                       "345385616264921169"},
+                {"label": "Hồ sơ (tự cập nhật theo lần chạy gần nhất — danh sách đổi liên tục)",
+                 "value": "UserID 260812000000001, EkycID 345385616264921169", "key": "profile"},
                 {"label": "Verdict", "value": "Đạt"},
             ],
             # Verify thật 2026-08-12 — pass lần đầu (EkycID 345436986892353617), nhưng chạy lại
@@ -3573,9 +3572,8 @@ REGRESSION_CASES = {
                               "verdict này có THÊM 2 select bắt buộc 'Đối tượng' và 'Lý do không "
                               "đạt' (phụ thuộc lẫn nhau) không có ở verdict 'Đạt'.",
             "test_data": [
-                {"label": "Hồ sơ (verify thật 2026-08-12, re-run sau fix)", "value": "UserID "
-                                                                       "230828000004300, EkycID "
-                                                                       "344749230289584209"},
+                {"label": "Hồ sơ (tự cập nhật theo lần chạy gần nhất — danh sách đổi liên tục)",
+                 "value": "UserID 230828000004300, EkycID 344749230289584209", "key": "profile"},
                 {"label": "Verdict", "value": "Không đạt"},
                 {"label": "Đối tượng", "value": "Giấy tờ tuỳ thân"},
                 {"label": "Lý do không đạt", "value": "Số giấy tờ bị mờ"},
@@ -3637,8 +3635,8 @@ REGRESSION_CASES = {
                               "mặc định 'Chưa hậu kiểm'), KHÔNG phải account test — đã xác nhận "
                               "với người vận hành (cùng lần xác nhận với TC-14/15).",
             "test_data": [
-                {"label": "Hồ sơ (verify thật 2026-08-12, re-run sau fix v2)", "value": "UserID "
-                                                                       "190617000001001, BINH"},
+                {"label": "Hồ sơ (tự cập nhật theo lần chạy gần nhất — danh sách đổi liên tục)",
+                 "value": "UserID 190617000001001, BINH", "key": "profile"},
                 {"label": "Action", "value": "Accept"},
             ],
             # Verify thật 2026-08-12 — pass ngay lần đầu qua review_face_authen_post_check() (mới
@@ -5124,6 +5122,10 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         run_passed = "thành công" in result["message"].lower()
         return {
             "passed": run_passed, **result,
+            # Hồ sơ thật xử lý lần này (danh sách đổi liên tục, khác value tĩnh ví dụ trong
+            # REGRESSION_CASES) — frontend dùng field này để tự cập nhật dòng "Hồ sơ" của Test
+            # Data (xem saveTestDataValue() trong feature_detail.html), theo yêu cầu người vận hành.
+            "profile_display": f"UserID {result['user_id']}, EkycID {result['ekyc_id']}",
             "steps": {
                 "query": _kyc_face_query_step(result["query"]),
                 "run": {"status": "pass" if run_passed else "fail", "actual": result["message"]},
@@ -5142,6 +5144,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         run_passed = "thành công" in result["message"].lower()
         return {
             "passed": run_passed, **result,
+            "profile_display": f"UserID {result['user_id']}, EkycID {result['ekyc_id']}",
             "steps": {
                 "query": _kyc_face_query_step(result["query"]),
                 "run": {"status": "pass" if run_passed else "fail", "actual": result["message"]},
@@ -5157,6 +5160,8 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         run_passed = "thành công" in result["message"].lower()
         return {
             "passed": run_passed, **result,
+            # Khác TC-14/15: review_face_authen_post_check() không trả ekyc_id, chỉ user_id.
+            "profile_display": f"UserID {result['user_id']}",
             "steps": {
                 "query": _kyc_face_query_step(result["query"]),
                 "run": {"status": "pass" if run_passed else "fail", "actual": result["message"]},

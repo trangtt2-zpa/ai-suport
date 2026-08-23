@@ -274,7 +274,7 @@
       <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Test Data</td><td style="border:none">
         {% if tc.test_data is string %}{{ tc.test_data }}
         {% else %}
-        <ul style="margin:0; padding-left:18px">{% for p in tc.test_data %}<li><strong>{{ p.label }}</strong>: {{ p.value }}</li>{% endfor %}</ul>
+        <ul id="tc-testdata-{{ tc.id }}" style="margin:0; padding-left:18px">{% for p in tc.test_data %}<li data-key="{{ p.key or '' }}"><strong>{{ p.label }}</strong>: <span class="tc-testdata-value">{{ p.value }}</span></li>{% endfor %}</ul>
         {% endif %}
       </td></tr>
     </table>
@@ -569,6 +569,35 @@
     if (saved) hashEl.innerHTML = saved;
   }
 
+  // Test Data 1 số dòng (vd hồ sơ Hậu kiểm KYC/Face Authen ở TC-14/15/16) lấy từ 1 danh sách
+  // real-time đổi liên tục — value tĩnh khai báo trong REGRESSION_CASES chỉ là ví dụ lúc verify
+  // thật lần đầu, KHÔNG phải giá trị cố định. Sau mỗi lần chạy thật, cập nhật đúng hồ sơ vừa xử
+  // lý (theo yêu cầu người vận hành) — cùng pattern lưu/khôi phục localStorage với Mark/step
+  // results, khớp theo "key" của từng dòng test_data (giống "key" của test_steps).
+  function saveTestDataValue(id, key, value) {
+    const li = document.querySelector('#tc-testdata-' + id + ' li[data-key="' + key + '"]');
+    if (li) {
+      const span = li.querySelector('.tc-testdata-value');
+      if (span) span.textContent = value;
+    }
+    try { localStorage.setItem(lsKey('tc-testdata-' + key, id), value); } catch (e) { /* best-effort */ }
+  }
+
+  function loadTestData(id) {
+    const ul = document.getElementById('tc-testdata-' + id);
+    if (!ul) return;
+    ul.querySelectorAll('li[data-key]').forEach(li => {
+      const key = li.dataset.key;
+      if (!key) return;
+      let saved;
+      try { saved = localStorage.getItem(lsKey('tc-testdata-' + key, id)); } catch (e) { return; }
+      if (saved) {
+        const span = li.querySelector('.tc-testdata-value');
+        if (span) span.textContent = saved;
+      }
+    });
+  }
+
   function runTestCase(id) {
     const mode = outappSelectedMode(id);
     if (mode === 'api') {
@@ -678,6 +707,11 @@
       // thuần TC-01..16 không trả field này) — giữ "—" mặc định nếu không có.
       if (data.detail_url) {
         saveMarkLink(id, '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>');
+      }
+      // Hồ sơ THẬT xử lý lần này (vd TC-14/15/16 Hậu kiểm) — chỉ set khi response thật sự có
+      // profile_display (không phải mọi case "single" đều có).
+      if (data.profile_display) {
+        saveTestDataValue(id, 'profile', data.profile_display);
       }
       btn.textContent = '↻ Run lại';
     } catch (e) {
@@ -903,6 +937,7 @@
   REGRESSION_CASES.forEach(tc => {
     loadLastRun(tc.id);
     loadMarkLink(tc.id);
+    loadTestData(tc.id);
     if (applyStepResults(tc.id)) {
       recomputeStatus(tc.id);
     } else {
