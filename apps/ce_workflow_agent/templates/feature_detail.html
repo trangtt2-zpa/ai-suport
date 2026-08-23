@@ -713,6 +713,11 @@
       if (data.profile_display) {
         saveTestDataValue(id, 'profile', data.profile_display);
       }
+      // UserID THẬT vừa tự tạo qua gRPC lần này (TC-17/18/19) — user_id_used đã có sẵn trong
+      // response của route đó từ trước, không phải field mới riêng cho việc này.
+      if (data.user_id_used) {
+        saveTestDataValue(id, 'userid', data.user_id_used);
+      }
       btn.textContent = '↻ Run lại';
     } catch (e) {
       setRowsByKey(id, 'run', 'fail', 'Lỗi: ' + e.message);

@@ -3702,7 +3702,8 @@ REGRESSION_CASES = {
                               "xem docs mục Q) — cả 3 TC-17/18/19 dùng chung 1 UserID mới trong "
                               "cùng session, xem Data Test tab để xem/xoá UserID hiện tại.",
             "test_data": [
-                {"label": "UserId", "value": "Tự tạo mới qua gRPC mỗi session (xem Data Test tab)"},
+                {"label": "UserId", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
+                                              "thật sau khi chạy)", "key": "userid"},
                 {"label": "Mô tả (tạo)", "value": "Test tự động - CE Agent regression"},
                 {"label": "Mô tả xử lý", "value": "Test tự động - CE Agent regression (xử lý)"},
             ],
@@ -3747,7 +3748,8 @@ REGRESSION_CASES = {
                               "'Yêu cầu'. UserID tự tạo mới qua gRPC ngay lúc Run, dùng chung "
                               "với TC-17/19 trong cùng session — xem ghi chú ở TC-17.",
             "test_data": [
-                {"label": "UserId", "value": "Tự tạo mới qua gRPC mỗi session (xem Data Test tab)"},
+                {"label": "UserId", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
+                                              "thật sau khi chạy)", "key": "userid"},
                 {"label": "Mô tả (tạo)", "value": "Test tự động - CE Agent regression"},
                 {"label": "Mô tả xử lý", "value": "Test tự động - CE Agent regression (xử lý)"},
             ],
@@ -3791,7 +3793,8 @@ REGRESSION_CASES = {
                               "kia: 'Mô tả' của Reset KYC là 1 SELECT 2 lý do cụ thể (không phải "
                               "textarea tự do).",
             "test_data": [
-                {"label": "UserId", "value": "Tự tạo mới qua gRPC mỗi session (xem Data Test tab)"},
+                {"label": "UserId", "value": "Tự tạo mới mỗi lần Run qua gRPC (cập nhật giá trị "
+                                              "thật sau khi chạy)", "key": "userid"},
                 {"label": "Mô tả (tạo, lý do)", "value": "Người dùng yêu cầu"},
                 {"label": "Mô tả xử lý", "value": "Test tự động - CE Agent regression (xử lý)"},
             ],
