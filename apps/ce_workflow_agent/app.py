@@ -4566,8 +4566,11 @@ async def data_test_page(request: Request, user: str = Depends(require_login)):
     """Trang Data Test độc lập (nhóm Tools) — gọi API THẬT (gRPC + HTTP) để tạo data test, khác
     hẳn tdfsvc (per-feature, chỉ lưu đặc tả/checklist, chưa gọi API nào). Gộp gRPC UserLifeCycle
     (trước đây nằm trong tab Data Test của "Thông tin tài khoản") vào đây vì đây là action tạo
-    data chung, không gắn riêng 1 feature nào — TC-17/18/19 vẫn tự động dùng UserID được tạo ở
-    đây qua session, xem user_query_regression_run()."""
+    data chung, không gắn riêng 1 feature nào. LƯU Ý (đổi 2026-08-23): UserID tạo ở đây KHÔNG
+    còn được TC-17/18/19 tự dùng nữa — theo yêu cầu người vận hành, mỗi lần Run TC-17/18/19 giờ
+    luôn tự tạo UserID + SĐT MỚI HOÀN TOÀN riêng của lần chạy đó (xem
+    user_query_regression_run()'s RESET_REQUEST_TC_TYPES block), không đọc/ghi session này nữa.
+    Form này vẫn giữ để tạo user gRPC cho mục đích thủ công khác."""
     return render(
         request, "data_test.html", section="data-test",
         grpc_created_user_id=request.session.get("user_query_grpc_user_id"),
@@ -4578,9 +4581,10 @@ async def data_test_page(request: Request, user: str = Depends(require_login)):
 @app.post("/data-test/create-user-grpc")
 async def data_test_create_user_via_grpc(request: Request, user: str = Depends(require_login)):
     """Tạo user test MỚI qua gRPC thật (service_grpc_user_life_cycle.py, RPC
-    RegisterByZaloAndPhone/RegisterByPhone) — giải quyết đúng vấn đề TC-17/18 từng gặp: cần 1 user
-    test MỚI hoàn toàn thay vì tái dùng account cũ có thể đã thiếu/đổi số điện thoại giữa các lần
-    chạy. UserID mới ghi vào session, TC-17/18/19 (Thông tin tài khoản) tự động dùng."""
+    RegisterByZaloAndPhone/RegisterByPhone) cho mục đích thủ công. LƯU Ý (đổi 2026-08-23):
+    UserID ghi vào session ở đây KHÔNG còn được TC-17/18/19 (Thông tin tài khoản) tự dùng nữa —
+    mỗi lần Run 3 TC đó giờ luôn tự tạo UserID + SĐT mới riêng của lần chạy, không đọc session
+    này (xem user_query_regression_run())."""
     form = await request.form()
     zalo_id = str(form.get("zalo_id") or "").strip()
     phone_number = str(form.get("phone_number") or "").strip()
@@ -4602,9 +4606,7 @@ async def data_test_create_user_via_grpc(request: Request, user: str = Depends(r
         request.session["user_query_grpc_user_id"] = str(new_user_id)
         flash(
             request,
-            f"Đã tạo user test mới qua gRPC (UserLifeCycle): UserID {new_user_id}. "
-            "TC-17/18/19 (Thông tin tài khoản) sẽ tự dùng UserID này cho các lần Run tiếp theo "
-            "(trong session này).",
+            f"Đã tạo user test mới qua gRPC (UserLifeCycle): UserID {new_user_id}.",
         )
     except ulcsvc.UserLifeCycleError as exc:
         flash(request, f"Không thể tạo user qua gRPC: {exc}", "error")
@@ -4613,11 +4615,11 @@ async def data_test_create_user_via_grpc(request: Request, user: str = Depends(r
 
 @app.post("/data-test/reset-grpc-user")
 async def data_test_reset_grpc_user(request: Request, user: str = Depends(require_login)):
-    """Bỏ UserID gRPC hiện tại khỏi session — không có UserID mặc định để quay lại nữa (đã bỏ từ
-    khi TC-17/18/19 tự động tạo UserID mới qua gRPC ngay trong lúc Run), nên lần Run TC-17/18/19
-    tiếp theo sẽ tự tạo 1 UserID mới khác."""
+    """Bỏ UserID gRPC hiện tại (tạo thủ công qua form trên) khỏi session — chỉ ảnh hưởng phần
+    hiển thị/thủ công trên trang này. KHÔNG còn ảnh hưởng TC-17/18/19 (mỗi lần Run 3 TC đó đã tự
+    tạo UserID mới riêng của lần chạy từ 2026-08-23, không đọc UserID này nữa)."""
     request.session.pop("user_query_grpc_user_id", None)
-    flash(request, "Đã xoá UserID hiện tại — lần Run TC-17/18/19 tiếp theo sẽ tự tạo UserID mới.")
+    flash(request, "Đã xoá UserID hiện tại.")
     return RedirectResponse(url="/data-test", status_code=303)
 
 
@@ -5175,34 +5177,26 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         "TC-19": "Reset KYC",
     }
     if tc_id in RESET_REQUEST_TC_TYPES:
-        # Tự tạo UserID mới qua gRPC (RegisterByPhone) ngay trong lúc Run, không bắt operator phải
-        # bấm form "Tạo user qua gRPC" riêng trước — giải quyết đúng vấn đề gốc: UserID cố định
-        # dùng chung có thể đã đổi/thiếu SĐT hợp lệ giữa các lần chạy (xem TC-17/18 ở
-        # docs/features/user_query.md). Đổi 2026-08-23 (theo yêu cầu người vận hành): tự động
-        # Run (nhánh này) giờ để MỖI TC (17/18/19) tự có UserID RIÊNG của nó một khi đã tự tạo —
-        # chạy lại ĐÚNG TC đó dùng lại UserID của chính nó, chạy TC khác trong cùng session sẽ tự
-        # tạo UserID mới riêng cho TC đó, không còn dùng chung như trước. CỐ TÌNH giữ nguyên hành
-        # vi cũ cho phần THỦ CÔNG: nếu TC này CHƯA từng tự tạo UserID riêng, vẫn ưu tiên dùng
-        # UserID chung đã tạo qua form "Tạo user qua gRPC" ở /data-test (`user_query_grpc_user_id`,
-        # xem data_test_create_user_via_grpc()) nếu có — chỉ auto-create UserID MỚI khi cả 2
-        # nguồn đó đều trống. Bấm "↺ Dùng lại UserID mặc định" ở /data-test chỉ xoá UserID CHUNG
-        # đó, không xoá UserID riêng đã gán cho từng TC.
-        grpc_user_ids = request.session.get("user_query_grpc_user_ids") or {}
-        effective_user_id = grpc_user_ids.get(tc_id) or request.session.get("user_query_grpc_user_id")
-        if not effective_user_id:
-            phone_number = _generate_test_phone_number()
-            try:
-                new_user_id = await asyncio.to_thread(
-                    ulcsvc.register_by_phone, phone_number, USER_QUERY_GRPC_AUTO_CREATE_PIN,
-                )
-            except ulcsvc.UserLifeCycleError as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Không thể tự tạo UserID mới qua gRPC trước khi chạy {tc_id}: {exc}",
-                )
-            effective_user_id = str(new_user_id)
-            grpc_user_ids[tc_id] = effective_user_id
-            request.session["user_query_grpc_user_ids"] = grpc_user_ids
+        # Tự tạo UserID MỚI HOÀN TOÀN qua gRPC (RegisterByPhone, SĐT mới mỗi lần — xem
+        # _generate_test_phone_number()) ở MỌI lần Run, không tái dùng gì cả — giải quyết đúng
+        # vấn đề gốc: UserID cố định dùng chung có thể đã đổi/thiếu SĐT hợp lệ giữa các lần chạy
+        # (xem TC-17/18 ở docs/features/user_query.md). Đổi 2026-08-23 (theo yêu cầu người vận
+        # hành, sau khi thử phương án "mỗi TC giữ lại UserID riêng của nó" thì đổi ý muốn LUÔN
+        # tạo mới): không còn đọc/ghi session cho nhánh này nữa — UserID + SĐT chung
+        # (`user_query_grpc_user_id`, tạo qua form "Tạo user qua gRPC" ở /data-test) KHÔNG còn
+        # được dùng làm fallback cho TC-17/18/19 nữa, dù form đó vẫn còn và vẫn hoạt động cho
+        # mục đích thủ công khác.
+        phone_number = _generate_test_phone_number()
+        try:
+            new_user_id = await asyncio.to_thread(
+                ulcsvc.register_by_phone, phone_number, USER_QUERY_GRPC_AUTO_CREATE_PIN,
+            )
+        except ulcsvc.UserLifeCycleError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Không thể tự tạo UserID mới qua gRPC trước khi chạy {tc_id}: {exc}",
+            )
+        effective_user_id = str(new_user_id)
         try:
             result = await buqsvc.create_and_process_user_request(
                 effective_user_id, RESET_REQUEST_TC_TYPES[tc_id],
