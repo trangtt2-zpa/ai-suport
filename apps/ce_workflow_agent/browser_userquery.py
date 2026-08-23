@@ -934,13 +934,30 @@ BULK_MMF_TEST_FILE = os.getenv(
 )
 
 
+async def _navigate_to_request_list(page):
+    """Click qua menu thật từ trang gốc CS Tool tới TÀI KHOẢN > Yêu cầu. Verify sống 2026-08-22.
+    "Yêu cầu" cũng là substring của 1 mục sidebar top-level KHÁC không liên quan
+    ("Yêu cầu từ người dùng") — LUÔN dùng exact=True, xem
+    browser_recovery.py._navigate_to_money_recovery() cho ví dụ THẬT gặp bug loại này. Kiểm tra
+    leaf đã hiển thị sẵn trước khi bấm group header — group có thể đã mở sẵn từ 1 lần gọi trước
+    trong cùng tab/session, bấm lại lúc đó sẽ ĐÓNG group thay vì mở."""
+    leaf = page.get_by_text("Yêu cầu", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("TÀI KHOẢN", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
+
+
 async def _ensure_logged_in_request_list(page):
-    """Giống _ensure_logged_in() nhưng cho trang danh sách Yêu cầu (TÀI KHOẢN > Yêu cầu,
-    `ce_user_request2`) — KHÁC trang tạo yêu cầu con `ce_user_request2/create-request` (trang đó
-    deep-link thẳng không dùng được, xem create_account_request()), trang LIST gốc này đi thẳng
-    bằng `goto()` được ngay, không cần qua bước tìm kiếm user trước."""
-    await page.goto(USER_REQUEST_LIST_URL, wait_until="load")
+    """Giống _ensure_logged_in() nhưng cho trang danh sách Yêu cầu qua menu thật (xem
+    _navigate_to_request_list()) — KHÁC trang tạo yêu cầu con `ce_user_request2/create-request`
+    (trang đó deep-link thẳng không dùng được, xem create_account_request()).
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
+    browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    await page.goto(CS_ROOT_URL, wait_until="load")
     try:
+        await _navigate_to_request_list(page)
         await page.locator('[id="type"]').wait_for(timeout=4000)
         return
     except Exception:
@@ -963,12 +980,13 @@ async def _ensure_logged_in_request_list(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
+            await _navigate_to_request_list(page)
             await page.locator('[id="type"]').wait_for(timeout=20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(USER_REQUEST_LIST_URL, wait_until="load", timeout=10000)
+                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -1600,18 +1618,35 @@ async def bulk_toggle_mmf_via_file(file_path):
 
 KYC_POSTCHECK_URL = CS_ROOT_URL.rstrip("/") + "/apps/ekyc_module/post-check"
 
-# 2 bảng thật trên trang "Hậu kiểm KYC" (TÀI KHOẢN > Hậu kiểm > Hậu Kiểm KYC), theo đúng thứ tự
-# xuất hiện trên trang — verify thật 2026-08-12.
+# 2 bảng thật trên trang "Hậu kiểm KYC" (Hậu kiểm > Hậu Kiểm KYC — "Hậu kiểm" là 1 group riêng ở
+# top-level sidebar, KHÔNG nằm trong "TÀI KHOẢN", verify sống 2026-08-22), theo đúng thứ tự xuất
+# hiện trên trang — verify thật 2026-08-12.
 KYC_POSTCHECK_SECTIONS = {"Yêu cầu định danh": 0, "Cập nhật định danh": 1}
 
 
+async def _navigate_to_kyc_postcheck(page):
+    """Click qua menu thật từ trang gốc CS Tool tới Hậu kiểm KYC. Verify sống 2026-08-22: "Hậu
+    kiểm" là 1 group RIÊNG ở top-level sidebar (KHÔNG nằm trong "TÀI KHOẢN" như docstring cũ của
+    hàm này từng ghi sai) — group này có 3 item con: "Hậu Kiểm KYC", "Hậu kiểm Face Authen", "Hậu
+    kiểm RBA" (RBA chưa dùng trong repo này). Kiểm tra leaf đã hiển thị sẵn trước khi bấm group
+    header, cùng lý do idempotency đã ghi ở _navigate_to_user_query()."""
+    leaf = page.get_by_text("Hậu Kiểm KYC", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("Hậu kiểm", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
+
+
 async def _ensure_logged_in_kyc_postcheck(page):
-    """Giống _ensure_logged_in() nhưng cho trang Hậu kiểm KYC (`ekyc_module/post-check`, vào qua
-    TÀI KHOẢN > Hậu kiểm > Hậu Kiểm KYC — KHÁC nhóm "Thông tin"/"Yêu cầu" đã tự động hoá trước
-    đó). Ready-check: có ít nhất 1 bảng antd Table trên trang (2 bảng thật: "Yêu cầu định danh"
-    và "Cập nhật định danh")."""
-    await page.goto(KYC_POSTCHECK_URL, wait_until="load")
+    """Giống _ensure_logged_in() nhưng cho trang Hậu kiểm KYC qua menu thật (xem
+    _navigate_to_kyc_postcheck()). Ready-check: có ít nhất 1 bảng antd Table trên trang (2 bảng
+    thật: "Yêu cầu định danh" và "Cập nhật định danh").
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
+    browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    await page.goto(CS_ROOT_URL, wait_until="load")
     try:
+        await _navigate_to_kyc_postcheck(page)
         await page.locator(".ant-table").first.wait_for(timeout=4000)
         return
     except Exception:
@@ -1634,12 +1669,13 @@ async def _ensure_logged_in_kyc_postcheck(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
+            await _navigate_to_kyc_postcheck(page)
             await page.locator(".ant-table").first.wait_for(timeout=20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(KYC_POSTCHECK_URL, wait_until="load", timeout=10000)
+                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -1928,12 +1964,27 @@ async def review_kyc_post_check(section, verdict, description, reason=None,
 FACE_AUTHEN_POSTCHECK_URL = CS_ROOT_URL.rstrip("/") + "/apps/ekyc_module/post-check-face-authen"
 
 
+async def _navigate_to_face_authen_postcheck(page):
+    """Click qua menu thật từ trang gốc CS Tool tới Hậu kiểm Face Authen — cùng group "Hậu kiểm"
+    (top-level sidebar, KHÔNG nằm trong "TÀI KHOẢN") đã dùng ở _navigate_to_kyc_postcheck(), chỉ
+    khác leaf. Verify sống 2026-08-22. Kiểm tra leaf đã hiển thị sẵn trước khi bấm group header,
+    cùng lý do idempotency đã ghi ở _navigate_to_user_query()."""
+    leaf = page.get_by_text("Hậu kiểm Face Authen", exact=True).first
+    if not await leaf.is_visible():
+        await page.get_by_text("Hậu kiểm", exact=True).first.click(timeout=5000)
+        await page.wait_for_timeout(500)
+    await leaf.click(timeout=5000)
+
+
 async def _ensure_logged_in_face_authen_postcheck(page):
-    """Giống _ensure_logged_in_kyc_postcheck() nhưng cho trang Hậu kiểm Face Authen
-    (`ekyc_module/post-check-face-authen`, vào qua TÀI KHOẢN > Hậu kiểm > Hậu kiểm Face Authen —
-    module RIÊNG, khác hẳn URL/bảng của Hậu Kiểm KYC)."""
-    await page.goto(FACE_AUTHEN_POSTCHECK_URL, wait_until="load")
+    """Giống _ensure_logged_in_kyc_postcheck() nhưng cho trang Hậu kiểm Face Authen qua menu thật
+    (xem _navigate_to_face_authen_postcheck()) — module RIÊNG, khác hẳn URL/bảng của Hậu Kiểm KYC.
+
+    GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
+    browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    await page.goto(CS_ROOT_URL, wait_until="load")
     try:
+        await _navigate_to_face_authen_postcheck(page)
         await page.locator(".ant-table").first.wait_for(timeout=4000)
         return
     except Exception:
@@ -1956,12 +2007,13 @@ async def _ensure_logged_in_face_authen_postcheck(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
+            await _navigate_to_face_authen_postcheck(page)
             await page.locator(".ant-table").first.wait_for(timeout=20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(FACE_AUTHEN_POSTCHECK_URL, wait_until="load", timeout=10000)
+                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
