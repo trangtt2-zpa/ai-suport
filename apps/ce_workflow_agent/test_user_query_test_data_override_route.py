@@ -121,5 +121,48 @@ class SaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/features/user-query/test-data-override/reset", template_text)
 
 
+class RegressionTabTestDataReflectsOverrideTest(unittest.TestCase):
+    def test_tc02_test_data_shows_overridden_search_value(self):
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-02", "search_value"): "099999999999"},
+        ):
+            cases = webapp._grouped_regression_cases("user-query")
+        tc02 = next(tc for tc in cases if tc["id"] == "TC-02")
+        search_value_entry = next(e for e in tc02["test_data"] if e.get("key") == "search_value")
+        self.assertEqual(search_value_entry["value"], "099999999999")
+
+    def test_tc02_test_data_shows_default_when_no_override(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}):
+            cases = webapp._grouped_regression_cases("user-query")
+        tc02 = next(tc for tc in cases if tc["id"] == "TC-02")
+        search_value_entry = next(e for e in tc02["test_data"] if e.get("key") == "search_value")
+        self.assertEqual(search_value_entry["value"], "040300018544")
+
+    def test_original_regression_cases_test_data_never_mutated(self):
+        def tc02_search_value_entry():
+            tc02_source = next(
+                tc for tc in webapp.REGRESSION_CASES["user-query"] if tc["id"] == "TC-02"
+            )
+            return next(e for e in tc02_source["test_data"] if e.get("key") == "search_value")
+
+        original_value = tc02_search_value_entry()["value"]
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-02", "search_value"): "099999999999"},
+        ):
+            webapp._grouped_regression_cases("user-query")
+        still_original_value = tc02_search_value_entry()["value"]
+        self.assertEqual(still_original_value, original_value)
+        self.assertNotEqual(still_original_value, "099999999999")
+
+    def test_tc03_test_data_uses_search_value_key_not_user_id(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}):
+            cases = webapp._grouped_regression_cases("user-query")
+        tc03 = next(tc for tc in cases if tc["id"] == "TC-03")
+        keys = {e.get("key") for e in tc03["test_data"] if e.get("key")}
+        self.assertEqual(keys, {"search_value"})
+
+
 if __name__ == "__main__":
     unittest.main()

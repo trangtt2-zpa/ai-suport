@@ -3084,7 +3084,7 @@ REGRESSION_CASES = {
             # Khác Freeze Balance/Money Recovery: đây là hành động đọc, rủi ro thấp nhất trong
             # các TC đã tự động hoá.
             "test_data": [
-                {"label": "Zalopay_id (Userid)", "value": "250505000000976"},
+                {"label": "Zalopay_id (Userid)", "value": "250505000000976", "key": "user_id"},
                 {"label": "Loại thông tin", "value": "ZALOPAY_ID (USER_QUERY_TEST_INFO_TYPE, 1 trong 5 option: Số điện thoại/ZALOPAY_ID/ZALO_ID/Số giấy tờ/Số điện thoại Zalo)"},
             ],
             # Verify thật 2026-07-31 — pass ngay lần chạy đầu tiên (sau khi xử lý xong 1 quirk
@@ -3159,7 +3159,8 @@ REGRESSION_CASES = {
             "pre_condition": "Cần biết trước số giấy tờ (CCCD/VNeID) của user test — lấy từ field "
                               "\"Thông tin định danh\" trong kết quả TC-01",
             "test_data": [
-                {"label": "Số giấy tờ", "value": "040300018544 (lấy từ field \"Thông tin định danh\" của TC-01)"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
+                {"label": "Số giấy tờ", "value": "040300018544 (lấy từ field \"Thông tin định danh\" của TC-01)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "Số giấy tờ (khác ZALOPAY_ID ở TC-01)"},
             ],
             # Verify thật 2026-07-31 — phát hiện quan trọng KHÁC TC-01: tra theo "Số giấy tờ"
@@ -3197,7 +3198,7 @@ REGRESSION_CASES = {
             "highlight": "UserID không tồn tại",
             "pre_condition": "Không cần điều kiện đặc biệt — dùng 1 UserID chắc chắn không tồn tại",
             "test_data": [
-                {"label": "UserId", "value": "999999999999999 (giá trị giả, không tồn tại thật)"},
+                {"label": "UserId", "value": "999999999999999 (giá trị giả, không tồn tại thật)", "key": "search_value"},
             ],
             "test_steps": [
                 {
@@ -3221,7 +3222,8 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
             "test_data": [
-                {"label": "Số điện thoại", "value": "84388838362 (lấy từ field \"Số điện thoại\" của TC-01)"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
+                {"label": "Số điện thoại", "value": "84388838362 (lấy từ field \"Số điện thoại\" của TC-01)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "Số điện thoại (khác ZALOPAY_ID ở TC-01)"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu, không cần sửa code (search_profile() đã
@@ -3255,8 +3257,10 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
             "test_data": [
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
                 {"label": "Số điện thoại Zalo", "value": "84388838362 (test user này dùng cùng "
-                                                            "số điện thoại cho cả Zalopay lẫn Zalo)"},
+                                                            "số điện thoại cho cả Zalopay lẫn Zalo)",
+                 "key": "search_value"},
                 {"label": "Loại thông tin", "value": "Số điện thoại Zalo (khác ZALOPAY_ID ở TC-01)"},
             ],
             # Verify thật 2026-08-11 — cùng lúc với TC-04, pass ngay lần đầu, không cần sửa code.
@@ -3291,7 +3295,8 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
             "test_data": [
-                {"label": "Zalo ID", "value": "5646320553329780240 (Zalo ID thật của 250505000000976)"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
+                {"label": "Zalo ID", "value": "5646320553329780240 (Zalo ID thật của 250505000000976)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "ZALO_ID (khác ZALOPAY_ID ở TC-01)"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu, không cần sửa code (search_profile() đã
@@ -3328,8 +3333,8 @@ REGRESSION_CASES = {
                               "khóa RỒI TỰ MỞ KHÓA LẠI ngay để trả 250505000000976 — "
                               "account DÙNG CHUNG với mọi TC khác — về trạng thái hoạt động.",
             "test_data": [
-                {"label": "UserId", "value": "250505000000976"},
-                {"label": "Lý do khóa", "value": "Khóa theo yêu cầu chủ ví Zalopay (Lí do khác gian lận)"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
+                {"label": "Lý do khóa", "value": "Khóa theo yêu cầu chủ ví Zalopay (Lí do khác gian lận)", "key": "lock_reason"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua create_account_request() (đã dùng
             # cho TC-04 Out-App Ticket) gọi trực tiếp từ route TC-07 riêng (không qua
@@ -3369,8 +3374,8 @@ REGRESSION_CASES = {
                               "'Tạo yêu cầu'). Test tự đánh dấu RỒI TỰ BỎ ĐÁNH DẤU ngay để trả "
                               "250505000000976 về trạng thái bình thường.",
             "test_data": [
-                {"label": "UserId", "value": "250505000000976"},
-                {"label": "Mô tả (nội dung ghi chú)", "value": "test"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
+                {"label": "Mô tả (nội dung ghi chú)", "value": "test", "key": "fraud_comment"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua set_fraud_status() (mới thêm, gọi
             # trực tiếp từ route TC-08 riêng, không qua USER_QUERY_TC_CONFIG/search_profile như
@@ -3414,8 +3419,11 @@ REGRESSION_CASES = {
                               "đang ACTIVE) — test gọi 2 lần liên tiếp nên tự trả về đúng trạng "
                               "thái gốc bất kể bắt đầu từ LOCKED hay ACTIVE.",
             "test_data": [
-                {"label": "UserId", "value": "250505000000976"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
                 {"label": "Loại dịch vụ", "value": "MMF"},
+                {"label": "Lý do khóa/mở MMF",
+                 "value": "Test tự động - CE Agent regression TC-09 (kiểm tra khóa/mở khóa MMF)",
+                 "key": "toggle_reason"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua toggle_mmf_lock() (mới thêm, gọi
             # trực tiếp từ route TC-09 riêng). Trạng thái ban đầu của account test hiện tại là
@@ -3449,7 +3457,7 @@ REGRESSION_CASES = {
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
                               "hành động ĐỌC thuần, không có side effect",
             "test_data": [
-                {"label": "UserId", "value": "250505000000976"},
+                {"label": "UserId", "value": "250505000000976", "key": "user_id"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu. Cột "Device ID" trong section "Hoạt
             # động" là link thật (target="_blank", href=/apps/device_log/<deviceId>) — mở tab
@@ -3486,7 +3494,7 @@ REGRESSION_CASES = {
                               "KHÁC trang tạo yêu cầu ở TC-07)",
             "test_data": [
                 {"label": "Yêu cầu", "value": "Mở khóa tài khoản"},
-                {"label": "Thông tin (UserId)", "value": "250505000000976"},
+                {"label": "Thông tin (UserId)", "value": "250505000000976", "key": "user_id"},
                 {"label": "Trạng thái", "value": "DONE"},
             ],
             # Verify thật 2026-08-11 — pass ngay lần đầu qua search_request_list() (mới thêm).
@@ -3533,7 +3541,7 @@ REGRESSION_CASES = {
                               "là hành động GHI HÀNG LOẠT thật, tác động MỌI userID có trong "
                               "file, không chỉ 250505000000976.",
             "test_data": [
-                {"label": "File upload", "value": "~/Downloads/auto_request_lock_unlookZLP.xlsx"},
+                {"label": "File upload", "value": "~/Downloads/auto_request_lock_unlookZLP.xlsx", "key": "file_path"},
             ],
             # Verify thật 2026-08-12 — pass ngay lần đầu qua bulk_toggle_account_via_file() (mới
             # thêm). Nút "Mở/Khóa hàng loạt" KHÔNG mở modal trước — trigger THẲNG native file
@@ -3572,7 +3580,7 @@ REGRESSION_CASES = {
                               "automation này verify được (chỉ verify được bước SUBMIT thành "
                               "công).",
             "test_data": [
-                {"label": "File upload", "value": "~/Downloads/autotest_create-bulk-toggle-accountMMF.xlsx"},
+                {"label": "File upload", "value": "~/Downloads/autotest_create-bulk-toggle-accountMMF.xlsx", "key": "file_path"},
             ],
             # Verify thật 2026-08-12 — pass ngay lần đầu qua bulk_toggle_mmf_via_file() (mới
             # thêm). KHÁC TC-12: nút này mở modal trước ("Template" tải mẫu + "Chọn để tải lên"),
@@ -3946,7 +3954,7 @@ REGRESSION_CASES = {
                               "'Card Reference ID' hiển thị placeholder '-' — vẫn bấm mở modal "
                               "được bình thường, chỉ là modal không có lịch sử nào.",
             "test_data": [
-                {"label": "Zalopay_id (Userid)", "value": "250505000000976"},
+                {"label": "Zalopay_id (Userid)", "value": "250505000000976", "key": "user_id"},
             ],
             # Từ TC Request Queue (request id 1, feature user-query) — verify thật 2026-08-23:
             # tra profile theo ZALOPAY_ID → mở section "Thông tin thẻ Tap2pay" → bấm giá trị cột
@@ -4525,6 +4533,24 @@ OUTAPP_TICKET_GROUP_KEYS = {
 }
 
 
+def _with_current_test_data(tc: dict, overrides: dict) -> dict:
+    """Returns a NEW tc dict whose test_data entries reflect the current override-or-default
+    value for every field the Data Test tab can edit — never mutates the original REGRESSION_CASES
+    entry, since that's shared, module-level state read by every request."""
+    fields = USER_QUERY_TC_OVERRIDE_FIELDS.get(tc["id"])
+    if not fields:
+        return tc
+    default_by_key = {f["key"]: f["default"] for f in fields}
+    new_test_data = []
+    for entry in tc["test_data"]:
+        entry = dict(entry)
+        key = entry.get("key")
+        if key and key in default_by_key:
+            entry["value"] = overrides.get((tc["id"], key), default_by_key[key]())
+        new_test_data.append(entry)
+    return {**tc, "test_data": new_test_data}
+
+
 def _grouped_regression_cases(slug: str) -> list:
     cases = REGRESSION_CASES.get(slug, [])
     if slug == "user-query":
@@ -4541,9 +4567,12 @@ def _grouped_regression_cases(slug: str) -> list:
         group_rank = group_order.index(group) if group in group_order else len(group_order)
         return (group_rank, original_index)
 
+    overrides = tdovsvc.list_overrides(slug) if slug == "user-query" else {}
     ordered = sorted(enumerate(cases), key=_sort_key)
     result = []
     for _, tc in ordered:
+        if slug == "user-query":
+            tc = _with_current_test_data(tc, overrides)
         group = tc_groups.get(tc["id"])
         result.append({
             **tc, "group": group, "group_key": group_keys.get(group),
