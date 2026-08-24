@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Data Test — CE Agent{% endblock %}
+{% block content %}
+<div class="notes-heading">
+  <div>
+    <h1>🧬 Data Test</h1>
+    <p class="muted">Gọi API THẬT (gRPC + HTTP) để tạo data test cho các feature — khác hẳn Test
+      Data Factory ở từng feature (chỉ sinh đặc tả/checklist, chưa gọi API nào tạo data thật).</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC — UserLifeCycle</div>
+  <h2 style="margin:4px 0 8px">🛰️ Tạo user test mới (GHI THẬT qua gRPC)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật RPC <code>RegisterByZaloAndPhone</code>/<code>RegisterByPhone</code> (service
+    <code>UserLifeCycle</code>) để tạo 1 user Zalopay MỚI HOÀN TOÀN — dùng khi cần user test
+    riêng, tránh tái sử dụng account cũ có thể đã bị đổi/thiếu thông tin giữa các lần chạy
+    (đã gặp thật ở TC-17/18 của "Thông tin tài khoản": UserID dùng chung mất số điện thoại hợp
+    lệ giữa 2 lần chạy — từ đó TC-17/18/19 đã đổi sang tự tạo UserID mới qua gRPC ở MỌI lần Run,
+    không còn đọc UserID tạo ở đây nữa). Form này vẫn giữ để tạo user gRPC cho mục đích thủ công
+    khác.
+  </p>
+  <form method="post" action="/data-test/create-user-grpc" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi gRPC tạo user mới…"
+        data-cancel-label="Hủy tạo user">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="grpc-phone">Số điện thoại <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="grpc-phone" name="phone_number" type="text" placeholder="vd 84900000000" required>
+      </div>
+      <div class="form-row">
+        <label for="grpc-pin">PIN <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="grpc-pin" name="pin" type="text" placeholder="6 chữ số" required>
+      </div>
+    </div>
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="grpc-zalo-id">Zalo ID</label>
+        <input id="grpc-zalo-id" name="zalo_id" type="text" placeholder="Để trống → gọi RegisterByPhone thuần">
+      </div>
+      <div class="form-row">
+        <label for="grpc-display-name">Tên hiển thị</label>
+        <input id="grpc-display-name" name="display_name" type="text" placeholder="Tuỳ chọn, chỉ dùng khi có Zalo ID">
+      </div>
+    </div>
+    <button type="submit" class="btn">🛰️ Tạo user qua gRPC</button>
+    <p class="test-data-safe-note">Gọi THẬT tới service UserLifeCycle (địa chỉ cấu hình qua
+      <code>USER_LIFE_CYCLE_GRPC_ADDR</code>) — tạo account THẬT, không phải mô phỏng/đặc tả.</p>
+  </form>
+
+  {% if grpc_created_user_id %}
+  <div class="test-data-form-meta" style="margin-top:12px; align-items:center">
+    <p class="muted" style="font-size:13px; margin:0">
+      ✓ UserID vừa tạo qua gRPC: <b>{{ grpc_created_user_id }}</b> (lưu theo session hiện tại
+      của bạn, dùng cho mục đích thủ công — không có TC tự động nào đọc giá trị này).
+    </p>
+    <form method="post" action="/data-test/reset-grpc-user"
+          data-confirm-submit="Xoá UserID hiện tại khỏi session?">
+      <button type="submit" class="btn secondary small">✕ Xoá UserID hiện tại</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">HTTP — bookkeeping-proxy</div>
+  <h2 style="margin:4px 0 8px">💰 Nạp tiền vào ví user test (GHI THẬT qua HTTP)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật <code>add-cash-bookkeeping</code> để nạp tiền vào ví 1 user test — dùng cho data
+    test cần sẵn số dư (Phong tỏa số dư, Thu hồi tiền, TPE Transaction...).
+  </p>
+  {% if not bookkeeping_configured %}
+  <p class="test-data-gaps" style="margin-bottom:12px">
+    ⚠️ Chưa cấu hình <code>BOOKKEEPING_HASH_KEY</code> trong .env — action này sẽ báo lỗi rõ
+    ràng cho tới khi có secret key thật từ team quản lý bookkeeping-proxy. Công thức tính chữ ký
+    hiện là SUY ĐOÁN (xem docstring <code>service_http_bookkeeping.py</code>), có thể cần điều
+    chỉnh khi test lại thật.
+  </p>
+  {% endif %}
+  <form method="post" action="/data-test/push-money" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi HTTP nạp tiền…"
+        data-cancel-label="Hủy nạp tiền">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="bkk-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="bkk-userid" name="user_id" type="text" placeholder="vd 260814000000023" required>
+      </div>
+      <div class="form-row">
+        <label for="bkk-amount">Số tiền (VND) <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="bkk-amount" name="amount" type="number" min="0" placeholder="vd 20000" required>
+      </div>
+    </div>
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="bkk-pmc">PMC ID</label>
+        <input id="bkk-pmc" name="pmc_id" type="text" placeholder="Mặc định 38" value="38">
+      </div>
+      <div class="form-row">
+        <label for="bkk-transtype">Trans Type</label>
+        <input id="bkk-transtype" name="trans_type" type="text" placeholder="Mặc định 1" value="1">
+      </div>
+    </div>
+    <button type="submit" class="btn">💰 Nạp tiền qua HTTP</button>
+    <p class="test-data-safe-note">Gọi THẬT tới bookkeeping-proxy — nạp tiền THẬT vào ví, không
+      phải mô phỏng.</p>
+  </form>
+</div>
+
+<div id="data-test-results-workspace" data-loading-container></div>
+{% endblock %}
