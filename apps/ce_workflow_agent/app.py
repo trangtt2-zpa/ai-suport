@@ -36,6 +36,7 @@ import service_grpc_user_life_cycle as ulcsvc
 import service_http_bookkeeping as bkksvc
 import service_notes as notesvc
 import service_tc_requests as tcreqsvc
+import service_test_data_override as tdovsvc
 import service_test_plan as testplansvc
 import service_qc_report as qcreportsvc
 import assistant
@@ -1530,6 +1531,89 @@ USER_QUERY_TC_CONFIG = {
     "TC-05": {"info_type": "Số điện thoại Zalo", "search_value": "84388838362", "expect_not_found": False},
     "TC-06": {"info_type": "ZALO_ID", "search_value": "5646320553329780240", "expect_not_found": False},
 }
+
+# Field schema for the editable-test-data feature (Data Test tab) — one entry per TC that
+# supports an override, each field's "default" a zero-arg callable so it's read live from the
+# same constant the route already used, never duplicated as a second literal. TC-14/15/16
+# (act on whichever row is first/last in a live real-customer queue — no "test data" concept)
+# and TC-17/18/19 (deliberately self-generate a brand-new UserID+phone every Run) are
+# intentionally absent — see docs/superpowers/specs/2026-08-24-user-query-test-data-override-design.md.
+USER_QUERY_TC_OVERRIDE_FIELDS = {
+    "TC-01": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
+    "TC-02": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "search_value", "label": "Số giấy tờ",
+         "default": lambda: USER_QUERY_TC_CONFIG["TC-02"]["search_value"]},
+    ],
+    # Không có field "user_id" riêng cho TC-03 — search_value CHÍNH là id giả dùng để tra (test
+    # user thật chỉ truyền kèm cho search_profile() nhưng bị bỏ qua vì expect_not_found=True).
+    "TC-03": [
+        {"key": "search_value", "label": "UserId giả (không tồn tại)",
+         "default": lambda: USER_QUERY_TC_CONFIG["TC-03"]["search_value"]},
+    ],
+    "TC-04": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "search_value", "label": "Số điện thoại",
+         "default": lambda: USER_QUERY_TC_CONFIG["TC-04"]["search_value"]},
+    ],
+    "TC-05": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "search_value", "label": "Số điện thoại Zalo",
+         "default": lambda: USER_QUERY_TC_CONFIG["TC-05"]["search_value"]},
+    ],
+    "TC-06": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "search_value", "label": "Zalo ID",
+         "default": lambda: USER_QUERY_TC_CONFIG["TC-06"]["search_value"]},
+    ],
+    "TC-07": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "lock_reason", "label": "Lý do khóa",
+         "default": lambda: buqsvc.DEFAULT_LOCK_REASON},
+    ],
+    "TC-08": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "fraud_comment", "label": "Mô tả (nội dung ghi chú)",
+         "default": lambda: USER_QUERY_FRAUD_COMMENT},
+    ],
+    "TC-09": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "toggle_reason", "label": "Lý do khóa/mở MMF",
+         "default": lambda: USER_QUERY_MMF_TOGGLE_REASON},
+    ],
+    "TC-10": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
+    "TC-11": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
+    "TC-12": [
+        {"key": "file_path", "label": "File upload",
+         "default": lambda: buqsvc.BULK_ACCOUNT_TEST_FILE},
+    ],
+    "TC-13": [
+        {"key": "file_path", "label": "File upload",
+         "default": lambda: buqsvc.BULK_MMF_TEST_FILE},
+    ],
+    "TC-20": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
+}
+
+
+def _resolve_override_values(tc_id: str) -> dict:
+    """Current value (override if saved, else default) for every overridable field of `tc_id`.
+    Single source both the Run route and the Data Test tab / Regression tab display resolve
+    through, so none of them can drift from what the others show/use."""
+    return {
+        field["key"]: tdovsvc.get_current_value(
+            "user-query", tc_id, field["key"], field["default"](),
+        )
+        for field in USER_QUERY_TC_OVERRIDE_FIELDS.get(tc_id, [])
+    }
+
 
 # TC-01 tra theo UserID (search_value=None → dùng chính user_id). TC-02 tra theo TransID bằng
 # 1 TransID thật đã đọc được từ kết quả TC-01 — verify search theo field KHÁC vẫn ra đúng
@@ -5076,21 +5160,22 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     test_user_id = _require_test_user_id()
 
     if tc_id == "TC-07":
+        values = _resolve_override_values("TC-07")
         try:
             await buqsvc.create_account_request(
-                test_user_id, "Khóa tài khoản", USER_QUERY_LOCK_DESCRIPTION,
-                reason=buqsvc.DEFAULT_LOCK_REASON,
+                values["user_id"], "Khóa tài khoản", USER_QUERY_LOCK_DESCRIPTION,
+                reason=values["lock_reason"],
             )
-            locked = await buqsvc.search_profile(test_user_id, info_type="ZALOPAY_ID")
+            locked = await buqsvc.search_profile(values["user_id"], info_type="ZALOPAY_ID")
             locked_status = locked["fields"].get("Trạng thái", "")
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=f"Lỗi khi tạo yêu cầu khóa: {e}")
 
         try:
             await buqsvc.create_account_request(
-                test_user_id, "Mở khóa tài khoản", USER_QUERY_UNLOCK_DESCRIPTION,
+                values["user_id"], "Mở khóa tài khoản", USER_QUERY_UNLOCK_DESCRIPTION,
             )
-            unlocked = await buqsvc.search_profile(test_user_id, info_type="ZALOPAY_ID")
+            unlocked = await buqsvc.search_profile(values["user_id"], info_type="ZALOPAY_ID")
             unlocked_status = unlocked["fields"].get("Trạng thái", "")
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(
@@ -5103,13 +5188,14 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         return {"passed": passed, "locked_status": locked_status, "unlocked_status": unlocked_status}
 
     if tc_id == "TC-08":
+        values = _resolve_override_values("TC-08")
         try:
-            marked = await buqsvc.set_fraud_status(test_user_id, True, USER_QUERY_FRAUD_COMMENT)
+            marked = await buqsvc.set_fraud_status(values["user_id"], True, values["fraud_comment"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=f"Lỗi khi đánh dấu gian lận: {e}")
 
         try:
-            unmarked = await buqsvc.set_fraud_status(test_user_id, False, USER_QUERY_FRAUD_COMMENT)
+            unmarked = await buqsvc.set_fraud_status(values["user_id"], False, values["fraud_comment"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(
                 status_code=400,
@@ -5125,13 +5211,14 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         }
 
     if tc_id == "TC-09":
+        values = _resolve_override_values("TC-09")
         try:
-            toggled = await buqsvc.toggle_mmf_lock(test_user_id, USER_QUERY_MMF_TOGGLE_REASON)
+            toggled = await buqsvc.toggle_mmf_lock(values["user_id"], values["toggle_reason"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=f"Lỗi khi khóa/mở khóa MMF: {e}")
 
         try:
-            restored = await buqsvc.toggle_mmf_lock(test_user_id, USER_QUERY_MMF_RESTORE_REASON)
+            restored = await buqsvc.toggle_mmf_lock(values["user_id"], USER_QUERY_MMF_RESTORE_REASON)
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(
                 status_code=400,
@@ -5153,7 +5240,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-10":
         try:
-            result = await buqsvc.open_device_activity_log(test_user_id)
+            result = await buqsvc.open_device_activity_log(_resolve_override_values("TC-10")["user_id"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {"passed": True, **result}
@@ -5161,7 +5248,8 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     if tc_id == "TC-11":
         try:
             result = await buqsvc.search_request_list(
-                request_type="Mở khóa tài khoản", search_value=test_user_id, status="DONE",
+                request_type="Mở khóa tài khoản",
+                search_value=_resolve_override_values("TC-11")["user_id"], status="DONE",
                 verify_export=True,
             )
         except buqsvc.BrowserUserQueryError as e:
@@ -5170,7 +5258,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-12":
         try:
-            rows = await buqsvc.bulk_toggle_account_via_file(buqsvc.BULK_ACCOUNT_TEST_FILE)
+            rows = await buqsvc.bulk_toggle_account_via_file(_resolve_override_values("TC-12")["file_path"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         # "passed" = automation hoàn tất, MỌI dòng có status rõ ràng (đảm bảo sẵn bởi
@@ -5181,7 +5269,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-13":
         try:
-            result = await buqsvc.bulk_toggle_mmf_via_file(buqsvc.BULK_MMF_TEST_FILE)
+            result = await buqsvc.bulk_toggle_mmf_via_file(_resolve_override_values("TC-13")["file_path"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {"passed": result["submitted"], **result}
@@ -5245,7 +5333,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-20":
         try:
-            result = await buqsvc.view_tap2pay_card_history(test_user_id)
+            result = await buqsvc.view_tap2pay_card_history(_resolve_override_values("TC-20")["user_id"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {
@@ -5324,9 +5412,12 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     cfg = USER_QUERY_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+    values = _resolve_override_values(tc_id)
+    lookup_user_id = values.get("user_id", test_user_id)
+    lookup_search_value = values.get("search_value", cfg["search_value"])
     try:
-        result = await buqsvc.search_profile(test_user_id, info_type=cfg["info_type"],
-                                              search_value=cfg["search_value"],
+        result = await buqsvc.search_profile(lookup_user_id, info_type=cfg["info_type"],
+                                              search_value=lookup_search_value,
                                               expect_not_found=cfg["expect_not_found"])
     except buqsvc.BrowserUserQueryError as e:
         raise HTTPException(status_code=400, detail=str(e))
