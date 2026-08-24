@@ -4603,6 +4603,18 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         if staleness and request.session.get("dismissed_staleness", {}).get(slug):
             staleness = None
         grouped_regression_cases = _grouped_regression_cases(slug)
+        test_data_override_rows = []
+        if slug == "user-query":
+            current_overrides = tdovsvc.list_overrides("user-query")
+            for tc_id, fields in USER_QUERY_TC_OVERRIDE_FIELDS.items():
+                for field in fields:
+                    default_value = field["default"]()
+                    current_value = current_overrides.get((tc_id, field["key"]), default_value)
+                    test_data_override_rows.append({
+                        "tc_id": tc_id, "field_key": field["key"], "label": field["label"],
+                        "current_value": current_value, "default_value": default_value,
+                        "is_overridden": current_value != default_value,
+                    })
         return render(request, "feature_detail.html", section="kb", slug=slug, feature=feature,
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,
                       regression_html=regression_html, sources_html=sources_html,
@@ -4611,6 +4623,7 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                       test_data_guide=test_data_guide,
                       test_data_factory=test_data_factory,
                       test_data_packs=test_data_packs,
+                      test_data_override_rows=test_data_override_rows,
                       grpc_created_user_id=(
                           request.session.get("user_query_grpc_user_id") if slug == "user-query" else None
                       ),
@@ -4831,6 +4844,37 @@ async def feature_verify_test_data_pack(
         ),
         status_code=303,
     )
+
+
+@app.post("/features/user-query/test-data-override/save")
+async def user_query_test_data_override_save(
+    request: Request, tc_id: str = Form(...), field_key: str = Form(...),
+    value: str = Form(...), user: str = Depends(require_login),
+):
+    fields = USER_QUERY_TC_OVERRIDE_FIELDS.get(tc_id, [])
+    if field_key not in {f["key"] for f in fields}:
+        raise HTTPException(status_code=400, detail=f"Field '{field_key}' không hợp lệ cho {tc_id}.")
+    try:
+        tdovsvc.set_override("user-query", tc_id, field_key, value, user)
+    except tdovsvc.TestDataOverrideError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"value": tdovsvc.get_current_value("user-query", tc_id, field_key, value)}
+
+
+@app.post("/features/user-query/test-data-override/reset")
+async def user_query_test_data_override_reset(
+    request: Request, tc_id: str = Form(...), field_key: str = Form(...),
+    user: str = Depends(require_login),
+):
+    fields = USER_QUERY_TC_OVERRIDE_FIELDS.get(tc_id, [])
+    field = next((f for f in fields if f["key"] == field_key), None)
+    if field is None:
+        raise HTTPException(status_code=400, detail=f"Field '{field_key}' không hợp lệ cho {tc_id}.")
+    try:
+        tdovsvc.reset_to_default("user-query", tc_id, field_key)
+    except tdovsvc.TestDataOverrideError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"value": field["default"]()}
 
 
 # ── TC-01..TC-07 (7 request type của Out-App Ticket) — case regression chạy thật, 2 chế độ ──

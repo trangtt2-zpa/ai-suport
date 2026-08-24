@@ -306,6 +306,7 @@ Hướng dẫn test thủ công từng chức năng của "Thông tin tài kho�
 - Dữ liệu đi qua **3 tầng service** (`user-profile` → `owl-user-profile` → `cxm-user-profile`) phải nhất quán — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, kiểm tra rõ đây là hành vi chấp nhận được hay lỗi thật.
 - Cảnh báo fraud/risk phải đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — thử lại tốc độ cập nhật khi user vừa bị đánh dấu gian lận.
 - Phân quyền theo nhóm endpoint (`read`/`update`/`export`): user thiếu quyền phải bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào.
+- Tab **🧬 Data Test** có khối "Giá trị đang dùng cho từng testcase" — cho đổi UserID/giá trị tra cứu/lý do/đường dẫn file mà TC-01→13, TC-20 sẽ dùng khi bấm Run ở tab Regression, không cần sửa code. Giá trị mặc định (hardcode) luôn còn nguyên, bấm "Dùng lại mặc định" để quay về bất cứ lúc nào. Không áp dụng cho TC-14/15/16 (hồ sơ khách hàng thật) hay TC-17/18/19 (tự tạo UserID mới mỗi lần Run).
 
 
 # Regression test

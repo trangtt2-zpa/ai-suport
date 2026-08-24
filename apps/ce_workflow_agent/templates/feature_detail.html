@@ -160,6 +160,34 @@
     </div>
   </div>
 
+  {% if test_data_override_rows %}
+  <div class="test-data-override-block" id="test-data-override">
+    <h3>🔧 Giá trị đang dùng cho từng testcase</h3>
+    <p class="muted">Mặc định là giá trị hardcode trong code. Sửa để đổi giá trị mà nút "Run" ở tab Regression sẽ dùng — "Dùng lại mặc định" để bỏ override.</p>
+    <div class="test-data-override-list">
+      {% for row in test_data_override_rows %}
+      <div class="test-data-override-row" id="tdov-row-{{ row.tc_id }}-{{ row.field_key }}">
+        <span class="test-data-override-tc">{{ row.tc_id }}</span>
+        <span class="test-data-override-label">{{ row.label }}</span>
+        <span class="test-data-override-value" id="tdov-value-{{ row.tc_id }}-{{ row.field_key }}">{{ row.current_value }}</span>
+        {% if row.is_overridden %}<span class="test-data-override-badge" id="tdov-badge-{{ row.tc_id }}-{{ row.field_key }}">(đã đổi)</span>{% endif %}
+        <input type="text" class="test-data-override-input" id="tdov-input-{{ row.tc_id }}-{{ row.field_key }}"
+               value="{{ row.current_value }}" style="display:none">
+        <button type="button" class="btn secondary small" id="tdov-edit-{{ row.tc_id }}-{{ row.field_key }}"
+                onclick="editOverride('{{ row.tc_id }}', '{{ row.field_key }}')">Sửa</button>
+        <button type="button" class="btn small" id="tdov-save-{{ row.tc_id }}-{{ row.field_key }}"
+                onclick="saveOverride('{{ row.tc_id }}', '{{ row.field_key }}')" style="display:none">Lưu</button>
+        <button type="button" class="btn secondary small" id="tdov-cancel-{{ row.tc_id }}-{{ row.field_key }}"
+                onclick="cancelEditOverride('{{ row.tc_id }}', '{{ row.field_key }}')" style="display:none">Hủy</button>
+        <button type="button" class="btn secondary small" id="tdov-reset-{{ row.tc_id }}-{{ row.field_key }}"
+                onclick="resetOverride('{{ row.tc_id }}', '{{ row.field_key }}')"
+                style="{{ '' if row.is_overridden else 'display:none' }}">Dùng lại mặc định</button>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   {% if test_data_packs %}
   <details class="test-data-history">
     <summary>Lịch sử data pack ({{ test_data_packs | length }})</summary>
@@ -191,15 +219,6 @@
     </table>
   </details>
 
-  {% if grpc_created_user_id %}
-  <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border)">
-    <p class="muted" style="font-size:13px; margin:0">
-      ✓ TC-17/18/19 đang tự động dùng UserID: <b>{{ grpc_created_user_id }}</b> (tạo qua gRPC ở
-      <a href="/data-test">Tools &gt; Data Test</a>, chỉ áp dụng cho session hiện tại của bạn —
-      xoá/tạo mới cũng ở đó).
-    </p>
-  </div>
-  {% endif %}
 </div>
 {% endif %}
 
@@ -600,6 +619,88 @@
         if (span) span.textContent = saved;
       }
     });
+  }
+
+  function editOverride(tcId, fieldKey) {
+    document.getElementById('tdov-value-' + tcId + '-' + fieldKey).style.display = 'none';
+    const badge = document.getElementById('tdov-badge-' + tcId + '-' + fieldKey);
+    if (badge) badge.style.display = 'none';
+    document.getElementById('tdov-input-' + tcId + '-' + fieldKey).style.display = '';
+    document.getElementById('tdov-edit-' + tcId + '-' + fieldKey).style.display = 'none';
+    document.getElementById('tdov-save-' + tcId + '-' + fieldKey).style.display = '';
+    document.getElementById('tdov-cancel-' + tcId + '-' + fieldKey).style.display = '';
+  }
+
+  function cancelEditOverride(tcId, fieldKey) {
+    document.getElementById('tdov-input-' + tcId + '-' + fieldKey).style.display = 'none';
+    document.getElementById('tdov-value-' + tcId + '-' + fieldKey).style.display = '';
+    const badge = document.getElementById('tdov-badge-' + tcId + '-' + fieldKey);
+    if (badge) badge.style.display = '';
+    document.getElementById('tdov-edit-' + tcId + '-' + fieldKey).style.display = '';
+    document.getElementById('tdov-save-' + tcId + '-' + fieldKey).style.display = 'none';
+    document.getElementById('tdov-cancel-' + tcId + '-' + fieldKey).style.display = 'none';
+  }
+
+  async function saveOverride(tcId, fieldKey) {
+    const input = document.getElementById('tdov-input-' + tcId + '-' + fieldKey);
+    const saveBtn = document.getElementById('tdov-save-' + tcId + '-' + fieldKey);
+    saveBtn.disabled = true;
+    try {
+      const res = await fetch('/features/user-query/test-data-override/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'tc_id=' + encodeURIComponent(tcId) + '&field_key=' + encodeURIComponent(fieldKey)
+              + '&value=' + encodeURIComponent(input.value),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      applyOverrideDisplay(tcId, fieldKey, data.value, true);
+      cancelEditOverride(tcId, fieldKey);
+      document.getElementById('tdov-reset-' + tcId + '-' + fieldKey).style.display = '';
+    } catch (e) {
+      alert('Không lưu được: ' + e.message);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+
+  async function resetOverride(tcId, fieldKey) {
+    const resetBtn = document.getElementById('tdov-reset-' + tcId + '-' + fieldKey);
+    resetBtn.disabled = true;
+    try {
+      const res = await fetch('/features/user-query/test-data-override/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'tc_id=' + encodeURIComponent(tcId) + '&field_key=' + encodeURIComponent(fieldKey),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      applyOverrideDisplay(tcId, fieldKey, data.value, false);
+      resetBtn.style.display = 'none';
+    } catch (e) {
+      alert('Không reset được: ' + e.message);
+    } finally {
+      resetBtn.disabled = false;
+    }
+  }
+
+  function applyOverrideDisplay(tcId, fieldKey, value, isOverridden) {
+    document.getElementById('tdov-value-' + tcId + '-' + fieldKey).textContent = value;
+    document.getElementById('tdov-input-' + tcId + '-' + fieldKey).value = value;
+    let badge = document.getElementById('tdov-badge-' + tcId + '-' + fieldKey);
+    if (isOverridden && !badge) {
+      badge = document.createElement('span');
+      badge.className = 'test-data-override-badge';
+      badge.id = 'tdov-badge-' + tcId + '-' + fieldKey;
+      badge.textContent = '(đã đổi)';
+      document.getElementById('tdov-value-' + tcId + '-' + fieldKey).insertAdjacentElement('afterend', badge);
+    } else if (!isOverridden && badge) {
+      badge.remove();
+    }
+    // Regression tab's test_data list (Task 4) shows the same current value under the same
+    // tc_id/field_key convention as saveTestDataValue()/loadTestData() — keep it in sync here
+    // too so switching tabs never shows a stale value without a reload.
+    saveTestDataValue(tcId, fieldKey, value);
   }
 
   function runTestCase(id) {

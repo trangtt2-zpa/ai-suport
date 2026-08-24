@@ -480,6 +480,13 @@ body.is-loading .bot-track > .bot-runner {
 .test-data-reference { overflow-x: auto; }
 .test-data-reference table { min-width: 880px; margin-top: 10px; font-size: 11.5px; }
 .test-data-unknown { color: var(--warn); }
+.test-data-override-block { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.test-data-override-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; flex-wrap: wrap; font-size: 13px; }
+.test-data-override-tc { font-weight: 700; width: 56px; flex-shrink: 0; }
+.test-data-override-label { color: var(--muted); width: 200px; flex-shrink: 0; }
+.test-data-override-value { flex: 1; min-width: 120px; }
+.test-data-override-badge { color: var(--muted); font-size: 11px; }
+.test-data-override-input { flex: 1; min-width: 160px; padding: 4px 8px; }
 @media (max-width: 900px) {
   .test-data-factory-grid { grid-template-columns: 1fr; }
   .test-data-factory-head { flex-direction: column; }
