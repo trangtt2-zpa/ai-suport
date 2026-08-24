@@ -39,9 +39,9 @@ Lưu ý: `cxm-user-profile` cũng gọi trực tiếp `user-profile` (core) và 
 - **Trách nhiệm chính**:
  - Truy vấn profile theo `userId`, số điện thoại, hoặc Zalo ID (đơn lẻ và batch)
  - Truy vấn lịch sử thay đổi profile theo userId/phone/zaloId/CMND-CCCD
- - Xác thực PIN — đếm số lần nhập sai (tối đa 5 lần), publish event khi xác thực thành công
+ - Xác thực PIN — đếm số lần nhập sai (tối đa 5 lần), publish event qua Kafka cluster "10" (`10.30.83.98/99/100:9092`) khi xác thực thành công
  - Cache read-through trên Redis (TTL 30 ngày) giảm tải MySQL cho query hot
- - Enrich profile với thông tin ngân hàng liên kết (`bank-binding`) và tiền gửi kỳ hạn (`fd-account`)
+ - Enrich profile với thông tin ngân hàng liên kết (gRPC `bank-binding` → `BankBinding/GetBindingBanks`, timeout 1s) và tiền gửi kỳ hạn (gRPC `fd-account` → `Query/GetUserProfile`, timeout 1s)
 
 
 ### `owl-user-profile` (Tổng hợp cho CSTool)
@@ -144,6 +144,7 @@ Lưu ý: `cxm-user-profile` cũng gọi trực tiếp `user-profile` (core) và 
 |---|---|---|
 | `user-profile` | MySQL `user-life-cycle` | Toàn bộ profile, mapping, KYC, lock status, lịch sử thay đổi |
 | `user-profile` | Redis `user-profile` | Cache read-through (TTL 30 ngày) |
+| `user-profile` | Kafka cluster "10" | Publish event khi user xác thực PIN thành công (không phải nơi lưu trữ, ghi vào đây để đủ danh sách hạ tầng phụ thuộc) |
 | `owl-user-profile` | MySQL `user-profile` | Snapshot thông tin user theo thời điểm |
 | `owl-user-profile` | MySQL `cstool` | Fraud user comment |
 | `cxm-user-profile` | Elasticsearch `cxm-user-profile` | Dữ liệu Pay by Wallet onboarding & lifecycle |
@@ -152,118 +153,180 @@ Lưu ý: `cxm-user-profile` cũng gọi trực tiếp `user-profile` (core) và 
 
 # Test
 
-
 ## Quy trình test/check qua CXM Tool
 
 QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/ce_user_information>**
-PRD: **<https://support.zalopay.vn/ce/master/v4/apps/ce_user_information>**
 
-### A. Tra cứu profile cơ bản
+Hướng dẫn test thủ công từng chức năng của "Thông tin tài khoản" trên CXM Tool, viết cho người mới chưa từng dùng tool này — làm theo đúng thứ tự bước 1, 2, 3... trong mỗi mục. Không cần biết trước testcase tự động nào đang chạy ở tab Regression test; đây là cách 1 người tự tay bấm và kiểm tra.
 
+### A. Tra cứu thông tin tài khoản
 
-1. Vào CXM Tool → module Thông tin tài khoản → nhập **userID / SĐT / ZaloID**.
-2. Verify trả về đúng: profile cơ bản (phone, zaloId, display name), KYC level, lock status, PIN status, thông tin ngân hàng liên kết.
-3. Test batch query (nếu UI hỗ trợ nhiều userID cùng lúc) — verify trả đúng list, không lẫn dữ liệu giữa các user.
-4. Test case **user không tồn tại** → verify thông báo lỗi rõ ràng, không crash.
+1. Vào module **Thông tin tài khoản**.
+2. Chọn "Loại thông tin" (ZALOPAY_ID, Số điện thoại, Số điện thoại Zalo, ZALO_ID, hoặc Số giấy tờ), điền giá trị cần tra, bấm "Tìm kiếm".
+3. Nếu chọn 4 loại đầu, kết quả hiện dạng 1 **card** "Thông tin khách hàng" (profile, KYC level, số dư, ngân hàng liên kết...). Nếu chọn "Số giấy tờ", kết quả hiện dạng 1 **bảng** liệt kê mọi user khớp số giấy tờ đó (có thể nhiều hơn 1 người).
+4. Kiểm tra field UserID trong kết quả có khớp đúng với giá trị vừa tra không.
 
-**Verify qua browser automation thật (2026-07-31)** — xem `browser_userquery.py`, chạy qua nút
-"▶ Run thật" ở tab Regression test. Form thật có field **"Loại thông tin"** (dropdown 5 option:
-Số điện thoại/ZALOPAY_ID/ZALO_ID/Số giấy tờ/Số điện thoại Zalo) + field **"Thông tin"** (giá trị
-tra cứu), khác cách gọi "nhập userID/SĐT/ZaloID" ở trên. Kết quả trả về dạng card "Thông tin
-khách hàng" (antd Descriptions) — bug thật gặp lúc verify: dòng **"Tên"** hiển thị KHÔNG có
-label kèm theo, nên đọc label/value bằng cách zip 2 danh sách riêng sẽ bị LỆCH 1 VỊ TRÍ (khiến
-field "UserID" bị đọc nhầm thành giá trị của "Tên") — phải đọc theo từng container antd
-(`.ant-descriptions-item-container`) để label/value luôn đi cùng nhau đúng hàng. Đây là hành
-động ĐỌC thuần, không có side effect. Đối chiếu chéo: "Số dư bị phong toả" trả về đúng khớp với
-ticket phong tỏa đã tạo ở TC-01 [[freeze_balance]] trên cùng user — xác nhận dữ liệu nhất quán
-giữa 2 module CS Tool khác nhau.
+### B. Tra cứu 1 user không tồn tại
 
-**Phát hiện thật khác doc (2026-07-31, TC-02)**: tra theo **"Số giấy tờ"** (khác ZALOPAY_ID ở
-TC-01) KHÔNG trả thẳng card "Thông tin khách hàng" — trả về 1 **bảng liệt kê** mọi user khớp số
-giấy tờ đó (cột Hình ảnh/UserID/Loại giấy tờ/Số điện thoại/Tên khách hàng/Trạng thái/KYC Level),
-UserID trong bảng là link mở tab mới. `search_profile()` phải chờ + phân biệt cả 2 dạng UI
-(card hoặc bảng) tuỳ `info_type` — chờ cứng chỉ card từng gây timeout thật ở đây.
+1. Nhập 1 UserID/SĐT/ZaloID không có thật.
+2. Bấm "Tìm kiếm".
+3. Kiểm tra tool báo rõ "không tìm thấy kết quả" — không được bị crash hay treo màn hình.
 
+### C. Xem chi tiết định danh (KYC)
 
-### B. Snapshot lịch sử tài khoản
+1. Trong card kết quả tra cứu (mục A), tìm field "KYC Level".
+2. Nếu có tag "Chi tiết" cạnh field này, bấm vào.
+3. Kiểm tra modal "Thông tin định danh" mở ra, hiển thị đúng bảng tiêu chí KYC0/KYC1 (số điện thoại, PIN, liên kết bank, định danh CCCD...).
+4. Đóng modal lại, kiểm tra modal đóng bình thường.
 
+### D. Xem các thông tin mở rộng dưới kết quả tra cứu
 
-1. Chọn user → xem **snapshot tại 1 thời điểm cụ thể** (quá khứ).
-2. Verify dữ liệu snapshot khớp với trạng thái thực tế tại thời điểm đó (basic profile, KYC, lock, PIN status, balance).
-3. Verify snapshot batch (nếu có xử lý theo lô qua RabbitMQ) — check thời gian xử lý và tính đầy đủ dữ liệu.
+1. Bên dưới card kết quả (mục A) có 9 mục dạng "xổ xuống": Yêu cầu từ người dùng, Thông tin liên kết, Thông tin dịch vụ tài chính, Hạn mức giao dịch, Thông tin giao dịch tính phí tháng, Lịch sử tài khoản v2, Hoạt động, Promotion Abuse - Trạng thái Risk, Thông tin thẻ Tap2pay.
+2. Bấm mở lần lượt từng mục một.
+3. Kiểm tra mỗi mục mở ra không bị lỗi. "Không có dữ liệu" là kết quả bình thường, không phải lỗi.
 
+### E. Xem lịch sử thẻ Tap2pay
 
-### C. Risk / Fraud / Blacklist
+1. Mở mục "Thông tin thẻ Tap2pay" (xem mục D).
+2. Bấm vào giá trị ở cột "Card Reference ID".
+3. Kiểm tra modal "Lịch sử thẻ" mở ra.
+4. Bấm nút "Tìm kiếm" trong modal.
+5. Kiểm tra không có lỗi hiện ra — "Không có dữ liệu" là kết quả hợp lệ nếu thẻ chưa có lịch sử.
+6. Đóng modal lại.
 
+### F. Xem Device activity log
 
-1. Tra cứu **risk/net profit** của 1 user → verify hiển thị đúng risk info, abuser type, blacklist date (nếu có).
-2. Kiểm tra **cảnh báo fraud user** hiển thị đúng khi user đã được đánh dấu gian lận.
-3. Test đánh dấu user gian lận (nếu CXM Tool hỗ trợ) → verify ghi nhận đúng, hiển thị lại khi tra cứu sau.
+1. Mở mục "Hoạt động" (xem mục D).
+2. Trong bảng, bấm vào 1 giá trị ở cột "Device ID".
+3. Kiểm tra 1 tab mới mở ra, hiển thị danh sách hoạt động của thiết bị đó.
+4. Lưu ý: danh sách này có thể hiện cả những user khác từng dùng chung thiết bị đó, không chỉ riêng user đang tra.
 
+### G. Tạo yêu cầu Khóa/Mở khóa tài khoản
 
-### D. NFC eKYC Ticket
+1. Trên card kết quả tra cứu (mục A), bấm nút "Tạo yêu cầu".
+2. Chọn "Khóa tài khoản", chọn 1 lý do, điền Mô tả, xác nhận tạo.
+3. Kiểm tra field "Trạng thái" của user đổi ngay sang "bị khóa" — không cần đợi ai duyệt.
+4. Lặp lại bước 1-2 với "Mở khóa tài khoản" để trả tài khoản về "Đang hoạt động".
 
+### H. Đánh dấu / bỏ đánh dấu "Nghi ngờ gian lận"
 
-1. Xem danh sách NFC ticket, filter theo nguồn/trạng thái.
-2. Xem chi tiết 1 ticket → verify đầy đủ thông tin NFC.
-3. **Phê duyệt/từ chối** ticket → verify trạng thái cập nhật đúng.
-4. **Export** danh sách ra Excel → verify nhận file qua email đúng định dạng, đúng dữ liệu filter.
-5. Test 2 export cùng lúc của cùng 1 user → verify bị chặn bởi distributed lock (TTL 15 phút), không cho spam export.
+1. Trên card kết quả tra cứu (mục A), bấm nút icon (không có chữ) ở góc phải.
+2. Modal "Ghi chú khách hàng" mở ra — tick chọn "Nghi ngờ gian lận", điền Mô tả, bấm "Lưu".
+3. Kiểm tra dòng lịch sử ghi chú mới nhất hiện đúng nội dung vừa điền.
+4. Bỏ tick lại, điền Mô tả, Lưu lại để trả tài khoản về trạng thái ban đầu.
 
+### I. Khóa/Mở khóa dịch vụ tài chính MMF
 
-### E. Face Authentication Ticket
+1. Mở mục "Thông tin dịch vụ tài chính" (xem mục D).
+2. Ở dòng MMF, bấm nút "Khóa tài khoản" hoặc "Mở khóa tài khoản" (tuỳ trạng thái hiện tại đang hiện nút nào).
+3. Điền Lý do, xác nhận.
+4. Kiểm tra trạng thái MMF đổi đúng.
+5. Bấm lại (đổi chiều ngược lại) để trả MMF về trạng thái ban đầu.
 
+### J. Xem và lọc danh sách "Yêu cầu"
 
-1. Xem danh sách/chi tiết ticket face authen.
-2. Thực hiện **post-check phê duyệt/từ chối** → verify trạng thái đúng.
-3. Export ra Excel — tương tự case D.
+1. Vào **TÀI KHOẢN > Yêu cầu**.
+2. Lọc theo "Yêu cầu" (loại), "Thông tin" (UserId/SĐT/tên), "Trạng thái" (WAITING/DONE/CLOSED/ALL).
+3. Kiểm tra mọi dòng kết quả có khớp đúng cả 3 điều kiện đã chọn không.
+4. Thử bấm "Xuất pdf"/"Xuất excel", kiểm tra file mở/tải về đúng, không lỗi.
 
+### K. Khóa/mở tài khoản hàng loạt qua Excel
 
-### F. Pay by Wallet & Lì xì
+1. Ở trang "Yêu cầu" (mục J), bấm nút "Mở/Khóa hàng loạt".
+2. Chọn 1 file Excel danh sách userID cần xử lý.
+3. Kiểm tra hiện bảng xem trước danh sách.
+4. Bấm "Xử lý".
+5. Kiểm tra mỗi dòng trả về kết quả SUCCESS hoặc FAIL rõ ràng — 1 dòng lỗi không được làm hỏng cả file.
 
+### L. Khóa/mở MMF hàng loạt qua Excel
 
-1. Tra cứu danh sách **thẻ Pay by Wallet** của user + lịch sử vòng đời thẻ.
-2. Tra cứu **lì xì**: thông tin bundle, lịch sử mua, lịch sử mở — verify đúng dữ liệu thực tế của user.
+1. Ở trang "Yêu cầu" (mục J), bấm nút "Tạo Khóa/Mở tài khoản SDSL hàng loạt".
+2. Tải file mẫu (Template), điền danh sách, tải file lên.
+3. Bấm "Tiếp tục".
+4. Kiểm tra hiện thông báo đã nhận yêu cầu thành công.
+5. Lưu ý: đây là xử lý ngầm — kết quả từng dòng chỉ biết được qua email sau đó, không hiện ngay trên màn hình.
 
+### M. Hậu kiểm KYC
 
-### G. Bulk toggle tài khoản MMF (SDSL)
+⚠️ Đây là hồ sơ của KHÁCH HÀNG THẬT đang chờ duyệt, không phải account test — cần xác nhận với người vận hành trước khi làm.
 
+1. Vào **Hậu kiểm > Hậu Kiểm KYC**.
+2. Chọn 1 dòng trong danh sách, bấm "Hậu kiểm".
+3. Xem thông tin cá nhân trong modal, chọn "Đạt" hoặc "Không đạt".
+4. Nếu chọn "Không đạt", phải chọn "Đối tượng" trước rồi mới chọn được "Lý do" (chọn Lý do trước khi có Đối tượng sẽ không ra lựa chọn nào).
+5. Điền Mô tả, bấm "Đồng ý".
+6. Kiểm tra thông báo xác nhận thành công hiện ra.
 
-1. Tải **template Excel** mẫu.
-2. Điền danh sách userID cần khóa/mở tài khoản MMF hàng loạt → upload.
-3. Verify xử lý bất đồng bộ, kết quả trả về qua email (tương tự pattern bulk của Freeze Balance/Thu hồi tiền — dòng lỗi không chặn cả file).
+### N. Hậu kiểm Face Authen
 
+⚠️ Cùng lưu ý như mục M — đây cũng là hồ sơ khách hàng thật.
 
-### H. Lock/Unlock tài khoản tài chính & Reset KYC
+1. Vào **Hậu kiểm > Hậu kiểm Face Authen**.
+2. Chọn 1 dòng, bấm "Xử lý".
+3. Trong modal, bấm "Accept" (đồng ý) hoặc "Cancel" (huỷ).
+4. Kiểm tra thông báo xác nhận thành công hiện ra, modal tự đóng.
 
+### O. Tạo & xử lý yêu cầu Reset Mật khẩu thanh toán / Reset Profile Level / Reset KYC
 
-1. Thực hiện **lock/unlock tài khoản tài chính** của 1 user → verify trạng thái cập nhật đúng, có ghi log.
-2. Test **reset KYC** (endpoint S2S `remove-kyc`) → verify KYC level về đúng trạng thái ban đầu, user cần xác minh lại.
+1. Vào **TÀI KHOẢN > Yêu cầu**, bấm "+ Tạo yêu cầu mới".
+2. Chọn loại yêu cầu, điền UserID (đủ 15 chữ số) và Mô tả.
+3. Bấm "Tạo yêu cầu".
+4. Kiểm tra yêu cầu xuất hiện trong danh sách ở trạng thái chờ xử lý.
+5. Bấm "Xử lý" trên dòng vừa tạo, điền Mô tả xử lý, xác nhận.
+6. Kiểm tra trạng thái chuyển thành "DONE".
 
+### P. Snapshot lịch sử tài khoản
 
-### Case cần lưu ý khi test
+1. Chọn 1 user.
+2. Xem lại thông tin (profile, KYC, khóa/mở, PIN, số dư) tại 1 thời điểm quá khứ cụ thể.
+3. Kiểm tra dữ liệu snapshot có khớp đúng với trạng thái thực tế của user tại thời điểm đó không.
 
+### Q. Tra cứu Risk / Fraud / Blacklist
 
-- Phân quyền: mỗi nhóm endpoint (`/nfc`, `/user-face-authen`, `/risk-info`...) có permission riêng (`read`/`update`/`export`) — test user thiếu quyền phải bị chặn đúng chỗ, không lộ thao tác `update`/`export` khi chỉ có `read`.
-- Dữ liệu **3 tầng service** (`user-profile` → `owl-user-profile` → `cxm-user-profile`) phải nhất quán — nếu core `user-profile` đổi dữ liệu, `owl-user-profile`/`cxm-user-profile` phải phản ánh đúng (chú ý TTL cache Redis 30 ngày ở tầng core có thể gây lệch dữ liệu tạm thời).
-- Cảnh báo fraud/risk phải đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — test case user vừa bị đánh dấu gian lận, tra cứu ngay có cập nhật kịp không.
-- Export bị giới hạn 1 job/user (TTL 15 phút) — verify đúng hành vi khi export chồng lấn.
+1. Tra cứu thông tin risk/net profit của 1 user.
+2. Kiểm tra hiển thị đúng thông tin risk, loại vi phạm (nếu có), ngày vào blacklist (nếu có).
+3. Nếu user đã bị đánh dấu gian lận (xem mục H), kiểm tra cảnh báo fraud hiển thị đúng khi tra cứu lại.
+
+### R. NFC eKYC Ticket
+
+1. Xem danh sách ticket NFC eKYC, lọc theo nguồn/trạng thái.
+2. Xem chi tiết 1 ticket.
+3. Phê duyệt hoặc từ chối ticket, kiểm tra trạng thái cập nhật đúng.
+4. Bấm "Export" để xuất danh sách ra Excel, kiểm tra nhận được file qua email đúng dữ liệu đã lọc.
+5. Thử export 2 lần liên tiếp của cùng 1 user, kiểm tra lần thứ 2 bị chặn (chỉ 1 export/user tại 1 thời điểm).
+
+### S. Pay by Wallet & Lì xì
+
+1. Tra cứu danh sách thẻ Pay by Wallet của 1 user, xem lịch sử vòng đời thẻ.
+2. Tra cứu thông tin lì xì: bundle, lịch sử mua, lịch sử mở.
+3. Kiểm tra dữ liệu hiển thị có đúng với thực tế của user không.
+
+### Lưu ý chung khi test
+
+- Dữ liệu đi qua **3 tầng service** (`user-profile` → `owl-user-profile` → `cxm-user-profile`) phải nhất quán — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, kiểm tra rõ đây là hành vi chấp nhận được hay lỗi thật.
+- Cảnh báo fraud/risk phải đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — thử lại tốc độ cập nhật khi user vừa bị đánh dấu gian lận.
+- Phân quyền theo nhóm endpoint (`read`/`update`/`export`): user thiếu quyền phải bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào.
 
 
 # Regression test
 
 ## Checklist regression — Truy vấn thông tin user
 
-Chạy lại khi có thay đổi ở bất kỳ tầng nào trong 3 tầng service (`user-profile` → `owl-user-profile` → `cxm-user-profile`), vì rất nhiều feature CS Tool khác (Freeze Balance, Thu hồi tiền...) đọc số dư/thông tin user qua chuỗi này.
+Chạy lại khi có thay đổi ở bất kỳ tầng nào trong 3 tầng service (`user-profile` → `owl-user-profile` → `cxm-user-profile`), vì rất nhiều feature CS Tool khác (Freeze Balance, Thu hồi tiền, TPE...) đọc số dư/thông tin user qua chuỗi này. 20 testcase (TC-01 → TC-20) đã tự động hoá qua `browser_userquery.py`, chạy được trực tiếp ở tab Regression test — danh sách dưới đây map từng nhóm nghiệp vụ với đúng TC tương ứng, kèm phần còn lại vẫn phải test tay.
 
-- **Tính nhất quán 3 tầng**: đổi dữ liệu ở core `user-profile` phải phản ánh đúng lên `owl-user-profile`/`cxm-user-profile` — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, verify rõ đây là hành vi chấp nhận được hay lỗi thật.
-- **Tra cứu profile cơ bản** (userID/SĐT/ZaloID, batch query) vẫn trả đúng, không lẫn dữ liệu giữa các user.
-- **Snapshot lịch sử tài khoản**: vẫn khớp đúng trạng thái thực tế tại thời điểm chụp (basic profile, KYC, lock, PIN status, balance).
-- **Risk/Fraud/Blacklist**: cảnh báo fraud user vẫn đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — test lại tốc độ cập nhật khi user vừa bị đánh dấu gian lận.
-- **NFC eKYC & Face Authentication**: phê duyệt/từ chối vẫn cập nhật đúng trạng thái; export Excel vẫn bị chặn đúng bởi distributed lock (TTL 15 phút) khi export chồng lấn.
-- **Bulk toggle MMF**: dòng lỗi trong file Excel vẫn không chặn cả file, kết quả vẫn trả đúng qua email.
-- **Lock/unlock tài khoản tài chính & Reset KYC**: vẫn ghi log đúng, KYC level về đúng trạng thái ban đầu sau reset.
-- **Phân quyền theo nhóm endpoint** (`read`/`update`/`export` riêng cho từng resource): user thiếu quyền vẫn bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào.
+- **Tính nhất quán 3 tầng**: đổi dữ liệu ở core `user-profile` phải phản ánh đúng lên `owl-user-profile`/`cxm-user-profile` — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, verify rõ đây là hành vi chấp nhận được hay lỗi thật. Mọi TC-01→20 đều đọc qua chuỗi này nên là nơi phát hiện lệch dữ liệu đầu tiên.
+- **Tra cứu profile cơ bản theo 5 loại thông tin** (TC-01 ZALOPAY_ID, TC-02 Số giấy tờ, TC-04 Số điện thoại, TC-05 Số điện thoại Zalo, TC-06 ZALO_ID): vẫn trả đúng, không lẫn dữ liệu giữa các user; UserID trong kết quả phải khớp đúng giá trị đã tra. **User không tồn tại** (TC-03): tool phải báo đúng "không tìm thấy", không crash.
+- **Modal "Thông tin định danh" (KYC detail)** mở từ tag "Chi tiết" ở field KYC Level trong card kết quả (verify trong TC-01): hiển thị đúng bảng tiêu chí KYC0/KYC1/KYC Condition, đóng modal lại bình thường.
+- **9 section mở rộng dưới card kết quả** (Yêu cầu từ người dùng/Thông tin liên kết/Thông tin dịch vụ tài chính/Hạn mức giao dịch/Thông tin giao dịch tính phí tháng/Lịch sử tài khoản v2/Hoạt động/Promotion Abuse - Trạng thái Risk/Thông tin thẻ Tap2pay): cả 9 vẫn mở được, không lỗi/crash, "Không có dữ liệu" là trạng thái hợp lệ (verify trong TC-01). Riêng **Tap2pay** có thêm TC-20 verify sâu hơn: bấm giá trị cột "Card Reference ID" mở đúng modal "Lịch sử thẻ", bấm "Tìm kiếm" không phát sinh lỗi kể cả khi account chưa gắn thẻ thật (Card Reference ID = "-").
+- **Khóa/Mở khóa tài khoản** (TC-07) và **Khóa/mở khóa dịch vụ tài chính MMF** (TC-09): đổi đúng trạng thái, TỰ khôi phục lại trạng thái ban đầu trong cùng 1 lần chạy (gọi hành động 2 lần liên tiếp) — nếu lần khôi phục fail, TC báo lỗi rõ ràng yêu cầu vào CS Tool đổi tay trước khi chạy TC khác.
+- **Đánh dấu/bỏ đánh dấu "Nghi ngờ gian lận"** (TC-08): cảnh báo fraud vẫn đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi), tự khôi phục lại trạng thái ban đầu cùng pattern với TC-07/09.
+- **Device activity log** (TC-10, đọc thuần): bấm Device ID trong "Hoạt động" vẫn mở đúng tab mới hiển thị danh sách hoạt động của đúng device đó.
+- **Danh sách "Yêu cầu"** (TC-11): lọc theo Yêu cầu/UserId/Trạng thái vẫn trả đúng kết quả; export Excel vẫn bị chặn đúng bởi distributed lock (TTL 15 phút) khi export chồng lấn.
+- **Bulk hàng loạt qua upload Excel**: khóa/mở tài khoản (TC-12) và khóa/mở MMF (TC-13, xử lý bất đồng bộ, kết quả trả qua email) — dòng lỗi trong file không được chặn cả file, kết quả cuối vẫn phải đúng qua email.
+- **Hậu kiểm KYC** (TC-14 "Đạt" ở "Yêu cầu định danh", TC-15 "Không đạt" ở "Cập nhật định danh") và **Hậu kiểm Face Authen** (TC-16 "Accept"): GHI THẬT trên hồ sơ khách hàng thật đang chờ hậu kiểm (không phải account test) — verify trạng thái cập nhật đúng bằng cách lọc lại theo đúng verdict + tra theo UserID/Số giấy tờ vừa xử lý. Danh sách "Chưa hậu kiểm" có thể trống thật (không phải bug) — TC phải báo rõ "không có dòng nào để xử lý" thay vì timeout mơ hồ.
+- **Reset Mật khẩu thanh toán / Reset Profile Level / Reset KYC** qua menu "Yêu cầu" (TC-17/18/19): mỗi lần Run tự tạo UserID + số điện thoại HOÀN TOÀN MỚI qua gRPC (`register_by_phone`, không tái sử dụng/chia sẻ giữa 3 TC hay với form thủ công) → tạo yêu cầu → query lại xác nhận đúng dòng → bấm "Xử lý" → verify status chuyển "DONE".
+- **Phân quyền theo nhóm endpoint** (`read`/`update`/`export` riêng cho từng resource): user thiếu quyền vẫn bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào — **chưa tự động hoá**, vẫn cần test tay.
+- **Còn lại chưa có TC tự động** (test tay khi có thay đổi liên quan): Snapshot lịch sử tài khoản theo thời điểm quá khứ, danh sách/export NFC eKYC Ticket riêng biệt với Hậu kiểm KYC ở trên, Pay by Wallet & Lì xì — xem cách test tay chi tiết ở mục P/R/S trong phần "Quy trình test/check qua CXM Tool" phía trên.
 
 # Nguồn tài liệu
 

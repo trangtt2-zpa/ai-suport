@@ -237,7 +237,7 @@
   <div id="group-body-{{ tc.group_key }}" style="display:flex; flex-direction:column">
   {% set ns.last_group = tc.group %}
   {% endif %}
-  <div class="card" style="margin-bottom:12px; background:var(--sunken)">
+  <div class="card" id="tc-card-{{ tc.id }}" data-loading-container style="margin-bottom:12px; background:var(--sunken)">
     <div style="cursor:pointer; display:flex; align-items:center; gap:6px" onclick="toggleTcBody('{{ tc.id }}')">
       <span id="tc-chevron-{{ tc.id }}" style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:6px; background:var(--border); transition:transform .15s; transform:rotate(-90deg); font-size:13px; flex-shrink:0">▾</span>
       <span class="badge" style="font-size:12px; white-space:nowrap; flex-shrink:0">{{ tc.id }}</span>
@@ -379,9 +379,13 @@
     });
   }
 
-  function startRegressionLoading(message, cancelLabel = 'Hủy regression') {
+  function startRegressionLoading(message, cancelLabel = 'Hủy regression', tcId) {
+    // tcId (khi có): che riêng đúng card của testcase đó (id="tc-card-{id}"), không che cả
+    // section — theo yêu cầu người vận hành, để vẫn xem/thao tác được các testcase khác trong
+    // lúc 1 testcase đang chạy. Không truyền tcId (vd Run tất cả/Run cả nhóm): giữ nguyên che cả
+    // "regression-section" vì lúc đó nhiều testcase cùng chạy tuần tự.
     return window.CELoading?.start({
-      containerId: 'regression-section',
+      containerId: tcId ? ('tc-card-' + tcId) : 'regression-section',
       message,
       cancelLabel,
     });
@@ -682,7 +686,7 @@
       setRowsByKey(id, 'run', 'pending', 'Chế độ "API" chưa được triển khai cho case này — chọn "Web" để chạy automation thật.');
       return;
     }
-    const loadingHandle = startRegressionLoading('Bot đang chạy regression ' + id + '…');
+    const loadingHandle = startRegressionLoading('Bot đang chạy regression ' + id + '…', undefined, id);
     markLastRun(id);
     const btn = document.getElementById('tc-btn-' + id);
     btn.disabled = true;
@@ -811,7 +815,7 @@
   }
 
   async function outappCreateTicket(id) {
-    const loadingHandle = startRegressionLoading('Bot đang tạo ticket test cho ' + id + '…');
+    const loadingHandle = startRegressionLoading('Bot đang tạo ticket test cho ' + id + '…', undefined, id);
     markLastRun(id);
     const btn1 = document.getElementById('tc-btn1-' + id);
     const btn3 = document.getElementById('tc-btn3-' + id);
@@ -851,7 +855,7 @@
     const btn2 = document.getElementById('tc-btn2-' + id);
     const mode = OUTAPP_MODES[id] || outappSelectedMode(id);
     if (!OUTAPP_TICKET_IDS[id]) { setRowsByKey(id, 'submit', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
-    const loadingHandle = startRegressionLoading('Bot đang submit và kiểm tra chứng từ cho ' + id + '…');
+    const loadingHandle = startRegressionLoading('Bot đang submit và kiểm tra chứng từ cho ' + id + '…', undefined, id);
     btn3.disabled = true;
     setRowsByKey(id, 'submit', 'pending', 'Đang submit chứng từ (upload ảnh + verify)...');
     try {
@@ -885,7 +889,7 @@
     const ticketId = OUTAPP_TICKET_IDS[id];
     const mode = OUTAPP_MODES[id] || outappSelectedMode(id);
     if (!ticketId) { setRowsByKey(id, 'approve', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
-    const loadingHandle = startRegressionLoading('Bot đang kiểm tra và duyệt ticket cho ' + id + '…');
+    const loadingHandle = startRegressionLoading('Bot đang kiểm tra và duyệt ticket cho ' + id + '…', undefined, id);
     btn2.disabled = true;
     setRowsByKey(id, 'approve', 'pending', 'Đang kiểm tra & duyệt...');
     try {
@@ -916,7 +920,7 @@
   }
 
   async function outappRunAll(id) {
-    const loadingHandle = startRegressionLoading('Bot đang chạy toàn bộ flow ' + id + '…', 'Hủy flow');
+    const loadingHandle = startRegressionLoading('Bot đang chạy toàn bộ flow ' + id + '…', 'Hủy flow', id);
     const btnAll = document.getElementById('tc-btnall-' + id);
     const mode = outappSelectedMode(id);
     btnAll.disabled = true;
