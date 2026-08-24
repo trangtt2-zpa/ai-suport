@@ -1902,31 +1902,42 @@ TEST_DATA_GUIDE = {
         {
             "tc_id": "TC-17", "request_type": "Tạo yêu cầu Reset Mật khẩu thanh toán qua menu Yêu cầu",
             "documented": True,
-            "condition": "UserID giờ TỰ TẠO MỚI qua gRPC (RegisterByPhone) ngay lúc Run, không "
-                         "còn dùng 1 UserID cố định chia sẻ nữa — giải quyết đúng vấn đề account "
-                         "chia sẻ cũ (260813000001024) từng bị đổi/mất SĐT hợp lệ giữa các lần "
-                         "chạy (verify thật 2026-08-13, lỗi nghiệp vụ \"Bạn cần cập nhật thông "
-                         "tin để sử dụng tính năng này\"). Verify thật lại 2026-08-14 (ticket "
-                         "46218, UserID 260814000000023): pass trọn vẹn.",
-            "prep": "Không cần chuẩn bị gì thêm — Run sẽ tự tạo UserID mới nếu session chưa có "
-                    "(xem Data Test tab, mục gRPC UserLifeCycle, để xem/xoá UserID hiện tại).",
+            "condition": "Đổi 2026-08-23: MỖI lần Run tự tạo 1 UserID + số điện thoại HOÀN TOÀN "
+                         "MỚI qua gRPC (RegisterByPhone), KHÔNG còn dùng chung UserID qua session "
+                         "với TC-18/19 hay với form gRPC thủ công ở Data Test tab nữa — giải "
+                         "quyết dứt điểm vấn đề account chia sẻ cũ (260813000001024) từng bị đổi/"
+                         "mất SĐT hợp lệ giữa các lần chạy.",
+            "prep": "Không cần chuẩn bị gì — UserID/SĐT dùng cho lần Run này chỉ có tác dụng 1 "
+                    "lần, tự huỷ theo lần chạy đó. Form gRPC thủ công ở Data Test tab (mục "
+                    "UserLifeCycle) vẫn còn nhưng KHÔNG còn liên quan gì đến TC này nữa.",
             "qe_contact": None,
         },
         {
             "tc_id": "TC-18", "request_type": "Tạo yêu cầu Reset Profile Level qua menu Yêu cầu",
             "documented": True,
-            "condition": "Cùng cơ chế tự tạo UserID với TC-17 (dùng chung UserID trong session). "
-                         "Verify thật lại 2026-08-14 (ticket 46221, cùng UserID với TC-17): pass "
-                         "trọn vẹn.",
-            "prep": "Không cần chuẩn bị gì thêm — dùng chung UserID với TC-17/19 trong session.",
+            "condition": "Cùng cơ chế với TC-17 (đổi 2026-08-23): mỗi lần Run tự tạo UserID + SĐT "
+                         "mới riêng của lần chạy đó qua gRPC, không chia sẻ với TC-17/19.",
+            "prep": "Không cần chuẩn bị gì thêm — tự tạo UserID mới mỗi lần Run, độc lập với "
+                    "TC-17/19.",
             "qe_contact": None,
         },
         {
             "tc_id": "TC-19", "request_type": "Tạo yêu cầu Reset KYC qua menu Yêu cầu", "documented": True,
-            "condition": "Cùng cơ chế tự tạo UserID với TC-17/18. \"Mô tả\" là 1 SELECT lý do "
-                         "(\"Hậu kiểm Auto Approval\"/\"Người dùng yêu cầu\"), không phải "
-                         "textarea tự do. Verify thật lại 2026-08-14 (ticket 46222): pass.",
-            "prep": "Không cần chuẩn bị gì thêm — dùng chung UserID với TC-17/18 trong session.",
+            "condition": "Cùng cơ chế với TC-17/18 (đổi 2026-08-23): mỗi lần Run tự tạo UserID + "
+                         "SĐT mới riêng của lần chạy đó qua gRPC, không chia sẻ với TC-17/18. "
+                         "\"Mô tả\" là 1 SELECT lý do (\"Hậu kiểm Auto Approval\"/\"Người dùng "
+                         "yêu cầu\"), không phải textarea tự do.",
+            "prep": "Không cần chuẩn bị gì thêm — tự tạo UserID mới mỗi lần Run, độc lập với "
+                    "TC-17/18.",
+            "qe_contact": None,
+        },
+        {
+            "tc_id": "TC-20", "request_type": "Xem lịch sử thẻ Tap2pay", "documented": True,
+            "condition": "1 account Zalopay đã có sẵn — hành động ĐỌC thuần, không có side "
+                         "effect. Account test hiện tại chưa gắn thẻ Tap2pay thật nên \"Card "
+                         "Reference ID\" hiển thị placeholder \"-\", nhưng vẫn bấm mở modal được "
+                         "bình thường (chỉ là modal không có lịch sử nào).",
+            "prep": "Không cần chuẩn bị gì thêm — dùng chung OUTAPP_TICKET_TEST_USER_ID.",
             "qe_contact": None,
         },
     ],
@@ -3482,7 +3493,8 @@ REGRESSION_CASES = {
             # Verify thật 2026-08-12 — pass ngay lần đầu qua bulk_toggle_mmf_via_file() (mới
             # thêm). KHÁC TC-12: nút này mở modal trước ("Template" tải mẫu + "Chọn để tải lên"),
             # bấm "Tiếp tục" gọi thẳng API thật POST .../financial-mmf/bulk-toggle-account:create
-            # (đúng API "Bulk toggle tài khoản MMF (SDSL)" đã ghi ở docs mục G) — không có bảng
+            # (đúng API "Bulk toggle tài khoản MMF (SDSL)" đã ghi ở docs mục "Kiến trúc & Service
+            # liên quan") — không có bảng
             # preview/status ngay như TC-12, chỉ có 1 notification xác nhận đã nhận yêu cầu.
             "test_steps": [
                 {
@@ -3699,7 +3711,7 @@ REGRESSION_CASES = {
                               "UserID giờ TỰ TẠO MỚI HOÀN TOÀN qua gRPC (RegisterByPhone) ở MỌI "
                               "lần Run, không còn dùng 1 UserID cố định chia sẻ nữa (account chia "
                               "sẻ cũ 260813000001024 từng bị đổi/thiếu SĐT hợp lệ giữa các lần "
-                              "chạy — xem docs mục Q). Đổi 2026-08-23: mỗi lần Run tự tạo UserID "
+                              "chạy — xem docs mục O). Đổi 2026-08-23: mỗi lần Run tự tạo UserID "
                               "+ SĐT mới riêng của lần đó, KHÔNG dùng chung với TC-18/19 hay với "
                               "form thủ công ở Data Test tab nữa.",
             "test_data": [
@@ -3716,7 +3728,7 @@ REGRESSION_CASES = {
             # bước, giải quyết đúng lỗi nghiệp vụ gặp ở lần verify trước (2026-08-13, ticket 46203,
             # account chia sẻ cũ bị đổi SĐT thành "0" gây lỗi "Bạn cần cập nhật thông tin để sử
             # dụng tính năng này") — với UserID mới tinh, SĐT hợp lệ ngay từ lúc tạo nên không còn
-            # gặp lỗi đó nữa. Xem docs mục Q.
+            # gặp lỗi đó nữa. Xem docs mục O.
             "test_steps": [
                 {
                     "step": "Vào TÀI KHOẢN > Yêu cầu → bấm '+ Tạo yêu cầu mới' → chọn Yêu cầu = "
@@ -3762,7 +3774,7 @@ REGRESSION_CASES = {
             # Verify thật 2026-08-14 (ticket 46221, UserID tự tạo 260814000000023, cùng UserID
             # với TC-17 trong session) — pass trọn vẹn cả 2 bước, cùng lý do với TC-17 (UserID
             # mới tinh có SĐT hợp lệ ngay từ đầu, không còn gặp lỗi nghiệp vụ của account chia sẻ
-            # cũ). Xem docs mục Q.
+            # cũ). Xem docs mục O.
             "test_steps": [
                 {
                     "step": "Vào TÀI KHOẢN > Yêu cầu → bấm '+ Tạo yêu cầu mới' → chọn Yêu cầu = "
@@ -3813,7 +3825,7 @@ REGRESSION_CASES = {
             # modal xử lý đôi khi RACE không bắt kịp response THẬT (request vẫn xử lý thành công
             # phía server) — fix: nếu timeout, query lại danh sách lấy sự thật thay vì raise nhầm
             # lỗi. Cột đầu bảng danh sách Reset KYC verify thật CHỈ có nút "Xử lý", KHÔNG có "Huỷ"
-            # (khác 2 loại kia). Xem docs mục Q.
+            # (khác 2 loại kia). Xem docs mục O.
             "test_steps": [
                 {
                     "step": "Vào TÀI KHOẢN > Yêu cầu → bấm '+ Tạo yêu cầu mới' → chọn Yêu cầu = "
@@ -3836,6 +3848,54 @@ REGRESSION_CASES = {
                               "xử lý đều điền đúng",
                     "status": "pass",
                     "key": "run",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-20",
+            "verified": "2026-08-23",
+            "summary": "Xem lịch sử thẻ Tap2pay từ card Card Reference ID, không có dữ liệu là hợp lệ",
+            "highlight": "Tap2pay",
+            "pre_condition": "1 account Zalopay đã có sẵn — hành động ĐỌC thuần, không có side "
+                              "effect. Account test hiện tại CHƯA gắn thẻ Tap2pay thật nên "
+                              "'Card Reference ID' hiển thị placeholder '-' — vẫn bấm mở modal "
+                              "được bình thường, chỉ là modal không có lịch sử nào.",
+            "test_data": [
+                {"label": "Zalopay_id (Userid)", "value": "250505000000976"},
+            ],
+            # Từ TC Request Queue (request id 1, feature user-query) — verify thật 2026-08-23:
+            # tra profile theo ZALOPAY_ID → mở section "Thông tin thẻ Tap2pay" → bấm giá trị cột
+            # "Card Reference ID" của dòng đầu (giá trị thật là "-", vẫn là 1 link bấm được) →
+            # modal "Lịch sử thẻ - Card_reference_id: -" mở đúng → bấm "Tìm kiếm" trong modal →
+            # bảng bên trong hiện ant-table-empty với text "Không có dữ liệu", không có alert lỗi
+            # nào — đây là trạng thái hợp lệ cần verify, không phải bug.
+            "test_steps": [
+                {
+                    "step": "Tra cứu profile theo ZALOPAY_ID, mở section 'Thông tin thẻ Tap2pay', "
+                            "bấm vào giá trị cột 'Card Reference ID' của dòng đầu tiên",
+                    "expected": "Modal 'Lịch sử thẻ - Card_reference_id: ...' mở đúng",
+                    "actual": "Modal 'Lịch sử thẻ - Card_reference_id: -' mở đúng (account test "
+                              "chưa gắn thẻ thật nên giá trị là '-')",
+                    "status": "pass",
+                    "key": "open",
+                },
+                {
+                    "step": "Bấm nút 'Tìm kiếm' trong modal vừa mở",
+                    "expected": "Không xuất hiện lỗi — hiển thị kết quả nếu có, hoặc 'Không có "
+                                "dữ liệu' nếu không có lịch sử nào",
+                    "actual": "Bảng trong modal hiện 'Không có dữ liệu', không có alert lỗi antd "
+                              "nào",
+                    "status": "pass",
+                    "key": "search",
+                },
+                {
+                    "step": "Đóng modal 'Lịch sử thẻ' lại sau khi verify xong",
+                    "expected": "Modal đóng lại bình thường",
+                    "actual": "Modal đóng đúng (verify qua locator :visible — modal không bị gỡ "
+                              "khỏi DOM khi đóng, chỉ ẩn qua CSS)",
+                    "status": "pass",
+                    "key": "close",
                 },
             ],
             "automated": "single",
@@ -4351,7 +4411,7 @@ def _check_staleness(slug, doc_path, sources_md):
 USER_QUERY_TC_GROUPS = {
     "TC-01": "Thông tin", "TC-02": "Thông tin", "TC-03": "Thông tin", "TC-04": "Thông tin",
     "TC-05": "Thông tin", "TC-06": "Thông tin", "TC-08": "Thông tin", "TC-09": "Thông tin",
-    "TC-10": "Thông tin",
+    "TC-10": "Thông tin", "TC-20": "Thông tin",
     "TC-07": "Yêu cầu", "TC-11": "Yêu cầu", "TC-12": "Yêu cầu", "TC-13": "Yêu cầu",
     "TC-17": "Yêu cầu", "TC-18": "Yêu cầu", "TC-19": "Yêu cầu",
     "TC-14": "Hậu kiểm", "TC-15": "Hậu kiểm", "TC-16": "Hậu kiểm",
@@ -5180,6 +5240,34 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
                 "query": _kyc_face_query_step(result["query"]),
                 "run": {"status": "pass" if run_passed else "fail", "actual": result["message"]},
                 "verify": _kyc_face_verify_step(result.get("post_verify")),
+            },
+        }
+
+    if tc_id == "TC-20":
+        try:
+            result = await buqsvc.view_tap2pay_card_history(test_user_id)
+        except buqsvc.BrowserUserQueryError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {
+            **result,
+            "steps": {
+                "open": {
+                    "status": "pass",
+                    "actual": f"Modal '{result['modal_title']}' mở đúng sau khi bấm Card "
+                              "Reference ID",
+                },
+                "search": {
+                    "status": "pass",
+                    "actual": (
+                        f"Bấm 'Tìm kiếm' xong, không lỗi — {result['row_count']} dòng"
+                        + (f", hiện '{result['empty_text']}'" if result["empty_text"] else "")
+                    ),
+                },
+                "close": {
+                    "status": "pass" if result.get("modal_closed") else "fail",
+                    "actual": "Đã đóng modal 'Lịch sử thẻ'" if result.get("modal_closed")
+                              else "Modal không xác nhận đã đóng",
+                },
             },
         }
 
