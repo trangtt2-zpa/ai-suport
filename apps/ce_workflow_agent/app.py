@@ -4546,7 +4546,14 @@ def _with_current_test_data(tc: dict, overrides: dict) -> dict:
         entry = dict(entry)
         key = entry.get("key")
         if key and key in default_by_key:
-            entry["value"] = overrides.get((tc["id"], key), default_by_key[key]())
+            override_key = (tc["id"], key)
+            if override_key in overrides:
+                entry["value"] = overrides[override_key]
+            else:
+                try:
+                    entry["value"] = default_by_key[key]()
+                except HTTPException:
+                    entry["value"] = "(chưa cấu hình OUTAPP_TICKET_TEST_USER_ID)"
         new_test_data.append(entry)
     return {**tc, "test_data": new_test_data}
 
@@ -4637,12 +4644,20 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
             current_overrides = tdovsvc.list_overrides("user-query")
             for tc_id, fields in USER_QUERY_TC_OVERRIDE_FIELDS.items():
                 for field in fields:
-                    default_value = field["default"]()
-                    current_value = current_overrides.get((tc_id, field["key"]), default_value)
+                    override_key = (tc_id, field["key"])
+                    is_overridden = override_key in current_overrides
+                    try:
+                        # Only call the (possibly-raising) default when there's no saved override —
+                        # a TC whose value is already overridden must not 400 the whole page just
+                        # because an unrelated default (e.g. OUTAPP_TICKET_TEST_USER_ID) is unset.
+                        default_value = current_overrides[override_key] if is_overridden else field["default"]()
+                    except HTTPException:
+                        default_value = "(chưa cấu hình OUTAPP_TICKET_TEST_USER_ID)"
+                    current_value = current_overrides.get(override_key, default_value)
                     test_data_override_rows.append({
                         "tc_id": tc_id, "field_key": field["key"], "label": field["label"],
                         "current_value": current_value, "default_value": default_value,
-                        "is_overridden": current_value != default_value,
+                        "is_overridden": is_overridden,
                     })
         return render(request, "feature_detail.html", section="kb", slug=slug, feature=feature,
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,

@@ -699,8 +699,18 @@
     }
     // Regression tab's test_data list (Task 4) shows the same current value under the same
     // tc_id/field_key convention as saveTestDataValue()/loadTestData() — keep it in sync here
-    // too so switching tabs never shows a stale value without a reload.
-    saveTestDataValue(tcId, fieldKey, value);
+    // too so switching tabs never shows a stale value without a reload. Patch the DOM directly
+    // instead of calling saveTestDataValue() — that helper ALSO persists to localStorage (by
+    // design, for its other use case of showing post-run results), which would let a stale
+    // browser-local value silently outlive a reset/change made here or from a different browser.
+    // The server is authoritative for this value on the next page load (via _with_current_test_data()),
+    // so clear any old localStorage entry too, or a future loadTestData() call would resurrect it.
+    const regressionLi = document.querySelector('#tc-testdata-' + tcId + ' li[data-key="' + fieldKey + '"]');
+    if (regressionLi) {
+      const span = regressionLi.querySelector('.tc-testdata-value');
+      if (span) span.textContent = value;
+    }
+    try { localStorage.removeItem(lsKey('tc-testdata-' + fieldKey, tcId)); } catch (e) { /* best-effort */ }
   }
 
   function runTestCase(id) {
