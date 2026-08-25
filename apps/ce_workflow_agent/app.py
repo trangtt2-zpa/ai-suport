@@ -4642,6 +4642,9 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         test_data_override_rows = []
         if slug == "user-query":
             current_overrides = tdovsvc.list_overrides("user-query")
+            # Nhãn cho dropdown "Testcase" ở tab Data Test — tái dùng summary đã có trong
+            # REGRESSION_CASES thay vì viết lại, để không lệch với tên hiển thị ở tab Regression.
+            tc_labels = {tc["id"]: tc["summary"] for tc in REGRESSION_CASES["user-query"]}
             for tc_id, fields in USER_QUERY_TC_OVERRIDE_FIELDS.items():
                 for field in fields:
                     override_key = (tc_id, field["key"])
@@ -4655,7 +4658,8 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                         default_value = "(chưa cấu hình OUTAPP_TICKET_TEST_USER_ID)"
                     current_value = current_overrides.get(override_key, default_value)
                     test_data_override_rows.append({
-                        "tc_id": tc_id, "field_key": field["key"], "label": field["label"],
+                        "tc_id": tc_id, "tc_label": tc_labels.get(tc_id, tc_id),
+                        "field_key": field["key"], "label": field["label"],
                         "current_value": current_value, "default_value": default_value,
                         "is_overridden": is_overridden,
                     })
