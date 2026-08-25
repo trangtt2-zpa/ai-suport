@@ -63,6 +63,35 @@ class TestDataOverrideServiceTest(unittest.TestCase):
         value = tdovsvc.get_current_value("user-query", "TC-02", "search_value", "040300018544")
         self.assertEqual(value, "040300018544")
 
+    def test_set_override_records_history(self):
+        tdovsvc.set_override("user-query", "TC-02", "search_value", "099999999999", "trangtt2")
+        history = tdovsvc.list_history("user-query", "TC-02", "search_value")
+        self.assertEqual(history, ["099999999999"])
+
+    def test_history_orders_most_recently_used_first_no_duplicates(self):
+        tdovsvc.set_override("user-query", "TC-02", "search_value", "111111111111", "trangtt2")
+        tdovsvc.set_override("user-query", "TC-02", "search_value", "222222222222", "trangtt2")
+        tdovsvc.set_override("user-query", "TC-02", "search_value", "111111111111", "trangtt2")
+        history = tdovsvc.list_history("user-query", "TC-02", "search_value")
+        # "111111111111" was re-saved last, so it bubbles back to the front, and only appears once.
+        self.assertEqual(history, ["111111111111", "222222222222"])
+
+    def test_history_isolated_per_field_and_feature(self):
+        tdovsvc.set_override("user-query", "TC-02", "search_value", "099999999999", "trangtt2")
+        tdovsvc.set_override("user-query", "TC-07", "lock_reason", "Lý do khác", "trangtt2")
+        tdovsvc.set_override("freeze-balance", "TC-02", "search_value", "888888888888", "trangtt2")
+        self.assertEqual(tdovsvc.list_history("user-query", "TC-02", "search_value"), ["099999999999"])
+        self.assertEqual(tdovsvc.list_history("user-query", "TC-07", "lock_reason"), ["Lý do khác"])
+
+    def test_history_empty_when_never_saved(self):
+        self.assertEqual(tdovsvc.list_history("user-query", "TC-02", "search_value"), [])
+
+    def test_history_respects_limit(self):
+        for value in ["a", "b", "c", "d"]:
+            tdovsvc.set_override("user-query", "TC-02", "search_value", value, "trangtt2")
+        history = tdovsvc.list_history("user-query", "TC-02", "search_value", limit=2)
+        self.assertEqual(len(history), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

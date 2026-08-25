@@ -4650,18 +4650,23 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                     override_key = (tc_id, field["key"])
                     is_overridden = override_key in current_overrides
                     try:
-                        # Only call the (possibly-raising) default when there's no saved override —
-                        # a TC whose value is already overridden must not 400 the whole page just
-                        # because an unrelated default (e.g. OUTAPP_TICKET_TEST_USER_ID) is unset.
-                        default_value = current_overrides[override_key] if is_overridden else field["default"]()
+                        # Wrapped in try/except (not skipped when overridden) so "default_value"
+                        # always holds the REAL code-level default, never the override itself —
+                        # needed now that the history dropdown below shows an explicit "(mặc
+                        # định)" option sourced from this field.
+                        default_value = field["default"]()
                     except HTTPException:
                         default_value = "(chưa cấu hình OUTAPP_TICKET_TEST_USER_ID)"
                     current_value = current_overrides.get(override_key, default_value)
+                    history = [
+                        value for value in tdovsvc.list_history("user-query", tc_id, field["key"])
+                        if value != default_value
+                    ]
                     test_data_override_rows.append({
                         "tc_id": tc_id, "tc_label": tc_labels.get(tc_id, tc_id),
                         "field_key": field["key"], "label": field["label"],
                         "current_value": current_value, "default_value": default_value,
-                        "is_overridden": is_overridden,
+                        "is_overridden": is_overridden, "history": history,
                     })
         return render(request, "feature_detail.html", section="kb", slug=slug, feature=feature,
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,

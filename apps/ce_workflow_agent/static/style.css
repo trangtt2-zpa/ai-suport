@@ -486,6 +486,7 @@ body.is-loading .bot-track > .bot-runner {
 .test-data-override-value { flex: 1; min-width: 120px; }
 .test-data-override-badge { color: var(--muted); font-size: 11px; }
 .test-data-override-input { flex: 1; min-width: 160px; padding: 4px 8px; }
+.test-data-override-history { flex-shrink: 0; max-width: 200px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
 @media (max-width: 900px) {
   .test-data-factory-grid { grid-template-columns: 1fr; }
   .test-data-factory-head { flex-direction: column; }

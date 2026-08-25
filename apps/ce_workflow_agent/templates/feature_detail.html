@@ -137,6 +137,14 @@
               {% if row.is_overridden %}<span class="test-data-override-badge" id="tdov-badge-{{ row.tc_id }}-{{ row.field_key }}">(đã đổi)</span>{% endif %}
               <input type="text" class="test-data-override-input" id="tdov-input-{{ row.tc_id }}-{{ row.field_key }}"
                      value="{{ row.current_value }}" style="display:none">
+              <select class="test-data-override-history" id="tdov-history-{{ row.tc_id }}-{{ row.field_key }}"
+                      onchange="selectHistoryValue('{{ row.tc_id }}', '{{ row.field_key }}', this.value)">
+                <option value="">Đã dùng trước đây…</option>
+                <option value="__default__">{{ row.default_value }} (mặc định)</option>
+                {% for value in row.history %}
+                <option value="{{ value }}">{{ value }}</option>
+                {% endfor %}
+              </select>
               <button type="button" class="btn secondary small" id="tdov-edit-{{ row.tc_id }}-{{ row.field_key }}"
                       onclick="editOverride('{{ row.tc_id }}', '{{ row.field_key }}')">Sửa</button>
               <button type="button" class="btn small" id="tdov-save-{{ row.tc_id }}-{{ row.field_key }}"
@@ -672,27 +680,47 @@
     document.getElementById('tdov-cancel-' + tcId + '-' + fieldKey).style.display = 'none';
   }
 
-  async function saveOverride(tcId, fieldKey) {
-    const input = document.getElementById('tdov-input-' + tcId + '-' + fieldKey);
-    const saveBtn = document.getElementById('tdov-save-' + tcId + '-' + fieldKey);
-    saveBtn.disabled = true;
+  async function submitOverrideValue(tcId, fieldKey, value, disableEl) {
+    if (disableEl) disableEl.disabled = true;
     try {
       const res = await fetch('/features/user-query/test-data-override/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'tc_id=' + encodeURIComponent(tcId) + '&field_key=' + encodeURIComponent(fieldKey)
-              + '&value=' + encodeURIComponent(input.value),
+              + '&value=' + encodeURIComponent(value),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
       applyOverrideDisplay(tcId, fieldKey, data.value, true);
       cancelEditOverride(tcId, fieldKey);
       document.getElementById('tdov-reset-' + tcId + '-' + fieldKey).style.display = '';
+      return true;
     } catch (e) {
       alert('Không lưu được: ' + e.message);
+      return false;
     } finally {
-      saveBtn.disabled = false;
+      if (disableEl) disableEl.disabled = false;
     }
+  }
+
+  async function saveOverride(tcId, fieldKey) {
+    const input = document.getElementById('tdov-input-' + tcId + '-' + fieldKey);
+    const saveBtn = document.getElementById('tdov-save-' + tcId + '-' + fieldKey);
+    await submitOverrideValue(tcId, fieldKey, input.value, saveBtn);
+  }
+
+  // Chọn 1 giá trị đã dùng trước đây từ dropdown lịch sử — set ngay thành giá trị đang dùng
+  // (không cần bấm Sửa/Lưu), hoặc reset về mặc định nếu chọn đúng option "(mặc định)". Dropdown
+  // tự về lại placeholder sau khi áp dụng, để có thể chọn lại đúng giá trị đó lần sau nếu cần.
+  async function selectHistoryValue(tcId, fieldKey, value) {
+    const picker = document.getElementById('tdov-history-' + tcId + '-' + fieldKey);
+    if (!value) return;
+    if (value === '__default__') {
+      await resetOverride(tcId, fieldKey);
+    } else {
+      await submitOverrideValue(tcId, fieldKey, value, picker);
+    }
+    if (picker) picker.value = '';
   }
 
   async function resetOverride(tcId, fieldKey) {
