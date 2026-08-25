@@ -65,7 +65,7 @@
           {% endfor %}
         </select>
       </div>
-      <p class="test-data-safe-note">Giá trị mặc định (hardcode trong code) luôn còn nguyên — sửa ở đây chỉ ghi đè giá trị "đang dùng", bấm "Dùng lại mặc định" để quay về bất cứ lúc nào.</p>
+      <p class="test-data-safe-note">Giá trị mặc định (hardcode trong code) luôn còn nguyên — sửa ở đây chỉ ghi đè giá trị "đang dùng". Chọn "(mặc định)" hoặc 1 giá trị đã dùng trước đây ở dropdown "Đã dùng trước đây…" để quay về bất cứ lúc nào.</p>
     </div>
     {% else %}
     <form method="post" action="/features/{{ slug }}/test-data" class="test-data-form"
@@ -151,9 +151,6 @@
                       onclick="saveOverride('{{ row.tc_id }}', '{{ row.field_key }}')" style="display:none">Lưu</button>
               <button type="button" class="btn secondary small" id="tdov-cancel-{{ row.tc_id }}-{{ row.field_key }}"
                       onclick="cancelEditOverride('{{ row.tc_id }}', '{{ row.field_key }}')" style="display:none">Hủy</button>
-              <button type="button" class="btn secondary small" id="tdov-reset-{{ row.tc_id }}-{{ row.field_key }}"
-                      onclick="resetOverride('{{ row.tc_id }}', '{{ row.field_key }}')"
-                      style="{{ '' if row.is_overridden else 'display:none' }}">Dùng lại mặc định</button>
             </div>
             {% endfor %}
           </div>
@@ -693,7 +690,6 @@
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
       applyOverrideDisplay(tcId, fieldKey, data.value, true);
       cancelEditOverride(tcId, fieldKey);
-      document.getElementById('tdov-reset-' + tcId + '-' + fieldKey).style.display = '';
       return true;
     } catch (e) {
       alert('Không lưu được: ' + e.message);
@@ -716,16 +712,18 @@
     const picker = document.getElementById('tdov-history-' + tcId + '-' + fieldKey);
     if (!value) return;
     if (value === '__default__') {
-      await resetOverride(tcId, fieldKey);
+      await resetOverride(tcId, fieldKey, picker);
     } else {
       await submitOverrideValue(tcId, fieldKey, value, picker);
     }
     if (picker) picker.value = '';
   }
 
-  async function resetOverride(tcId, fieldKey) {
-    const resetBtn = document.getElementById('tdov-reset-' + tcId + '-' + fieldKey);
-    resetBtn.disabled = true;
+  // Không còn nút "Dùng lại mặc định" riêng — chọn option "(mặc định)" trong dropdown lịch sử
+  // (selectHistoryValue ở trên) là cách duy nhất để reset, nên hàm này không còn cần 1 nút cụ
+  // thể để disable/hiện lại; disableEl là tuỳ chọn (dropdown lịch sử khi gọi từ đó).
+  async function resetOverride(tcId, fieldKey, disableEl) {
+    if (disableEl) disableEl.disabled = true;
     try {
       const res = await fetch('/features/user-query/test-data-override/reset', {
         method: 'POST',
@@ -735,11 +733,10 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
       applyOverrideDisplay(tcId, fieldKey, data.value, false);
-      resetBtn.style.display = 'none';
     } catch (e) {
       alert('Không reset được: ' + e.message);
     } finally {
-      resetBtn.disabled = false;
+      if (disableEl) disableEl.disabled = false;
     }
   }
 
