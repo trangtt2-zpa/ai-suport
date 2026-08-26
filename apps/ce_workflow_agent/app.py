@@ -4513,6 +4513,12 @@ USER_QUERY_GROUP_ORDER = ["Thông tin", "Yêu cầu", "Hậu kiểm"]
 # làm id HTML được) — dùng chung giữa Jinja và JS (group.py) qua field "group_key" gắn thêm bên
 # dưới, KHÔNG phải field "group" (vẫn giữ nguyên tên thật để hiển thị).
 USER_QUERY_GROUP_KEYS = {"Thông tin": "thong-tin", "Yêu cầu": "yeu-cau", "Hậu kiểm": "hau-kiem"}
+# TC-18 (Reset Profile Level)/TC-19 (Reset KYC) ẩn khỏi mọi nơi của "Thông tin tài khoản" theo
+# yêu cầu người vận hành (2026-08-26) — không còn dùng nữa. CHỈ ẩn khỏi UI (tab Regression, "Run
+# tất cả"/"Run nhóm", REGRESSION_CASES render) — automation thật (create_and_process_user_request,
+# nhánh RESET_REQUEST_TC_TYPES trong user_query_regression_run()) vẫn giữ nguyên, dùng chung với
+# TC-17 (vẫn còn dùng) nên không xoá. Bỏ set này (hoặc bớt phần tử) để hiện lại.
+USER_QUERY_HIDDEN_TCS = {"TC-18", "TC-19"}
 
 # Gom nhóm test case "Quản lý chứng từ" theo đúng "Loại yêu cầu" thật của CS Tool — lấy trực
 # tiếp từ OUTAPP_TC_CONFIG[tc_id]["request_type_label"] (đã là nguồn sự thật duy nhất cho từng
@@ -4561,6 +4567,7 @@ def _with_current_test_data(tc: dict, overrides: dict) -> dict:
 def _grouped_regression_cases(slug: str) -> list:
     cases = REGRESSION_CASES.get(slug, [])
     if slug == "user-query":
+        cases = [tc for tc in cases if tc["id"] not in USER_QUERY_HIDDEN_TCS]
         tc_groups, group_order, group_keys = USER_QUERY_TC_GROUPS, USER_QUERY_GROUP_ORDER, USER_QUERY_GROUP_KEYS
     elif slug == "outapp-ticket":
         tc_groups = {tc_id: cfg["request_type_label"] for tc_id, cfg in OUTAPP_TC_CONFIG.items()}
@@ -4609,6 +4616,10 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         return RedirectResponse(url="/kb", status_code=302)
 
     test_data_guide = TEST_DATA_GUIDE.get(slug, [])
+    if slug == "user-query":
+        # Cùng ẩn TC-18/19 khỏi bảng "Điều kiện tham chiếu cho QE" ở tab Data Test — xem
+        # USER_QUERY_HIDDEN_TCS.
+        test_data_guide = [row for row in test_data_guide if row["tc_id"] not in USER_QUERY_HIDDEN_TCS]
     try:
         test_data_factory = tdfsvc.schema_for(slug, test_data_guide)
     except tdfsvc.TestDataFactoryError:
