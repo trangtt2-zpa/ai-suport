@@ -3216,7 +3216,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-04",
-            "verified": "2026-08-11",
+            "verified": "2026-08-26",
             "summary": "Tra cứu profile thành công theo Số điện thoại",
             "highlight": "Số điện thoại",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
