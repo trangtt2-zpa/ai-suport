@@ -1,9 +1,9 @@
-"""gRPC client cho service `UserEkycNfc` (`proto/UM/user_ekyc_nfc_20260112.proto`) — GHI THẬT data
-NFC (chip CCCD) cho 1 user qua gRPC, RPC `SetUserNFC` — cùng nhóm "Data Test gRPC" với
-`service_grpc_user_life_cycle.py` (tạo user/set KYC ảnh chụp) và `service_grpc_user_profile.py`
-(đọc lại eKYC), nhưng đây là service RIÊNG (`userekycnfc.v1`, khác `user_life_cycle.v1` và
-`user_profile.v1`) — set data đọc chip NFC thật của CCCD, khác `SetIdentityProfile` (chỉ set ảnh
-chụp mặt trước/sau + thông tin cơ bản, không có phần chip NFC).
+"""gRPC client cho service `UserEkycNfc` (`proto/UM/user_ekyc_nfc_20260112.proto`) — GHI/ĐỌC THẬT
+data NFC (chip CCCD) cho 1 user qua gRPC (`SetUserNFC`/`GetUserNFC`) — cùng nhóm "Data Test gRPC"
+với `service_grpc_user_life_cycle.py` (tạo user/set KYC ảnh chụp) và `service_grpc_user_profile.py`
+(đọc lại eKYC ảnh chụp), nhưng đây là service RIÊNG (`userekycnfc.v1`, khác `user_life_cycle.v1` và
+`user_profile.v1`) — ghi/đọc data chip NFC thật của CCCD, khác `SetIdentityProfile`/`QueryByUserId`
+(chỉ set/đọc ảnh chụp mặt trước/sau + thông tin cơ bản, không có phần chip NFC).
 
 Stub Python (`_pb2.py`/`_pb2_grpc.py`) compile SẴN từ file proto, commit thẳng vào `grpc_stubs/`
 (cùng pattern service_grpc_user_life_cycle.py). Regenerate lại bằng lệnh sau nếu file .proto đổi:
@@ -128,3 +128,58 @@ def set_user_nfc(zalopay_id):
             stub.SetUserNFC(request, timeout=GRPC_TIMEOUT_S, metadata=_metadata())
         except grpc.RpcError as e:
             raise UserEkycNfcError(f"SetUserNFC thất bại: {e.code()} — {e.details()}") from e
+
+
+def get_user_nfc(zalopay_id):
+    """Lấy data NFC (chip CCCD) THẬT của 1 user ĐÃ set NFC rồi qua RPC `GetUserNFC`
+    (`need_nfc_raw=True` — tải đủ raw, không chỉ kiểm tra tồn tại). Trả về dict
+    `{"dg13": {...}, "nfc_raw": {...}}` — 2 message `NFCDG13`/`NFCRaw` dùng CHUNG tên field với
+    `SetUserNFCRequest` (không cần đổi tên như `IdentityProfile` ở service_grpc_user_profile.py),
+    dùng thẳng được làm input tham khảo cho `set_user_nfc()`.
+
+    Raise UserEkycNfcError nếu kết nối/RPC thất bại, hoặc user chưa có data NFC — kiểm tra qua
+    field `exist_nfc_raw` (đúng field mà chính proto ghi chú dùng để kiểm tra tồn tại, xem
+    docstring `GetUserNFCRequest.need_nfc_raw`), không đoán qua field rỗng."""
+    request = pb2.GetUserNFCRequest(zalopay_id=zalopay_id, need_nfc_raw=True)
+    with _channel() as channel:
+        stub = pb2_grpc.UserEkycNfcStub(channel)
+        try:
+            response = stub.GetUserNFC(request, timeout=GRPC_TIMEOUT_S, metadata=_metadata())
+        except grpc.RpcError as e:
+            raise UserEkycNfcError(f"GetUserNFC thất bại: {e.code()} — {e.details()}") from e
+    if not response.exist_nfc_raw:
+        raise UserEkycNfcError(f"User {zalopay_id} chưa có data NFC (exist_nfc_raw=False).")
+
+    dg13 = response.dg13
+    nfc_raw = response.nfc_raw
+    return {
+        "dg13": {
+            "name_list": list(dg13.name_list),
+            "eid_number": dg13.eid_number,
+            "name": dg13.name,
+            "dob": dg13.dob,
+            "gender": dg13.gender,
+            "nationality": dg13.nationality,
+            "ethnicity": dg13.ethnicity,
+            "religion": dg13.religion,
+            "place_origin": dg13.place_origin,
+            "place_residence": dg13.place_residence,
+            "issue_date": dg13.issue_date,
+            "personal_identify": dg13.personal_identify,
+            "father_name": dg13.father_name,
+            "mother_name": dg13.mother_name,
+            "spouse_name": dg13.spouse_name,
+            "cmnd": dg13.cmnd,
+            "expired_date": dg13.expired_date,
+            "expired_date_no_limit": dg13.expired_date_no_limit,
+        },
+        "nfc_raw": {
+            "sod": nfc_raw.sod,
+            "com": nfc_raw.com,
+            "dg1": nfc_raw.dg1,
+            "dg2": nfc_raw.dg2,
+            "dg13": nfc_raw.dg13,
+            "dg14": nfc_raw.dg14,
+            "dg15": nfc_raw.dg15,
+        },
+    }

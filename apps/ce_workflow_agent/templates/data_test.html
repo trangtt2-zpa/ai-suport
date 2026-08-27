@@ -121,6 +121,41 @@
 </div>
 
 <div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC — UserEkycNfc</div>
+  <h2 style="margin:4px 0 8px">📡 Lấy data NFC của user đã set NFC (ĐỌC qua gRPC)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật RPC <code>GetUserNFC</code> (cùng service <code>UserEkycNfc</code> ở trên) để đọc lại
+    data NFC của 1 user đã set NFC rồi — dùng khi cần xem/copy data cũ, vì đây là action ĐỌC, an
+    toàn để chạy bất cứ lúc nào (khác "Set NFC" ở trên, GHI THẬT).
+  </p>
+  <form method="post" action="/data-test/get-user-nfc" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi gRPC lấy data NFC…"
+        data-cancel-label="Hủy lấy data">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="get-nfc-zalopayid">Zalopay ID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="get-nfc-zalopayid" name="zalopay_id" type="text" placeholder="vd 260310000000112"
+               value="{{ nfc_result_zalopay_id or grpc_created_user_id or '' }}" required>
+      </div>
+    </div>
+    <button type="submit" class="btn">📡 Lấy data NFC</button>
+    <p class="test-data-safe-note">Chỉ ĐỌC, không ghi gì — kết quả hiển thị dạng JSON bên dưới sau
+      khi trang tải lại, tên field khớp thẳng với form "Set NFC" (không cần đổi tên) để copy dùng
+      lại được ngay.</p>
+  </form>
+  {% if nfc_result_json %}
+  <div style="margin-top:12px">
+    <label for="nfc-result-output" style="font-weight:600; font-size:13px">
+      Kết quả cho Zalopay ID {{ nfc_result_zalopay_id }}:
+    </label>
+    <textarea id="nfc-result-output" readonly style="width:100%; min-height:280px; font-size:11.5px"
+      onclick="this.select()">{{ nfc_result_json }}</textarea>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserProfile</div>
   <h2 style="margin:4px 0 8px">📄 Lấy data eKYC của user đã KYC (ĐỌC qua gRPC)</h2>
   <p class="muted" style="font-size:13px; margin-bottom:12px">

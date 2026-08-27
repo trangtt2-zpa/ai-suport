@@ -3,6 +3,7 @@
 import os
 import json
 import re
+import secrets
 import time
 import random
 import asyncio
@@ -4797,7 +4798,9 @@ async def locator_canary_run(user: str = Depends(require_login)):
 
 
 @app.get("/data-test")
-async def data_test_page(request: Request, user: str = Depends(require_login)):
+async def data_test_page(
+    request: Request, nfc_result_token: str = "", user: str = Depends(require_login)
+):
     """Trang Data Test độc lập (nhóm Tools) — gọi API THẬT (gRPC + HTTP) để tạo data test, khác
     hẳn tdfsvc (per-feature, chỉ lưu đặc tả/checklist, chưa gọi API nào). Gộp gRPC UserLifeCycle
     (trước đây nằm trong tab Data Test của "Thông tin tài khoản") vào đây vì đây là action tạo
@@ -4805,12 +4808,54 @@ async def data_test_page(request: Request, user: str = Depends(require_login)):
     còn được TC-17/18/19 tự dùng nữa — theo yêu cầu người vận hành, mỗi lần Run TC-17/18/19 giờ
     luôn tự tạo UserID + SĐT MỚI HOÀN TOÀN riêng của lần chạy đó (xem
     user_query_regression_run()'s RESET_REQUEST_TC_TYPES block), không đọc/ghi session này nữa.
-    Form này vẫn giữ để tạo user gRPC cho mục đích thủ công khác."""
+    Form này vẫn giữ để tạo user gRPC cho mục đích thủ công khác.
+
+    `nfc_result_token` (query param, tuỳ chọn): gắn bởi data_test_get_user_nfc() sau khi redirect
+    về đây — xem _pop_nfc_result() để biết vì sao kết quả không đi qua flash message như các action
+    khác trên trang này."""
+    nfc_result_zalopay_id, nfc_result_json = _pop_nfc_result(nfc_result_token)
+    return _render_data_test_page(
+        request, nfc_result_zalopay_id=nfc_result_zalopay_id, nfc_result_json=nfc_result_json,
+    )
+
+
+def _render_data_test_page(request: Request, **extra):
+    """Helper dùng chung giữa data_test_page() (GET) và các POST route render lại trang này."""
     return render(
         request, "data_test.html", section="data-test",
         grpc_created_user_id=request.session.get("user_query_grpc_user_id"),
         bookkeeping_configured=bool(bkksvc.BOOKKEEPING_HASH_KEY),
+        **extra,
     )
+
+
+# Cache tạm 1-lần-dùng cho kết quả "Lấy data NFC" (data_test_get_user_nfc()) — nfc_raw.dg2 (ảnh,
+# base64) dài tới ~20.000 ký tự, vượt xa giới hạn ~4KB của session cookie (SessionMiddleware ký
+# cookie, không có storage phía server) nên không thể đi qua flash() như mọi action khác trên
+# trang /data-test. Thay vào đó: route POST lưu kết quả vào dict trong process (KHÔNG phải
+# session/cookie), redirect kèm 1 token ngẫu nhiên trong query string, GET /data-test đọc + XOÁ
+# ngay (dùng 1 lần) qua _pop_nfc_result(). TTL 5 phút là lưới an toàn cho tab bị bỏ dở giữa chừng
+# (redirect luôn xảy ra ngay lập tức trong flow bình thường, không thực sự cần chờ lâu).
+_NFC_RESULT_CACHE: dict = {}
+_NFC_RESULT_TTL_S = 300
+
+
+def _stash_nfc_result(zalopay_id: str, result_json: str) -> str:
+    token = secrets.token_urlsafe(16)
+    _NFC_RESULT_CACHE[token] = (time.time() + _NFC_RESULT_TTL_S, zalopay_id, result_json)
+    return token
+
+
+def _pop_nfc_result(token: str):
+    if not token:
+        return None, None
+    entry = _NFC_RESULT_CACHE.pop(token, None)
+    if not entry:
+        return None, None
+    expires_at, zalopay_id, result_json = entry
+    if time.time() > expires_at:
+        return None, None
+    return zalopay_id, result_json
 
 
 @app.post("/data-test/create-user-grpc")
@@ -4898,6 +4943,32 @@ async def data_test_set_user_nfc(request: Request, user: str = Depends(require_l
     except nfcsvc.UserEkycNfcError as exc:
         flash(request, f"Không thể set NFC: {exc}", "error")
     return RedirectResponse(url="/data-test", status_code=303)
+
+
+@app.post("/data-test/get-user-nfc")
+async def data_test_get_user_nfc(request: Request, user: str = Depends(require_login)):
+    """Lấy data NFC (chip CCCD) THẬT của 1 user ĐÃ set NFC rồi qua gRPC (service_grpc_user_ekyc_nfc.py,
+    RPC GetUserNFC) — dùng khi cần xem/copy lại data NFC cũ để tái sử dụng làm mẫu cho 'Set NFC'.
+
+    Kết quả KHÔNG đi qua flash() như các action khác trên trang này — chứa nfc_raw.dg2 (ảnh,
+    base64) dài tới ~20.000 ký tự, vượt xa giới hạn ~4KB của session cookie (SessionMiddleware ký
+    cookie, không có storage phía server) và sẽ làm hỏng cả cookie session nếu nhét vào đó. Thay
+    vào đó stash qua _stash_nfc_result() (cache trong process, không phải cookie) rồi redirect
+    kèm token — giữ đúng pattern redirect-về-/data-test như mọi action khác (khác 1 lần thử ban
+    đầu là render thẳng trang tại URL POST này — bị lỗi vì response.url sau đó trỏ vào URL POST-
+    only, F5 lại sẽ ăn 405). Trường hợp lỗi (message ngắn) vẫn dùng flash+redirect như thường lệ."""
+    form = await request.form()
+    zalopay_id = str(form.get("zalopay_id") or "").strip()
+    if not zalopay_id:
+        flash(request, "Cần điền Zalopay ID để lấy data NFC.", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        nfc_data = await asyncio.to_thread(nfcsvc.get_user_nfc, zalopay_id)
+    except nfcsvc.UserEkycNfcError as exc:
+        flash(request, f"Không thể lấy data NFC: {exc}", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    token = _stash_nfc_result(zalopay_id, json.dumps(nfc_data, ensure_ascii=False, indent=2))
+    return RedirectResponse(url=f"/data-test?nfc_result_token={token}", status_code=303)
 
 
 @app.post("/data-test/get-identity-profile")
