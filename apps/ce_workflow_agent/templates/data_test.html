@@ -170,7 +170,8 @@
     <div class="test-data-form-meta">
       <div class="form-row">
         <label for="ekyc-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="ekyc-userid" name="user_id" type="text" placeholder="vd 251218000001805" required>
+        <input id="ekyc-userid" name="user_id" type="text" placeholder="vd 251218000001805"
+               value="{{ grpc_created_user_id or '' }}" required>
       </div>
     </div>
     <button type="submit" class="btn">📄 Lấy data eKYC</button>
@@ -200,7 +201,8 @@
     <div class="test-data-form-meta">
       <div class="form-row">
         <label for="bkk-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="bkk-userid" name="user_id" type="text" placeholder="vd 260814000000023" required>
+        <input id="bkk-userid" name="user_id" type="text" placeholder="vd 260814000000023"
+               value="{{ grpc_created_user_id or '' }}" required>
       </div>
       <div class="form-row">
         <label for="bkk-amount">Số tiền (VND) <span class="test-data-recommended">bắt buộc</span></label>
@@ -238,7 +240,8 @@
     <div class="test-data-form-meta">
       <div class="form-row">
         <label for="mmf-zalopayid">Zalopay ID <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="mmf-zalopayid" name="zalopay_id" type="text" placeholder="vd 250505000000976" required>
+        <input id="mmf-zalopayid" name="zalopay_id" type="text" placeholder="vd 250505000000976"
+               value="{{ grpc_created_user_id or '' }}" required>
       </div>
       <div class="form-row">
         <label for="mmf-amount">Số tiền (VND) <span class="test-data-recommended">bắt buộc</span></label>
