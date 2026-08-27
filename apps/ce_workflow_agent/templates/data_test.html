@@ -96,6 +96,31 @@
 </div>
 
 <div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC — UserProfile</div>
+  <h2 style="margin:4px 0 8px">📄 Lấy data eKYC của user đã KYC (ĐỌC qua gRPC)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật RPC <code>QueryByUserId</code> (service <code>UserProfile</code>, khác service
+    UserLifeCycle ở trên) để đọc lại data eKYC của 1 user đã KYC rồi — dùng khi cần xem/copy data
+    cũ, vì "Set KYC" ở trên chỉ set được 1 lần/user.
+  </p>
+  <form method="post" action="/data-test/get-identity-profile" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi gRPC lấy data eKYC…"
+        data-cancel-label="Hủy lấy data">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="ekyc-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="ekyc-userid" name="user_id" type="text" placeholder="vd 251218000001805" required>
+      </div>
+    </div>
+    <button type="submit" class="btn">📄 Lấy data eKYC</button>
+    <p class="test-data-safe-note">Chỉ ĐỌC, không ghi gì — kết quả hiển thị dạng JSON, đã đổi tên
+      6 field (identity_number/identity_type/nationality/selfie_url/id_front_img_url/
+      id_back_img_url) khớp đúng tên field bên form "Set KYC" để copy dùng lại được ngay.</p>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">HTTP — bookkeeping-proxy</div>
   <h2 style="margin:4px 0 8px">💰 Nạp tiền vào ví user test (GHI THẬT qua HTTP)</h2>
   <p class="muted" style="font-size:13px; margin-bottom:12px">

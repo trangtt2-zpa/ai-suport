@@ -33,6 +33,7 @@ import service_quality_time_machine as qtmsvc
 import service_gitlab as gitsvc
 import service_test_data_factory as tdfsvc
 import service_grpc_user_life_cycle as ulcsvc
+import service_grpc_user_profile as upsvc
 import service_http_bookkeeping as bkksvc
 import service_notes as notesvc
 import service_tc_requests as tcreqsvc
@@ -4877,6 +4878,30 @@ async def data_test_set_identity_profile(request: Request, user: str = Depends(r
         )
     except ulcsvc.UserLifeCycleError as exc:
         flash(request, f"Không thể set KYC: {exc}", "error")
+    return RedirectResponse(url="/data-test", status_code=303)
+
+
+@app.post("/data-test/get-identity-profile")
+async def data_test_get_identity_profile(request: Request, user: str = Depends(require_login)):
+    """Lấy data eKYC THẬT của 1 user ĐÃ KYC rồi qua gRPC (service_grpc_user_profile.py, RPC
+    QueryByUserId, cờ identity_profile=True) — dùng khi cần xem/copy lại data eKYC 1 user cũ, vì
+    SetIdentityProfile (ở form 'Set KYC' trên) chỉ set được 1 lần/user, không set đè lại được.
+    Kết quả hiển thị qua flash dạng JSON (đã đổi tên 6 field khác tên so với
+    SetIdentityProfileRequest — xem service_grpc_user_profile.py), copy được để tái sử dụng."""
+    form = await request.form()
+    target_user_id = str(form.get("user_id") or "").strip()
+    if not target_user_id:
+        flash(request, "Cần điền UserID để lấy data eKYC.", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        profile = await asyncio.to_thread(upsvc.get_identity_profile, target_user_id)
+        flash(
+            request,
+            f"Data eKYC của UserID {target_user_id}: "
+            f"{json.dumps(profile, ensure_ascii=False)}",
+        )
+    except upsvc.UserProfileError as exc:
+        flash(request, f"Không thể lấy data eKYC: {exc}", "error")
     return RedirectResponse(url="/data-test", status_code=303)
 
 
