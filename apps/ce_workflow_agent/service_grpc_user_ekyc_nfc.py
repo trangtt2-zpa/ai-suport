@@ -13,12 +13,21 @@ Stub Python (`_pb2.py`/`_pb2_grpc.py`) compile SẴN từ file proto, commit th�
         --grpc_python_out=apps/ce_workflow_agent/grpc_stubs \\
         apps/ce_workflow_agent/proto/UM/user_ekyc_nfc_20260112.proto
 
-CHƯA VERIFY THẬT (2026-08-27): chưa có host:port và cặp client-id/client-key thật trong .env cho
-service này. Tạm dùng ĐÚNG pattern auth đã verify thật của service_grpc_user_life_cycle.py (cùng
-nằm trong `proto/UM/`, khả năng cao cùng 1 gRPC gateway nội bộ) làm giả định ban đầu — người vận
-hành cần điền `USER_EKYC_NFC_GRPC_ADDR`/`USER_EKYC_NFC_GRPC_CLIENT_ID`/
-`USER_EKYC_NFC_GRPC_CLIENT_KEY` thật rồi chạy thử; nếu auth thật khác đi thì cần sửa lại
-`_metadata()`/`_channel()` cho khớp.
+Verify THẬT 2026-08-27: host thật `internal-socialdev.zalopay.vn:443` (LƯU Ý — KHÁC hẳn
+`qcgrpc-user-life-cycle.zalopay.vn:443`/`qcgrpc-user-profile.zalopay.vn:443` của 2 service UM kia,
+không theo cùng quy ước đặt tên `qcgrpc-*`), cặp `client-id`/`client-key` dùng chung được với
+`service_grpc_user_life_cycle.py` (`dev`/...). Server chấp nhận CẢ 2 kiểu tên metadata (gạch
+ngang `client-id`/`client-key` VÀ gạch dưới `client_id`/`client_key`, đã test cả 2 đều pass) —
+không như lo ngại ban đầu rằng 2 nhóm gRPC gateway có thể khác quy ước.
+
+`get_user_nfc()` (ĐỌC) đã verify pass thật, trả đúng data NFC của user quen thuộc trong session
+test (TRẦN THỊ TRANG, CCCD 040300018544). `set_user_nfc()` (GHI) thử với 1 user MỚI (khác user có
+data ở trên) bị server từ chối `PERMISSION_DENIED: PermissionDenied:REASON_CODE_BAD_REQUEST` —
+nhiều khả năng vì `_DEFAULT_DG13`/`_DEFAULT_NFC_RAW` (data mẫu cố định) chứa CCCD 040300018544,
+vốn đã gắn với 1 tài khoản Zalopay thật khác (chính user vừa đọc được ở trên) — không phải lỗi
+auth/permission scope (đã loại trừ vì GetUserNFC cùng credential pass bình thường). CHƯA xác nhận
+chắc chắn nguyên nhân — nếu cần SetUserNFC pass thật cho user mới, có thể cần đổi sang data mẫu
+khác chưa gắn với tài khoản thật nào.
 
 Data mẫu (`_DEFAULT_DG13`/`_DEFAULT_NFC_RAW`) người vận hành cung cấp 2026-08-27 — 1 bộ dữ liệu
 NFC hợp lệ (đã ký thật, `nfc_raw.sod` chứa chữ ký CA thật của CCCD mẫu) dùng chung cho mọi lần
@@ -51,14 +60,15 @@ def _require_addr():
     if not GRPC_ADDR:
         raise UserEkycNfcError(
             "Chưa cấu hình USER_EKYC_NFC_GRPC_ADDR trong .env — cần host:port thật của service "
-            "UserEkycNfc trên môi trường QC trước khi gọi được."
+            "UserEkycNfc trên môi trường QC trước khi gọi được (verify thật 2026-08-27: "
+            "internal-socialdev.zalopay.vn:443 — LƯU Ý khác quy ước qcgrpc-* của 2 service UM "
+            "còn lại)."
         )
     if not GRPC_CLIENT_ID or not GRPC_CLIENT_KEY:
         raise UserEkycNfcError(
             "Chưa cấu hình USER_EKYC_NFC_GRPC_CLIENT_ID / USER_EKYC_NFC_GRPC_CLIENT_KEY trong "
-            ".env — cần xin từ team quản lý gRPC gateway (giả định cùng pattern client-id/"
-            "client-key đã verify thật ở service_grpc_user_life_cycle.py, CHƯA verify riêng cho "
-            "service này)."
+            ".env — dùng chung được cặp client-id/client-key đã verify thật của "
+            "service_grpc_user_life_cycle.py (xác nhận thật 2026-08-27)."
         )
 
 
