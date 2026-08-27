@@ -22,7 +22,7 @@
     <a href="#" class="{{ 'active' if initial_tab == 'knowledge' else '' }}" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
     <a href="#" class="{{ 'active' if initial_tab == 'test' else '' }}" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
     {% if test_data_factory %}
-    <a href="#" class="{{ 'active' if initial_tab == 'datatest' else '' }}" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">🧬 Data Test</a>
+    <a href="#" class="{{ 'active' if initial_tab == 'datatest' else '' }}" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">Update Data</a>
     {% endif %}
     <a href="#" class="{{ 'active' if initial_tab == 'regression' else '' }}" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
   </div>
@@ -44,7 +44,7 @@
   <div class="test-data-factory-head">
     <div>
       <div class="qtm-section-label">Test Data Factory</div>
-      <h2>🧬 Data Test</h2>
+      <h2>Update Data</h2>
       {% if slug == 'user-query' %}
       <p class="muted">Chọn testcase để xem/sửa giá trị đang dùng (mặc định hoặc đã đổi) — nút "Run" ở tab Regression sẽ dùng đúng giá trị này.</p>
       {% else %}
