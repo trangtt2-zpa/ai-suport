@@ -223,5 +223,46 @@
   </form>
 </div>
 
+<div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC — DepositService (MMF)</div>
+  <h2 style="margin:4px 0 8px">📈 Nạp tiền vào MMF cho user test (GHI THẬT qua gRPC)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật RPC <code>ConfirmOrderDeposit</code> (service <code>DepositService</code>, khác hẳn
+    bookkeeping-proxy ở trên) để nạp tiền thẳng vào MMF (Số dư sinh lời) của 1 user test — dùng
+    cho data test cần sẵn số dư MMF.
+  </p>
+  <form method="post" action="/data-test/confirm-mmf-deposit" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi gRPC nạp MMF…"
+        data-cancel-label="Hủy nạp MMF">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="mmf-zalopayid">Zalopay ID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="mmf-zalopayid" name="zalopay_id" type="text" placeholder="vd 250505000000976" required>
+      </div>
+      <div class="form-row">
+        <label for="mmf-amount">Số tiền (VND) <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="mmf-amount" name="amount" type="number" min="0" placeholder="vd 10000" required>
+      </div>
+    </div>
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="mmf-flow">Deposit flow</label>
+        <select id="mmf-flow" name="deposit_flow">
+          <option value="auto_p2p" selected>auto_p2p</option>
+          <option value="auto_personal_QR">auto_personal_QR</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="mmf-paymentmethod">Payment method</label>
+        <input id="mmf-paymentmethod" name="payment_method" type="text" placeholder="Mặc định 1 (WBL)" value="1">
+      </div>
+    </div>
+    <button type="submit" class="btn">📈 Nạp MMF qua gRPC</button>
+    <p class="test-data-safe-note">Gọi THẬT tới service DepositService — nạp tiền THẬT vào MMF,
+      không phải mô phỏng. <code>deposit_flow</code> chỉ nhận đúng 2 giá trị theo proto.</p>
+  </form>
+</div>
+
 <div id="data-test-results-workspace" data-loading-container></div>
 {% endblock %}

@@ -33,6 +33,7 @@ import browser_locator_canary as canary
 import service_quality_time_machine as qtmsvc
 import service_gitlab as gitsvc
 import service_test_data_factory as tdfsvc
+import service_grpc_mmf_deposit as mmfsvc
 import service_grpc_user_ekyc_nfc as nfcsvc
 import service_grpc_user_life_cycle as ulcsvc
 import service_grpc_user_profile as upsvc
@@ -5017,6 +5018,42 @@ async def data_test_push_money(request: Request, user: str = Depends(require_log
         )
     except bkksvc.BookkeepingError as exc:
         flash(request, f"Không thể nạp tiền: {exc}", "error")
+    return RedirectResponse(url="/data-test", status_code=303)
+
+
+@app.post("/data-test/confirm-mmf-deposit")
+async def data_test_confirm_mmf_deposit(request: Request, user: str = Depends(require_login)):
+    """Nạp tiền THẬT vào MMF (Micro Money Fund) cho 1 user qua gRPC (service_grpc_mmf_deposit.py,
+    RPC ConfirmOrderDeposit) — dùng cho data test cần sẵn số dư MMF (khác 'Nạp tiền' ở trên, nạp
+    thẳng vào ví ZaloPay qua HTTP bookkeeping-proxy)."""
+    form = await request.form()
+    zalopay_id = str(form.get("zalopay_id") or "").strip()
+    amount = str(form.get("amount") or "").strip()
+    deposit_flow = str(form.get("deposit_flow") or "auto_p2p").strip() or "auto_p2p"
+    payment_method = str(form.get("payment_method") or "1").strip() or "1"
+    if not zalopay_id or not amount:
+        flash(request, "Cần điền Zalopay ID và Số tiền để nạp MMF.", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        result = await asyncio.to_thread(
+            mmfsvc.confirm_order_deposit, zalopay_id, amount, deposit_flow, payment_method,
+        )
+        if result["code"] == 0:
+            flash(
+                request,
+                f"Đã nạp MMF cho Zalopay ID {zalopay_id}, số tiền {amount}: "
+                f"{result['message']} (product_code={result['data']['product_code']}, "
+                f"app_trans_id={result['data']['app_trans_id']}).",
+            )
+        else:
+            flash(
+                request,
+                f"ConfirmOrderDeposit trả về lỗi business: code={result['code']} "
+                f"sub_code={result['sub_code']} — {result['message']}",
+                "error",
+            )
+    except mmfsvc.MmfDepositError as exc:
+        flash(request, f"Không thể nạp MMF: {exc}", "error")
     return RedirectResponse(url="/data-test", status_code=303)
 
 
