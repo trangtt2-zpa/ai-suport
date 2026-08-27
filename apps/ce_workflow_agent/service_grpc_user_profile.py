@@ -14,14 +14,15 @@ bằng lệnh sau nếu file .proto đổi:
         --grpc_python_out=apps/ce_workflow_agent/grpc_stubs \\
         apps/ce_workflow_agent/proto/UM/user_profile_20251104.proto
 
-CHƯA VERIFY THẬT (2026-08-27): chưa có host:port và cặp client-id/client-key thật trong .env cho
-service này. Tạm dùng ĐÚNG pattern auth đã verify thật của service_grpc_user_life_cycle.py (cùng
-nằm trong `proto/UM/`, khả năng cao cùng 1 gRPC gateway nội bộ) làm giả định ban đầu — người vận
-hành cần điền `USER_PROFILE_GRPC_ADDR`/`USER_PROFILE_GRPC_CLIENT_ID`/`USER_PROFILE_GRPC_CLIENT_KEY`
-thật rồi chạy thử; nếu auth thật khác đi (LƯU Ý: KHÔNG phải cùng loại HMAC-SHA256 S2S theo
-`client_id` của `owl-user-profile` mô tả ở docs/features/user_query.md — đó là 1 service HTTP
-tầng aggregator khác hẳn service gRPC `UserProfile` ở đây) thì cần sửa lại `_metadata()`/
-`_channel()` cho khớp.
+Verify THẬT 2026-08-27 (`get_identity_profile()` gọi thành công thật, trả đúng data eKYC của 1
+user quen thuộc trong session test — TRẦN THỊ TRANG, khớp đúng số giấy tờ 040300018544 đã biết từ
+trước): endpoint thật `qcgrpc-user-profile.zalopay.vn:443` (LƯU Ý: KHÁC `internal-socialdev.
+zalopay.vn:443` — 1 host tưởng chừng hợp lý khác đã thử trước, trả `UNIMPLEMENTED`/404, không
+phải service này), cặp `client-id`/`client-key` dùng ĐÚNG pattern + giá trị đã verify thật của
+service_grpc_user_life_cycle.py (cùng nằm trong `proto/UM/`, xác nhận đúng là cùng 1 gRPC gateway
+nội bộ dùng chung 1 credential — không cần cặp riêng cho từng service UM). LƯU Ý: KHÔNG phải cùng
+loại HMAC-SHA256 S2S theo `client_id` của `owl-user-profile` mô tả ở docs/features/user_query.md
+— đó là 1 service HTTP tầng aggregator khác hẳn service gRPC `UserProfile` ở đây.
 
 Ánh xạ tên field: response `IdentityProfile` dùng tên KHÁC `SetIdentityProfileRequest`
 (service_grpc_user_life_cycle.py) cho cùng 6 field cùng ý nghĩa — `id_number`/`id_type`/
@@ -67,13 +68,15 @@ def _require_addr():
     if not GRPC_ADDR:
         raise UserProfileError(
             "Chưa cấu hình USER_PROFILE_GRPC_ADDR trong .env — cần host:port thật của service "
-            "UserProfile trên môi trường QC trước khi gọi được."
+            "UserProfile trên môi trường QC trước khi gọi được (verify thật 2026-08-27: "
+            "qcgrpc-user-profile.zalopay.vn:443)."
         )
     if not GRPC_CLIENT_ID or not GRPC_CLIENT_KEY:
         raise UserProfileError(
             "Chưa cấu hình USER_PROFILE_GRPC_CLIENT_ID / USER_PROFILE_GRPC_CLIENT_KEY trong .env "
-            "— cần xin từ team quản lý gRPC gateway (giả định cùng pattern client-id/client-key "
-            "đã verify thật ở service_grpc_user_life_cycle.py, CHƯA verify riêng cho service này)."
+            "— dùng chung được cặp client-id/client-key đã verify thật của "
+            "service_grpc_user_life_cycle.py (cùng 1 gRPC gateway nội bộ, xác nhận thật "
+            "2026-08-27)."
         )
 
 
