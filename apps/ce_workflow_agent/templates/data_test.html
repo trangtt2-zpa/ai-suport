@@ -63,6 +63,39 @@
 </div>
 
 <div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC — UserLifeCycle</div>
+  <h2 style="margin:4px 0 8px">🪪 Set KYC cho user test (GHI THẬT qua gRPC)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật RPC <code>SetIdentityProfile</code> (cùng service <code>UserLifeCycle</code>) để gán
+    hồ sơ định danh cho 1 user test — dùng ngay sau khi tạo user ở trên, cho những flow cần user
+    đã qua KYC. Chỉ UserID và Số giấy tờ cần nhập; các field còn lại (họ tên, ảnh, ngày cấp...)
+    dùng data mẫu cố định.
+  </p>
+  <form method="post" action="/data-test/set-identity-profile" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi gRPC set KYC…"
+        data-cancel-label="Hủy set KYC">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="kyc-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="kyc-userid" name="user_id" type="text" placeholder="vd 251218000001805"
+               value="{{ grpc_created_user_id or '' }}" required>
+      </div>
+      <div class="form-row">
+        <label for="kyc-identity-number">Số giấy tờ <span class="test-data-recommended">bắt buộc, đúng 12 số</span></label>
+        <input id="kyc-identity-number" name="identity_number" type="text" placeholder="vd 251218001805"
+               pattern="[0-9]{12}" title="Đúng 12 chữ số (định dạng CCCD)" required>
+      </div>
+    </div>
+    <button type="submit" class="btn">🪪 Set KYC qua gRPC</button>
+    <p class="test-data-safe-note">Gọi THẬT tới service UserLifeCycle — gán hồ sơ định danh THẬT
+      cho user, không phải mô phỏng/đặc tả. Số giấy tờ nên khác nhau giữa các user test để tránh
+      trùng CCCD. Mỗi UserID chỉ set KYC được 1 lần — gọi lại lần 2 cho cùng UserID sẽ báo lỗi
+      "User already has kyc info".</p>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">HTTP — bookkeeping-proxy</div>
   <h2 style="margin:4px 0 8px">💰 Nạp tiền vào ví user test (GHI THẬT qua HTTP)</h2>
   <p class="muted" style="font-size:13px; margin-bottom:12px">

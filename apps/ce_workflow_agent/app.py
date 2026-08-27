@@ -4856,6 +4856,30 @@ async def data_test_reset_grpc_user(request: Request, user: str = Depends(requir
     return RedirectResponse(url="/data-test", status_code=303)
 
 
+@app.post("/data-test/set-identity-profile")
+async def data_test_set_identity_profile(request: Request, user: str = Depends(require_login)):
+    """Set KYC identity profile THẬT qua gRPC (service_grpc_user_life_cycle.py, RPC
+    SetIdentityProfile) cho 1 user test — dùng ngay sau khi tạo user mới ở form trên để user đó
+    có hồ sơ định danh, phục vụ các flow cần KYC. Data mẫu (họ tên/ảnh/ngày cấp...) cố định —
+    chỉ UserID/Số giấy tờ đổi theo từng lần gọi, xem service_grpc_user_life_cycle.py."""
+    form = await request.form()
+    target_user_id = str(form.get("user_id") or "").strip()
+    identity_number = str(form.get("identity_number") or "").strip()
+    if not target_user_id or not identity_number:
+        flash(request, "Cần điền UserID và Số giấy tờ để set KYC.", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        await asyncio.to_thread(ulcsvc.set_identity_profile, target_user_id, identity_number)
+        flash(
+            request,
+            f"Đã set KYC (SetIdentityProfile) cho UserID {target_user_id}, số giấy tờ "
+            f"{identity_number}.",
+        )
+    except ulcsvc.UserLifeCycleError as exc:
+        flash(request, f"Không thể set KYC: {exc}", "error")
+    return RedirectResponse(url="/data-test", status_code=303)
+
+
 @app.post("/data-test/push-money")
 async def data_test_push_money(request: Request, user: str = Depends(require_login)):
     """Nạp tiền THẬT vào ví 1 user test qua HTTP (service_http_bookkeeping.py,
