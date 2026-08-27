@@ -4,21 +4,14 @@
 <div class="notes-heading">
   <div>
     <h1>🧬 Data Test</h1>
-    <p class="muted">Gọi API THẬT (gRPC + HTTP) để tạo/nạp data test dùng chung cho nhiều feature
-      — khác với tab Data Test trong từng feature (chỉnh giá trị test data hoặc xem đặc tả tham
-      khảo, không tự gọi API tạo data thật).</p>
+    <p class="muted">Gọi API thật để tạo/nạp data test dùng chung nhiều feature.</p>
   </div>
 </div>
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserLifeCycle</div>
-  <h2 style="margin:4px 0 8px">🛰️ Tạo user test mới (GHI THẬT qua gRPC)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật RPC <code>RegisterByZaloAndPhone</code>/<code>RegisterByPhone</code> (service
-    <code>UserLifeCycle</code>) để tạo 1 user Zalopay MỚI HOÀN TOÀN — dùng cho mục đích thủ công
-    khi cần user test riêng, tránh tái sử dụng account cũ có thể thiếu/sai thông tin. Không có
-    testcase tự động nào đọc UserID tạo ở đây.
-  </p>
+  <h2 style="margin:4px 0 8px">🛰️ Tạo user test mới</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Tạo 1 user Zalopay mới hoàn toàn.</p>
   <form method="post" action="/data-test/create-user-grpc" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC tạo user mới…"
@@ -44,19 +37,17 @@
       </div>
     </div>
     <button type="submit" class="btn">🛰️ Tạo user qua gRPC</button>
-    <p class="test-data-safe-note">Gọi THẬT tới service UserLifeCycle (địa chỉ cấu hình qua
-      <code>USER_LIFE_CYCLE_GRPC_ADDR</code>) — tạo account THẬT, không phải mô phỏng/đặc tả.</p>
+    <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
   </form>
 
   {% if grpc_created_user_id %}
   <div class="test-data-form-meta" style="margin-top:12px; align-items:center">
     <p class="muted" style="font-size:13px; margin:0">
-      ✓ UserID vừa tạo qua gRPC: <b>{{ grpc_created_user_id }}</b> (lưu theo session hiện tại
-      của bạn, dùng cho mục đích thủ công — không có TC tự động nào đọc giá trị này).
+      ✓ UserID vừa tạo: <b>{{ grpc_created_user_id }}</b>
     </p>
     <form method="post" action="/data-test/reset-grpc-user"
           data-confirm-submit="Xoá UserID hiện tại khỏi session?">
-      <button type="submit" class="btn secondary small">✕ Xoá UserID hiện tại</button>
+      <button type="submit" class="btn secondary small">✕ Xoá</button>
     </form>
   </div>
   {% endif %}
@@ -64,13 +55,9 @@
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserLifeCycle</div>
-  <h2 style="margin:4px 0 8px">🪪 Set KYC cho user test (GHI THẬT qua gRPC)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật RPC <code>SetIdentityProfile</code> (cùng service <code>UserLifeCycle</code>) để gán
-    hồ sơ định danh cho 1 user test — dùng ngay sau khi tạo user ở trên, cho những flow cần user
-    đã qua KYC. Chỉ UserID và Số giấy tờ cần nhập; các field còn lại (họ tên, ảnh, ngày cấp...)
-    dùng data mẫu cố định.
-  </p>
+  <h2 style="margin:4px 0 8px">🪪 Set KYC cho user test</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Gán hồ sơ định danh cho user — chỉ
+    cần UserID + Số giấy tờ, phần còn lại dùng mẫu có sẵn.</p>
   <form method="post" action="/data-test/set-identity-profile" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC set KYC…"
@@ -88,21 +75,15 @@
       </div>
     </div>
     <button type="submit" class="btn">🪪 Set KYC qua gRPC</button>
-    <p class="test-data-safe-note">Gọi THẬT tới service UserLifeCycle — gán hồ sơ định danh THẬT
-      cho user, không phải mô phỏng/đặc tả. Số giấy tờ nên khác nhau giữa các user test để tránh
-      trùng CCCD. Mỗi UserID chỉ set KYC được 1 lần — gọi lại lần 2 cho cùng UserID sẽ báo lỗi
-      "User already has kyc info".</p>
+    <p class="test-data-safe-note">Ghi thật. Mỗi UserID chỉ set KYC được 1 lần.</p>
   </form>
 </div>
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserEkycNfc</div>
-  <h2 style="margin:4px 0 8px">📡 Set data NFC cho user test (GHI THẬT qua gRPC)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật RPC <code>SetUserNFC</code> (service <code>UserEkycNfc</code>, khác service
-    UserLifeCycle ở "Set KYC" trên) để gán data đọc chip NFC (CCCD) cho 1 user — chỉ cần Zalopay
-    ID, các field còn lại dùng data mẫu cố định (1 bộ NFCDG13 + NFCRaw hợp lệ đã ký thật).
-  </p>
+  <h2 style="margin:4px 0 8px">📡 Set data NFC cho user test</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Gán data NFC (CCCD) cho user — chỉ
+    cần Zalopay ID, phần còn lại dùng mẫu có sẵn.</p>
   <form method="post" action="/data-test/set-user-nfc" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC set NFC…"
@@ -115,19 +96,14 @@
       </div>
     </div>
     <button type="submit" class="btn">📡 Set NFC qua gRPC</button>
-    <p class="test-data-safe-note">Gọi THẬT tới service UserEkycNfc — gán data NFC THẬT cho user,
-      không phải mô phỏng/đặc tả.</p>
+    <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
   </form>
 </div>
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserEkycNfc</div>
-  <h2 style="margin:4px 0 8px">📡 Lấy data NFC của user đã set NFC (ĐỌC qua gRPC)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật RPC <code>GetUserNFC</code> (cùng service <code>UserEkycNfc</code> ở trên) để đọc lại
-    data NFC của 1 user đã set NFC rồi — dùng khi cần xem/copy data cũ, vì đây là action ĐỌC, an
-    toàn để chạy bất cứ lúc nào (khác "Set NFC" ở trên, GHI THẬT).
-  </p>
+  <h2 style="margin:4px 0 8px">📡 Lấy data NFC của user đã set NFC</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Đọc lại data NFC của 1 user đã set.</p>
   <form method="post" action="/data-test/get-user-nfc" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC lấy data NFC…"
@@ -140,9 +116,7 @@
       </div>
     </div>
     <button type="submit" class="btn">📡 Lấy data NFC</button>
-    <p class="test-data-safe-note">Chỉ ĐỌC, không ghi gì — kết quả hiển thị dạng JSON bên dưới sau
-      khi trang tải lại, tên field khớp thẳng với form "Set NFC" (không cần đổi tên) để copy dùng
-      lại được ngay.</p>
+    <p class="test-data-safe-note">Chỉ đọc, an toàn. Kết quả JSON dùng lại được cho form "Set NFC".</p>
   </form>
   {% if nfc_result_json %}
   <div style="margin-top:12px">
@@ -157,12 +131,9 @@
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserProfile</div>
-  <h2 style="margin:4px 0 8px">📄 Lấy data eKYC của user đã KYC (ĐỌC qua gRPC)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật RPC <code>QueryByUserId</code> (service <code>UserProfile</code>, khác service
-    UserLifeCycle ở trên) để đọc lại data eKYC của 1 user đã KYC rồi — dùng khi cần xem/copy data
-    cũ, vì "Set KYC" ở trên chỉ set được 1 lần/user.
-  </p>
+  <h2 style="margin:4px 0 8px">📄 Lấy data eKYC của user đã KYC</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Đọc lại hồ sơ định danh của 1 user
+    đã KYC.</p>
   <form method="post" action="/data-test/get-identity-profile" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC lấy data eKYC…"
@@ -175,23 +146,17 @@
       </div>
     </div>
     <button type="submit" class="btn">📄 Lấy data eKYC</button>
-    <p class="test-data-safe-note">Chỉ ĐỌC, không ghi gì — kết quả hiển thị dạng JSON, đã đổi tên
-      6 field (identity_number/identity_type/nationality/selfie_url/id_front_img_url/
-      id_back_img_url) khớp đúng tên field bên form "Set KYC" để copy dùng lại được ngay.</p>
+    <p class="test-data-safe-note">Chỉ đọc, an toàn. Kết quả JSON dùng lại được cho form "Set KYC".</p>
   </form>
 </div>
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">HTTP — bookkeeping-proxy</div>
-  <h2 style="margin:4px 0 8px">💰 Nạp tiền vào ví user test (GHI THẬT qua HTTP)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật <code>add-cash-bookkeeping</code> để nạp tiền vào ví 1 user test — dùng cho data
-    test cần sẵn số dư (Phong tỏa số dư, Thu hồi tiền, TPE Transaction...).
-  </p>
+  <h2 style="margin:4px 0 8px">💰 Nạp tiền vào ví user test</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Nạp tiền vào ví 1 user test.</p>
   {% if not bookkeeping_configured %}
   <p class="test-data-gaps" style="margin-bottom:12px">
-    ⚠️ Chưa cấu hình <code>BOOKKEEPING_HASH_KEY</code> trong .env — action này sẽ báo lỗi rõ
-    ràng cho tới khi có secret key thật từ team quản lý bookkeeping-proxy.
+    ⚠️ Chưa cấu hình <code>BOOKKEEPING_HASH_KEY</code> — sẽ báo lỗi cho tới khi có key thật.
   </p>
   {% endif %}
   <form method="post" action="/data-test/push-money" class="test-data-form"
@@ -220,19 +185,15 @@
       </div>
     </div>
     <button type="submit" class="btn">💰 Nạp tiền qua HTTP</button>
-    <p class="test-data-safe-note">Gọi THẬT tới bookkeeping-proxy — nạp tiền THẬT vào ví, không
-      phải mô phỏng.</p>
+    <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
   </form>
 </div>
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — DepositService (MMF)</div>
-  <h2 style="margin:4px 0 8px">📈 Nạp tiền vào MMF cho user test (GHI THẬT qua gRPC)</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">
-    Gọi thật RPC <code>ConfirmOrderDeposit</code> (service <code>DepositService</code>, khác hẳn
-    bookkeeping-proxy ở trên) để nạp tiền thẳng vào MMF (Số dư sinh lời) của 1 user test — dùng
-    cho data test cần sẵn số dư MMF.
-  </p>
+  <h2 style="margin:4px 0 8px">📈 Nạp tiền vào MMF cho user test</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Nạp tiền vào MMF (Số dư sinh lời)
+    của 1 user test.</p>
   <form method="post" action="/data-test/confirm-mmf-deposit" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC nạp MMF…"
@@ -262,8 +223,7 @@
       </div>
     </div>
     <button type="submit" class="btn">📈 Nạp MMF qua gRPC</button>
-    <p class="test-data-safe-note">Gọi THẬT tới service DepositService — nạp tiền THẬT vào MMF,
-      không phải mô phỏng. <code>deposit_flow</code> chỉ nhận đúng 2 giá trị theo proto.</p>
+    <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
   </form>
 </div>
 
