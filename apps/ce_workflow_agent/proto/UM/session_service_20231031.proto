@@ -1,0 +1,96 @@
+syntax = "proto3";
+
+package session.v1;
+
+import "google/protobuf/empty.proto";
+// NOTE (2026-08-27): original vendored file also imported "validate/validate.proto"
+// (protoc-gen-validate) with [(validate.rules)...] field annotations. That file is not
+// vendored anywhere in this repo and no other .proto here needs it, so protoc fails with
+// "File not found" on the unmodified source. The annotations are compile-time-only
+// metadata (they don't affect field numbers/types/wire format), so they're stripped below —
+// safe to remove, does not change wire compatibility with the real server.
+
+option go_package = "api/sessionv1";
+
+service SessionService {
+  rpc CreateSession(CreateSessionReq) returns (Session);
+  rpc GetSession(GetSessionReq) returns (Session);
+  rpc RemoveSession(RemoveSessionReq) returns (google.protobuf.Empty);
+  rpc RemoveSessionByZalopayID(RemoveSessionByZalopayIDReq) returns (google.protobuf.Empty);
+  rpc ExtendSession(ExtendSessionReq) returns (google.protobuf.Empty);
+}
+
+enum ReasonCode {
+  REASON_CODE_INVALID = 0;
+  REASON_CODE_UNKNOWN = 1;
+  REASON_CODE_BAD_REQUEST = 2;
+  REASON_CODE_ZLP_TOKEN_FAILED_VALIDATE = 3;
+  REASON_CODE_REDIS_NOT_FOUND = 4;
+  REASON_CODE_REDIS_ERROR = 5;
+  REASON_CODE_SESSION_NOT_MATCH = 6;
+  REASON_CODE_EMPTY_ZALOPAY_ID = 7;
+  REASON_CODE_EMPTY_META = 8;
+  REASON_CODE_EMPTY_SESSION_ID = 9;
+  REASON_CODE_PROTO_MARSHAL = 10;
+  REASON_CODE_PROTO_UNMARSHAL = 11;
+  REASON_CODE_ZLP_TOKEN_FAILED_GENERATE = 12;
+  REASON_CODE_SESSIONID_OBSOLETE = 13;
+  REASON_CODE_SESSION_EXPIRED = 14;
+  REASON_CODE_CLIENT_NOT_AUTHENTICATE = 15;
+  REASON_CODE_SESSIONID_OBSOLETE_ZPA = 16;
+  REASON_CODE_SESSIONID_OBSOLETE_ZPI = 17;
+  REASON_CODE_SESSIONID_OBSOLETE_H5 = 18;
+  REASON_CODE_SESSIONID_OBSOLETE_ZMP = 19;
+  REASON_CODE_ZLP_TOKEN_SIGNATURE_NOT_MATCH = 20;
+  REASON_CODE_ZLP_TOKEN_INVALID_PLATFORM = 21;
+}
+
+// created_at, expired_at is unix timestamp aka seconds
+// zalopay_id, meta is must have
+message Session {
+  string id = 1;
+  string zalo_id = 2;
+  string zalopay_id = 3;
+  int64 created_at = 4;
+  int64 expired_at = 5;
+  reserved 6 to 9;
+  Meta meta = 10;
+  message Meta {
+    string device_id = 1;
+    string device_os = 2;
+    string device_model = 3;
+    string platform = 4;
+    string app_version = 5;
+    string user_agent = 6;
+    string user_ip = 7;
+    reserved 8 to 9;
+  }
+}
+
+message CreateSessionReq {
+  string zalopay_id = 1;
+  string zalo_id = 2;
+  Session.Meta meta = 3;
+  // Duration expire in seconds
+  int64 dur_expire_second = 4;
+}
+
+message GetSessionReq {
+  string session_id = 1;
+}
+
+message RemoveSessionReq {
+  string session_id = 1;
+}
+
+message RemoveSessionByZalopayIDReq {
+  string zalopay_id = 1;
+}
+
+// Only extend ZPA
+message ExtendSessionReq {
+  string zalopay_id = 1;
+  // Time to live in seconds
+  int64 ttl = 2;
+  string requester = 3;
+}
