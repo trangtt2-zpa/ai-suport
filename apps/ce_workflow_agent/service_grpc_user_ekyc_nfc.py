@@ -21,13 +21,24 @@ ngang `client-id`/`client-key` VÀ gạch dưới `client_id`/`client_key`, đã
 không như lo ngại ban đầu rằng 2 nhóm gRPC gateway có thể khác quy ước.
 
 `get_user_nfc()` (ĐỌC) đã verify pass thật, trả đúng data NFC của user quen thuộc trong session
-test (TRẦN THỊ TRANG, CCCD 040300018544). `set_user_nfc()` (GHI) thử với 1 user MỚI (khác user có
-data ở trên) bị server từ chối `PERMISSION_DENIED: PermissionDenied:REASON_CODE_BAD_REQUEST` —
-nhiều khả năng vì `_DEFAULT_DG13`/`_DEFAULT_NFC_RAW` (data mẫu cố định) chứa CCCD 040300018544,
-vốn đã gắn với 1 tài khoản Zalopay thật khác (chính user vừa đọc được ở trên) — không phải lỗi
-auth/permission scope (đã loại trừ vì GetUserNFC cùng credential pass bình thường). CHƯA xác nhận
-chắc chắn nguyên nhân — nếu cần SetUserNFC pass thật cho user mới, có thể cần đổi sang data mẫu
-khác chưa gắn với tài khoản thật nào.
+test (TRẦN THỊ TRANG, CCCD 040300018544). `set_user_nfc()` (GHI) — CHƯA pass thật lần nào, đã thử
+2 kịch bản khác nhau, cả 2 đều bị từ chối GIỐNG HỆT `PERMISSION_DENIED:
+PermissionDenied:REASON_CODE_BAD_REQUEST`:
+  1. User MỚI hoàn toàn (khác identity trong data mẫu) + `dg13.eid_number` đã đổi = chính
+     zalopay_id đó (theo yêu cầu người vận hành 2026-08-27, tránh trùng CCCD 040300018544 cố
+     định) — vẫn bị từ chối.
+  2. Gọi ĐÚNG zalopay_id (250505000000976) khớp thật với identity trong data mẫu (`eid_number`
+     giữ nguyên 040300018544) — cũng bị từ chối y hệt.
+Kịch bản 2 loại bỏ hẳn giả thuyết ban đầu "do CCCD trùng tài khoản khác" (nếu đúng vậy thì gọi
+đúng chủ tài khoản phải pass). Nguyên nhân thật vẫn CHƯA XÁC ĐỊNH — 2 khả năng còn lại: (a) user
+250505000000976 đã có `exist_nfc_raw=true` từ trước (verify qua get_user_nfc()), server có thể
+chặn set đè giống pattern "chỉ set được 1 lần" đã thấy ở `SetIdentityProfile`
+(service_grpc_user_life_cycle.py) — nhưng test kịch bản 1 (user chưa từng có NFC) cũng lỗi y hệt
+nên khó khớp giả thuyết này thuần tuý; (b) credential `dev` có quyền ĐỌC nhưng KHÔNG có quyền GHI
+trên RPC này — nhiều khả năng nhất hiện tại, nhưng chưa xác nhận được với team quản lý gateway.
+`set_user_nfc()` vẫn giữ nguyên eid_number=zalopay_id (đúng yêu cầu, vô hại, và là lựa chọn đúng
+nếu sau này đổi sang data mẫu/credential khác thật sự ghi được) — nhưng tính năng "Set NFC" hiện
+CHƯA xác nhận chạy thành công thật lần nào.
 
 Data mẫu (`_DEFAULT_DG13`/`_DEFAULT_NFC_RAW`) người vận hành cung cấp 2026-08-27 — 1 bộ dữ liệu
 NFC hợp lệ (đã ký thật, `nfc_raw.sod` chứa chữ ký CA thật của CCCD mẫu) dùng chung cho mọi lần
@@ -123,13 +134,21 @@ _DEFAULT_NFC_RAW = {
 
 def set_user_nfc(zalopay_id):
     """Set data NFC THẬT của 1 user qua RPC `SetUserNFC` — dùng data mẫu cố định
-    (`_DEFAULT_DG13`/`_DEFAULT_NFC_RAW`, người vận hành cung cấp 2026-08-27), chỉ `zalopay_id`
-    đổi theo từng lần gọi.
+    (`_DEFAULT_DG13`/`_DEFAULT_NFC_RAW`, người vận hành cung cấp 2026-08-27), chỉ `zalopay_id` VÀ
+    `dg13.eid_number` đổi theo từng lần gọi (`eid_number` = chính `zalopay_id`, người vận hành yêu
+    cầu 2026-08-27). Các field còn lại của dg13/nfc_raw giữ nguyên mẫu.
+
+    LƯU Ý: đổi `eid_number` KHÔNG giải quyết được lỗi PERMISSION_DENIED/REASON_CODE_BAD_REQUEST
+    đã gặp khi verify thật (đã test cả 2 kịch bản — user mới lẫn đúng user khớp identity trong
+    data mẫu — đều lỗi y hệt) — nguyên nhân thật vẫn CHƯA XÁC ĐỊNH, xem module docstring. Function
+    này CHƯA từng chạy thành công thật lần nào.
 
     Raise UserEkycNfcError nếu kết nối/RPC thất bại (không giả kết quả)."""
+    dg13_data = dict(_DEFAULT_DG13)
+    dg13_data["eid_number"] = str(zalopay_id)
     request = pb2.SetUserNFCRequest(
         zalopay_id=zalopay_id,
-        dg13=pb2.NFCDG13(**_DEFAULT_DG13),
+        dg13=pb2.NFCDG13(**dg13_data),
         nfc_raw=pb2.NFCRaw(**_DEFAULT_NFC_RAW),
     )
     with _channel() as channel:
