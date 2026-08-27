@@ -15,30 +15,21 @@ Stub Python (`_pb2.py`/`_pb2_grpc.py`) compile SẴN từ file proto, commit th�
 
 Verify THẬT 2026-08-27: host thật `internal-socialdev.zalopay.vn:443` (LƯU Ý — KHÁC hẳn
 `qcgrpc-user-life-cycle.zalopay.vn:443`/`qcgrpc-user-profile.zalopay.vn:443` của 2 service UM kia,
-không theo cùng quy ước đặt tên `qcgrpc-*`), cặp `client-id`/`client-key` dùng chung được với
-`service_grpc_user_life_cycle.py` (`dev`/...). Server chấp nhận CẢ 2 kiểu tên metadata (gạch
-ngang `client-id`/`client-key` VÀ gạch dưới `client_id`/`client_key`, đã test cả 2 đều pass) —
-không như lo ngại ban đầu rằng 2 nhóm gRPC gateway có thể khác quy ước.
+không theo cùng quy ước đặt tên `qcgrpc-*`). Server chấp nhận cả 2 kiểu tên metadata (gạch ngang
+`client-id`/`client-key` VÀ gạch dưới `client_id`/`client_key`, đã test cả 2 đều pass).
 
-`get_user_nfc()` (ĐỌC) đã verify pass thật, trả đúng data NFC của user quen thuộc trong session
-test (TRẦN THỊ TRANG, CCCD 040300018544). `set_user_nfc()` (GHI) — CHƯA pass thật lần nào, đã thử
-2 kịch bản khác nhau, cả 2 đều bị từ chối GIỐNG HỆT `PERMISSION_DENIED:
-PermissionDenied:REASON_CODE_BAD_REQUEST`:
-  1. User MỚI hoàn toàn (khác identity trong data mẫu) + `dg13.eid_number` đã đổi = chính
-     zalopay_id đó (theo yêu cầu người vận hành 2026-08-27, tránh trùng CCCD 040300018544 cố
-     định) — vẫn bị từ chối.
-  2. Gọi ĐÚNG zalopay_id (250505000000976) khớp thật với identity trong data mẫu (`eid_number`
-     giữ nguyên 040300018544) — cũng bị từ chối y hệt.
-Kịch bản 2 loại bỏ hẳn giả thuyết ban đầu "do CCCD trùng tài khoản khác" (nếu đúng vậy thì gọi
-đúng chủ tài khoản phải pass). Nguyên nhân thật vẫn CHƯA XÁC ĐỊNH — 2 khả năng còn lại: (a) user
-250505000000976 đã có `exist_nfc_raw=true` từ trước (verify qua get_user_nfc()), server có thể
-chặn set đè giống pattern "chỉ set được 1 lần" đã thấy ở `SetIdentityProfile`
-(service_grpc_user_life_cycle.py) — nhưng test kịch bản 1 (user chưa từng có NFC) cũng lỗi y hệt
-nên khó khớp giả thuyết này thuần tuý; (b) credential `dev` có quyền ĐỌC nhưng KHÔNG có quyền GHI
-trên RPC này — nhiều khả năng nhất hiện tại, nhưng chưa xác nhận được với team quản lý gateway.
-`set_user_nfc()` vẫn giữ nguyên eid_number=zalopay_id (đúng yêu cầu, vô hại, và là lựa chọn đúng
-nếu sau này đổi sang data mẫu/credential khác thật sự ghi được) — nhưng tính năng "Set NFC" hiện
-CHƯA xác nhận chạy thành công thật lần nào.
+QUAN TRỌNG — 2 client-id KHÁC quyền nhau trên CHÍNH service này (khác `service_grpc_user_life_cycle.py`,
+nơi 1 client-id `dev` dùng được cho mọi RPC):
+  - `dev` (cùng client-key với UserLifeCycle/UserProfile): CHỈ đọc được (`GetUserNFC` pass), GHI
+    (`SetUserNFC`) bị từ chối `PERMISSION_DENIED: PermissionDenied:REASON_CODE_BAD_REQUEST` —
+    verify qua 2 kịch bản (user mới hoàn toàn, VÀ đúng user khớp thật identity trong data mẫu),
+    cả 2 đều lỗi y hệt, loại bỏ được giả thuyết "do trùng CCCD" ban đầu.
+  - `qc` (KHÔNG cần client-key kèm theo — verify thật server không yêu cầu): ĐỌC lẫn GHI đều pass
+    thật — `set_user_nfc()` đã verify thành công thật 100% cho 1 user mới (đọc lại bằng
+    `get_user_nfc()` xác nhận data đã ghi đúng). Đây là client-id ĐÚNG cần dùng cho service này.
+
+`_metadata()` bên dưới CHỈ gửi `client-key` nếu có cấu hình (khác 2 service UM kia, luôn bắt buộc
+cả 2) — vì `qc` không cần key.
 
 Data mẫu (`_DEFAULT_DG13`/`_DEFAULT_NFC_RAW`) người vận hành cung cấp 2026-08-27 — 1 bộ dữ liệu
 NFC hợp lệ (đã ký thật, `nfc_raw.sod` chứa chữ ký CA thật của CCCD mẫu) dùng chung cho mọi lần
@@ -75,11 +66,12 @@ def _require_addr():
             "internal-socialdev.zalopay.vn:443 — LƯU Ý khác quy ước qcgrpc-* của 2 service UM "
             "còn lại)."
         )
-    if not GRPC_CLIENT_ID or not GRPC_CLIENT_KEY:
+    if not GRPC_CLIENT_ID:
         raise UserEkycNfcError(
-            "Chưa cấu hình USER_EKYC_NFC_GRPC_CLIENT_ID / USER_EKYC_NFC_GRPC_CLIENT_KEY trong "
-            ".env — dùng chung được cặp client-id/client-key đã verify thật của "
-            "service_grpc_user_life_cycle.py (xác nhận thật 2026-08-27)."
+            "Chưa cấu hình USER_EKYC_NFC_GRPC_CLIENT_ID trong .env — verify thật 2026-08-27: "
+            "client-id 'qc' có quyền ĐỌC lẫn GHI (SetUserNFC/GetUserNFC), KHÔNG cần client-key "
+            "kèm theo (khác client-id 'dev' của service_grpc_user_life_cycle.py — 'dev' đọc "
+            "được nhưng bị chặn ghi trên chính service này, xem module docstring)."
         )
 
 
@@ -91,7 +83,10 @@ def _channel():
 
 
 def _metadata():
-    return [("client-id", GRPC_CLIENT_ID), ("client-key", GRPC_CLIENT_KEY)]
+    metadata = [("client-id", GRPC_CLIENT_ID)]
+    if GRPC_CLIENT_KEY:
+        metadata.append(("client-key", GRPC_CLIENT_KEY))
+    return metadata
 
 
 # Data NFC mẫu dùng chung cho SetUserNFC — người vận hành cung cấp 2026-08-27 (1 bộ NFCDG13 +
@@ -138,10 +133,10 @@ def set_user_nfc(zalopay_id):
     `dg13.eid_number` đổi theo từng lần gọi (`eid_number` = chính `zalopay_id`, người vận hành yêu
     cầu 2026-08-27). Các field còn lại của dg13/nfc_raw giữ nguyên mẫu.
 
-    LƯU Ý: đổi `eid_number` KHÔNG giải quyết được lỗi PERMISSION_DENIED/REASON_CODE_BAD_REQUEST
-    đã gặp khi verify thật (đã test cả 2 kịch bản — user mới lẫn đúng user khớp identity trong
-    data mẫu — đều lỗi y hệt) — nguyên nhân thật vẫn CHƯA XÁC ĐỊNH, xem module docstring. Function
-    này CHƯA từng chạy thành công thật lần nào.
+    Verify THẬT 2026-08-27: pass thành công với `USER_EKYC_NFC_GRPC_CLIENT_ID=qc` (không cần
+    client-key) — client-id `dev` (dùng chung key với UserLifeCycle/UserProfile) bị chặn ghi trên
+    RPC này dù đọc bình thường, xem module docstring để biết chi tiết 2 client-id khác quyền
+    nhau. Đã đọc lại bằng get_user_nfc() xác nhận data ghi đúng cho 1 user mới.
 
     Raise UserEkycNfcError nếu kết nối/RPC thất bại (không giả kết quả)."""
     dg13_data = dict(_DEFAULT_DG13)
