@@ -96,6 +96,31 @@
 </div>
 
 <div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC — UserEkycNfc</div>
+  <h2 style="margin:4px 0 8px">📡 Set data NFC cho user test (GHI THẬT qua gRPC)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">
+    Gọi thật RPC <code>SetUserNFC</code> (service <code>UserEkycNfc</code>, khác service
+    UserLifeCycle ở "Set KYC" trên) để gán data đọc chip NFC (CCCD) cho 1 user — chỉ cần Zalopay
+    ID, các field còn lại dùng data mẫu cố định (1 bộ NFCDG13 + NFCRaw hợp lệ đã ký thật).
+  </p>
+  <form method="post" action="/data-test/set-user-nfc" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang gọi gRPC set NFC…"
+        data-cancel-label="Hủy set NFC">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="nfc-zalopayid">Zalopay ID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="nfc-zalopayid" name="zalopay_id" type="text" placeholder="vd 260310000000112"
+               value="{{ grpc_created_user_id or '' }}" required>
+      </div>
+    </div>
+    <button type="submit" class="btn">📡 Set NFC qua gRPC</button>
+    <p class="test-data-safe-note">Gọi THẬT tới service UserEkycNfc — gán data NFC THẬT cho user,
+      không phải mô phỏng/đặc tả.</p>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserProfile</div>
   <h2 style="margin:4px 0 8px">📄 Lấy data eKYC của user đã KYC (ĐỌC qua gRPC)</h2>
   <p class="muted" style="font-size:13px; margin-bottom:12px">

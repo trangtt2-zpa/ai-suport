@@ -32,6 +32,7 @@ import browser_locator_canary as canary
 import service_quality_time_machine as qtmsvc
 import service_gitlab as gitsvc
 import service_test_data_factory as tdfsvc
+import service_grpc_user_ekyc_nfc as nfcsvc
 import service_grpc_user_life_cycle as ulcsvc
 import service_grpc_user_profile as upsvc
 import service_http_bookkeeping as bkksvc
@@ -4878,6 +4879,24 @@ async def data_test_set_identity_profile(request: Request, user: str = Depends(r
         )
     except ulcsvc.UserLifeCycleError as exc:
         flash(request, f"Không thể set KYC: {exc}", "error")
+    return RedirectResponse(url="/data-test", status_code=303)
+
+
+@app.post("/data-test/set-user-nfc")
+async def data_test_set_user_nfc(request: Request, user: str = Depends(require_login)):
+    """Set data NFC (chip CCCD) THẬT cho 1 user qua gRPC (service_grpc_user_ekyc_nfc.py, RPC
+    SetUserNFC, service UserEkycNfc — khác service UserLifeCycle của 'Set KYC' ở trên). Dùng data
+    mẫu cố định (1 bộ NFCDG13 + NFCRaw hợp lệ đã ký thật) — chỉ zalopay_id đổi theo từng lần gọi."""
+    form = await request.form()
+    zalopay_id = str(form.get("zalopay_id") or "").strip()
+    if not zalopay_id:
+        flash(request, "Cần điền Zalopay ID để set NFC.", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        await asyncio.to_thread(nfcsvc.set_user_nfc, zalopay_id)
+        flash(request, f"Đã set data NFC (SetUserNFC) cho Zalopay ID {zalopay_id}.")
+    except nfcsvc.UserEkycNfcError as exc:
+        flash(request, f"Không thể set NFC: {exc}", "error")
     return RedirectResponse(url="/data-test", status_code=303)
 
 
