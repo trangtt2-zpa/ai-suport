@@ -34,6 +34,14 @@ STATE_PATH = Path(__file__).resolve().parent / ".playwright_outapp_state.json"
 # cao nhất, nghĩa là 1 action đang chạy lâu có thể bị đóng browser giữa chừng bởi chính idle
 # timer này trước khi hết đúng budget riêng của nó. 420s để dư an toàn trên mọi ngưỡng 360s.
 IDLE_CLOSE_SECONDS = 420
+# Riêng cho các TC "1-nút" (freeze-balance/money-recovery/user-query/tpe-transaction — mọi module
+# dùng make_session() bên dưới, KHÔNG áp dụng cho Out-App Ticket's luồng ①②③ vì lý do 420s ở
+# trên vẫn còn nguyên) — theo yêu cầu người vận hành (2026-08-28): các TC này chỉ có 1 lần bấm
+# "▶ Run" độc lập, không cần người vận hành đọc/quyết định gì giữa các bước như ①②③, nên đóng
+# sớm hơn (120s) sau khi chạy XONG (không phải trong lúc đang chạy — mỗi action vẫn tự
+# _cancel_idle_close() ngay khi bắt đầu qua _ensure_ready(), timer chỉ đếm từ lúc action TRƯỚC
+# đó kết thúc tới lúc action SAU bắt đầu).
+IDLE_CLOSE_SECONDS_SINGLE_TC = 120
 
 
 class _SharedBrowser:
@@ -121,19 +129,19 @@ class _SharedBrowser:
             self.idle_close_task.cancel()
         self.idle_close_task = None
 
-    def schedule_idle_close(self):
+    def schedule_idle_close(self, seconds=IDLE_CLOSE_SECONDS):
         self._cancel_idle_close()
-        self.idle_close_task = asyncio.create_task(self._close_after_idle())
+        self.idle_close_task = asyncio.create_task(self._close_after_idle(seconds))
 
     async def close_now(self):
         """Đóng ngay, không chờ hết idle timer — dùng khi biết chắc 1 lần chạy (Run tất cả/Run
-        nhóm) đã xong, không cần giữ cửa sổ mở thêm 420s vô ích."""
+        nhóm) đã xong, không cần giữ cửa sổ mở thêm vô ích."""
         self._cancel_idle_close()
         await self._do_close()
 
-    async def _close_after_idle(self):
+    async def _close_after_idle(self, seconds):
         try:
-            await asyncio.sleep(IDLE_CLOSE_SECONDS)
+            await asyncio.sleep(seconds)
         except asyncio.CancelledError:
             return
         await self._do_close()
@@ -191,6 +199,10 @@ def make_session(name):
             await shared_browser.save_state()
 
         def schedule_idle_close(self):
-            shared_browser.schedule_idle_close()
+            # Mọi module dựng qua make_session() (freeze/recovery/userquery/tpe) đều là TC
+            # "1-nút" (không phải luồng nhiều bước cần người vận hành đọc/quyết định giữa chừng
+            # như Out-App Ticket's ①②③, module đó có _Session riêng, không qua đây) — dùng
+            # ngưỡng ngắn hơn IDLE_CLOSE_SECONDS_SINGLE_TC.
+            shared_browser.schedule_idle_close(IDLE_CLOSE_SECONDS_SINGLE_TC)
 
     return _Session()
