@@ -3356,7 +3356,7 @@ REGRESSION_CASES = {
                               "regression TC-07 (kiểm tra khóa/mở khóa))\" — khớp cả lý do và mô "
                               "tả đã điền",
                     "status": "pass",
-                    "key": "run",
+                    "key": "lock",
                 },
                 {
                     "step": "Tạo yêu cầu 'Mở khóa tài khoản' → kiểm tra lại field 'Trạng thái' của "
@@ -3364,7 +3364,7 @@ REGRESSION_CASES = {
                     "expected": "Trạng thái trở về 'Đang hoạt động' như trước khi test",
                     "actual": "Trạng thái đổi đúng về 'Đang hoạt động'",
                     "status": "pass",
-                    "key": "run",
+                    "key": "unlock",
                 },
             ],
             "automated": "single",
@@ -5586,7 +5586,19 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             )
 
         passed = "khóa" in locked_status.lower() and unlocked_status.strip() == "Đang hoạt động"
-        return {"passed": passed, "locked_status": locked_status, "unlocked_status": unlocked_status}
+        return {
+            "passed": passed, "locked_status": locked_status, "unlocked_status": unlocked_status,
+            "steps": {
+                "lock": {
+                    "status": "pass" if "khóa" in locked_status.lower() else "fail",
+                    "actual": f"Trạng thái sau khi tạo yêu cầu khóa: {locked_status}",
+                },
+                "unlock": {
+                    "status": "pass" if unlocked_status.strip() == "Đang hoạt động" else "fail",
+                    "actual": f"Trạng thái sau khi tạo yêu cầu mở khóa: {unlocked_status}",
+                },
+            },
+        }
 
     if tc_id == "TC-08":
         values = _resolve_override_values("TC-08")
