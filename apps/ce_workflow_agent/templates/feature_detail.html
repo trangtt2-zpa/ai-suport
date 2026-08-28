@@ -886,7 +886,7 @@
       if (data.steps && typeof data.steps === 'object') {
         Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
       } else {
-        setAllRows(id, 'pass', 'Thành công: ' + JSON.stringify(data));
+        setRowsByKey(id, 'run', 'pass', 'Thành công: ' + JSON.stringify(data));
       }
       // "Mark" — giống pattern hash link của Out-App Ticket (tc-hashlink-{id}): CHỈ set khi
       // response THẬT SỰ có detail_url (không phải mọi case "single" đều có, vd các case đọc
