@@ -3188,9 +3188,9 @@ REGRESSION_CASES = {
                     "key": "search",
                 },
                 {
-                    "step": "Kiểm tra UserID trong kết quả khớp đúng 250505000000976",
-                    "expected": "UserID == 250505000000976, xác nhận search theo field "
-                                "khác vẫn ra đúng user",
+                    "step": "Kiểm tra UserID trong kết quả khớp đúng UserId đã điền ở Test Data",
+                    "expected": "UserID khớp đúng UserId đã điền ở Test Data, xác nhận search theo "
+                                "field khác vẫn ra đúng user",
                     "actual": "UserID dòng bảng khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3247,7 +3247,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
-                    "expected": "UserID trong kết quả == 250505000000976",
+                    "expected": "UserID trong kết quả khớp đúng UserId đã điền ở Test Data",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3285,7 +3285,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
-                    "expected": "UserID trong kết quả == 250505000000976",
+                    "expected": "UserID trong kết quả khớp đúng UserId đã điền ở Test Data",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3320,7 +3320,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra field UserID trong kết quả khớp đúng giá trị đã tra cứu",
-                    "expected": "UserID trong kết quả == 250505000000976",
+                    "expected": "UserID trong kết quả khớp đúng UserId đã điền ở Test Data",
                     "actual": "Khớp đúng 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
@@ -3482,7 +3482,7 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Kiểm tra ít nhất 1 dòng trong bảng khớp đúng UserID đang tra",
-                    "expected": "Có dòng UserID == 250505000000976 trong bảng",
+                    "expected": "Có dòng UserID khớp đúng UserId đã điền ở Test Data trong bảng",
                     "actual": "Dòng TRANSACTION khớp đúng UserID 250505000000976",
                     "status": "pass",
                     "key": "verify_userid",
