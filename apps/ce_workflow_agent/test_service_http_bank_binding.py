@@ -74,6 +74,48 @@ class BankBindingFlowTest(unittest.TestCase):
             "account_no": "9704150000000001", "bank_code": "VTB", "bank_name": "VIETIN_CARD",
         })
 
+    def test_link_card_bank_sends_get_params_as_query_string(self):
+        # Finding 1 regression guard: GET requests (poll link-status x2, verify-otp) phải gửi
+        # payload qua query string, KHÔNG qua body — server chỉ đọc GET params từ query string.
+        # POST requests (login, gen_banks, bind) vẫn phải JSON-encode payload vào body, không có
+        # query string phụ trội. Test này bắt lỗi bằng cách inspect chính các Request object được
+        # truyền cho urlopen, thay vì chỉ assert trên return value như các test khác.
+        responses = [
+            _fake_response({"data": {"token": "bank-token-1"}}),  # gen bank token
+            _fake_response({"accountNo": "9704150000000001"}),  # gen virtual card
+            _fake_response({"data": {"zp_trans_id": "trans-1"}}),  # bind
+            _fake_response(  # poll link-status -> extra_info with actiontype=1
+                {"data": {"extra_info": {"match": json.dumps({"actiontype": 1})}}}
+            ),
+            _fake_response({}),  # verify-otp
+            _fake_response({"data": {"status": {"code": 1}}}),  # poll link-status -> success
+        ]
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses) as mock_urlopen, \
+             patch.object(bankbindsvc.time, "sleep"):
+            bankbindsvc.link_card_bank(
+                "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+            )
+
+        requests_sent = [call_args.args[0] for call_args in mock_urlopen.call_args_list]
+        self.assertEqual(len(requests_sent), 6)
+
+        post_requests = [r for r in requests_sent if r.get_method() == "POST"]
+        get_requests = [r for r in requests_sent if r.get_method() == "GET"]
+        self.assertEqual(len(post_requests), 3)  # login, gen_banks, bind
+        self.assertEqual(len(get_requests), 3)  # poll link-status x2, verify-otp
+
+        for req in post_requests:
+            self.assertIsNotNone(req.data)
+            json.loads(req.data.decode("utf-8"))  # body must be valid JSON
+            self.assertNotIn("?", req.full_url)
+
+        for req in get_requests:
+            self.assertIsNone(req.data)
+
+        get_urls = [req.full_url for req in get_requests]
+        self.assertTrue(any("bank_code=VTB" in url for url in get_urls))
+        self.assertTrue(any("zp_trans_id=trans-1" in url for url in get_urls))
+
     def test_link_card_bank_raises_on_unsupported_actiontype(self):
         responses = [
             _fake_response({"data": {"token": "bank-token-1"}}),

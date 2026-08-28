@@ -29,6 +29,7 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BANK_SIMULATOR_URL = os.getenv("BANK_SIMULATOR_HTTP_URL", "https://qcsm-adm.zalopay.vn")
@@ -83,7 +84,16 @@ def _require_config():
 
 
 def _request(method: str, url: str, headers: dict, payload: dict | None = None) -> dict:
-    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    # GET requests must send params in the query string, không phải request body — server (bank
+    # simulator / bank-mapping web-flow) đọc GET params từ query string. Chỉ POST mới JSON-encode
+    # payload vào body.
+    if method == "GET":
+        if payload:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}{urllib.parse.urlencode(payload)}"
+        body = None
+    else:
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=BANK_BINDING_TIMEOUT_S) as resp:
@@ -108,7 +118,7 @@ def _gen_bank_token() -> str:
         {"Content-Type": "application/json", "Authorization": BANK_SIMULATOR_BASIC_AUTH},
         {},
     )
-    token = resp.get("data", {}).get("token")
+    token = (resp.get("data") or {}).get("token")
     if not token:
         raise BankBindingError(f"bank_token: không lấy được token, response={resp}")
     return token
@@ -151,7 +161,7 @@ def _bind_card(zlp_token, bank_name, account_no, full_name, phone_number, identi
         {"Content-Type": "application/json", "Cookie": f"zlp_token={zlp_token}"},
         payload,
     )
-    zp_trans_id = resp.get("data", {}).get("zp_trans_id")
+    zp_trans_id = (resp.get("data") or {}).get("zp_trans_id")
     if not zp_trans_id:
         raise BankBindingError(f"binding_bank: không lấy được zp_trans_id, response={resp}")
     return zp_trans_id
@@ -171,7 +181,7 @@ def _poll_actiontype(zlp_token, bank_name, zp_trans_id) -> int:
     payload = _link_status_payload(bank_name, zp_trans_id)
     for _ in range(MAX_POLL_TRIES):
         resp = _request("GET", f"{BANK_BINDING_URL}/v2/bank-mapping-pci/web/link-status", headers, payload)
-        match_str = resp.get("data", {}).get("extra_info", {}).get("match")
+        match_str = ((resp.get("data") or {}).get("extra_info") or {}).get("match")
         if match_str:
             try:
                 extra_info = json.loads(match_str)
@@ -199,7 +209,7 @@ def _poll_success(zlp_token, bank_name, zp_trans_id):
     status_code = None
     for _ in range(MAX_POLL_TRIES):
         resp = _request("GET", f"{BANK_BINDING_URL}/v2/bank-mapping-pci/web/link-status", headers, payload)
-        status_code = resp.get("data", {}).get("status", {}).get("code")
+        status_code = ((resp.get("data") or {}).get("status") or {}).get("code")
         if status_code == 1:
             return
         time.sleep(POLL_INTERVAL_S)
