@@ -2911,14 +2911,14 @@ REGRESSION_CASES = {
                     "actual": "Vào đúng màn hình sau khi xác thực lại SSO (session cũ đã hết hạn "
                               "giữa phiên làm việc dài)",
                     "status": "pass",
-                    "key": "run",
+                    "key": "login",
                 },
                 {
                     "step": "Bấm 'Tạo yêu cầu' → điền UserID → Tab ra để tool tự lấy Số dư ví/ZasID",
                     "expected": "Số dư ví và ZasID tự hiển thị đúng, không phải điền tay",
                     "actual": "Tự lấy đúng ZasID 725149925815795718 và số dư ví hiện tại",
                     "status": "pass",
-                    "key": "run",
+                    "key": "autofill",
                 },
                 {
                     "step": "Điền Số tiền đóng băng (1.000đ), Đóng băng trong (ngày), chọn Loại yêu "
@@ -2927,14 +2927,14 @@ REGRESSION_CASES = {
                     "expected": "Gọi thành công API tạo ticket phong tỏa, không báo lỗi validate",
                     "actual": "Gọi API thành công, response error_dto=null, blockade_dto.amount=1000",
                     "status": "pass",
-                    "key": "run",
+                    "key": "create",
                 },
                 {
                     "step": "Kiểm tra ticket vừa tạo — trạng thái đúng theo Loại phong toả đã chọn",
                     "expected": "Ticket xuất hiện trong danh sách với Request ID/ZasID/UserID khớp",
                     "actual": "Request ID 26073022541809350000 trả về đúng trong response tạo ticket",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify",
                 },
             ],
             "automated": "single",
@@ -2963,7 +2963,7 @@ REGRESSION_CASES = {
                     "expected": "Vào được màn hình Đóng băng số dư",
                     "actual": "Vào đúng màn hình, session còn hiệu lực",
                     "status": "pass",
-                    "key": "run",
+                    "key": "login",
                 },
                 {
                     "step": "Bấm 'Tạo yêu cầu' → điền UserID → điền Số tiền đóng băng CỰC LỚN "
@@ -2973,7 +2973,7 @@ REGRESSION_CASES = {
                     "actual": "Đọc lại đúng 'Phong toả âm' (sau khi fix bug antd giữ span giá trị "
                               "cũ trong DOM)",
                     "status": "pass",
-                    "key": "run",
+                    "key": "blockade_type",
                 },
                 {
                     "step": "Điền Loại yêu cầu/Nguồn tiếp nhận/Lý do, bấm 'Tạo'",
@@ -2981,7 +2981,7 @@ REGRESSION_CASES = {
                     "actual": "Gọi API thành công, response error_dto=null, request_id "
                               "26073112555009350000",
                     "status": "pass",
-                    "key": "run",
+                    "key": "create",
                 },
             ],
             "automated": "single",
@@ -5426,9 +5426,44 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     test_user_id = _require_test_user_id()
     try:
-        return await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
+        result = await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
     except bfsvc.BrowserFreezeError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    response = result.get("response") or {}
+    login_step = {"status": "pass", "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)"}
+    create_step = {
+        "status": "pass" if not response.get("error_dto") else "fail",
+        "actual": f"Gọi API thành công — error_dto={response.get('error_dto')}, "
+                  f"blockade_dto.amount={(response.get('blockade_dto') or {}).get('amount')}",
+    }
+    if tc_id == "TC-01":
+        result["steps"] = {
+            "login": login_step,
+            "autofill": {
+                "status": "pass" if result.get("zas_id") else "fail",
+                "actual": f"Tự lấy đúng ZasID {result.get('zas_id')}",
+            },
+            "create": create_step,
+            "verify": {
+                "status": "pass" if response.get("request_id") else "fail",
+                "actual": f"Request ID: {response.get('request_id')}",
+            },
+        }
+    elif tc_id == "TC-02":
+        result["steps"] = {
+            "login": login_step,
+            "blockade_type": {
+                "status": "pass" if result.get("blockade_type") == "Phong toả âm" else "fail",
+                "actual": f"Loại phong toả đọc lại: {result.get('blockade_type')}",
+            },
+            "create": {
+                "status": "pass" if not response.get("error_dto") else "fail",
+                "actual": f"Gọi API thành công — error_dto={response.get('error_dto')}, "
+                          f"request_id={response.get('request_id')}",
+            },
+        }
+    return result
 
 
 # ── Thu hồi tiền (Money Recovery) — cùng pattern "run" 1 hành động như Freeze Balance. Chỉ tạo
