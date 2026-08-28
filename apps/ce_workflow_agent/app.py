@@ -5446,8 +5446,8 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
             },
             "create": create_step,
             "verify": {
-                "status": "pass" if response.get("request_id") else "fail",
-                "actual": f"Request ID: {response.get('request_id')}",
+                "status": "pass" if (response.get('blockade_dto') or {}).get('request_id') else "fail",
+                "actual": f"Request ID: {(response.get('blockade_dto') or {}).get('request_id')}",
             },
         }
     elif tc_id == "TC-02":
@@ -5460,7 +5460,7 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
             "create": {
                 "status": "pass" if not response.get("error_dto") else "fail",
                 "actual": f"Gọi API thành công — error_dto={response.get('error_dto')}, "
-                          f"request_id={response.get('request_id')}",
+                          f"request_id={(response.get('blockade_dto') or {}).get('request_id')}",
             },
         }
     return result
