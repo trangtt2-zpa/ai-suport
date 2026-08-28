@@ -3431,24 +3431,27 @@ REGRESSION_CASES = {
                  "value": "Test tự động - CE Agent regression TC-09 (kiểm tra khóa/mở khóa MMF)",
                  "key": "toggle_reason"},
             ],
-            # Verify thật 2026-08-11 — pass ngay lần đầu qua toggle_mmf_lock() (mới thêm, gọi
-            # trực tiếp từ route TC-09 riêng). Trạng thái ban đầu của account test hiện tại là
-            # LOCKED (không phải do test tạo ra — MMF của user này đã ở trạng thái này từ trước).
+            # Verify thật 2026-08-28 — pass qua toggle_mmf_lock() (gọi trực tiếp từ route TC-09
+            # riêng). Trạng thái ban đầu của account test hiện tại là ACTIVE (không phải do test
+            # tạo ra — MMF của user này đã ở trạng thái này từ trước; trước đó có lúc là LOCKED,
+            # route/automation không giả định chiều cụ thể nào, tự đảo theo trạng thái thật đang
+            # hiển thị và luôn trả về đúng trạng thái gốc dù bắt đầu từ ACTIVE hay LOCKED — chỉ
+            # riêng text mô tả bên dưới ghi theo trạng thái thật quan sát được gần nhất).
             "test_steps": [
                 {
                     "step": "Mở section 'Thông tin dịch vụ tài chính' → bấm nút 'Thao tác' của "
-                            "dòng MMF (đang hiện 'Mở khóa tài khoản') → điền Lý do → xác nhận",
-                    "expected": "Trạng thái tài khoản MMF đổi từ LOCKED sang ACTIVE, nút đổi "
-                                "thành 'Khóa tài khoản'",
-                    "actual": "Trạng thái đổi đúng LOCKED → ACTIVE",
+                            "dòng MMF (đang hiện 'Khóa tài khoản') → điền Lý do → xác nhận",
+                    "expected": "Trạng thái tài khoản MMF đổi từ ACTIVE sang LOCKED, nút đổi "
+                                "thành 'Mở khóa tài khoản'",
+                    "actual": "Trạng thái đổi đúng ACTIVE → LOCKED",
                     "status": "pass",
                     "key": "toggle",
                 },
                 {
-                    "step": "Bấm lại nút 'Thao tác' (giờ hiện 'Khóa tài khoản') → điền Lý do → "
+                    "step": "Bấm lại nút 'Thao tác' (giờ hiện 'Mở khóa tài khoản') → điền Lý do → "
                             "xác nhận",
-                    "expected": "Trạng thái tài khoản MMF trở về LOCKED như trước khi test",
-                    "actual": "Trạng thái đổi đúng ACTIVE → LOCKED",
+                    "expected": "Trạng thái tài khoản MMF trở về ACTIVE như trước khi test",
+                    "actual": "Trạng thái đổi đúng LOCKED → ACTIVE",
                     "status": "pass",
                     "key": "restore",
                 },
