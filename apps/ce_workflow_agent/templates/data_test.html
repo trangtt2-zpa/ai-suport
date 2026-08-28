@@ -100,6 +100,10 @@
   </form>
 </div>
 
+{# Ẩn khỏi trang Data Test theo yêu cầu người vận hành (2026-08-28) — chưa cần dùng tới. Route
+   /data-test/get-user-nfc, service_grpc_user_ekyc_nfc.get_user_nfc() vẫn giữ nguyên, chỉ tạm
+   không hiện form. Bỏ comment khối này để hiện lại. #}
+{#
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserEkycNfc</div>
   <h2 style="margin:4px 0 8px">📡 Lấy data NFC của user đã set NFC</h2>
@@ -128,7 +132,12 @@
   </div>
   {% endif %}
 </div>
+#}
 
+{# Ẩn khỏi trang Data Test theo yêu cầu người vận hành (2026-08-28) — chưa cần dùng tới. Route
+   /data-test/get-identity-profile, service_grpc_user_profile.get_identity_profile() vẫn giữ
+   nguyên, chỉ tạm không hiện form. Bỏ comment khối này để hiện lại. #}
+{#
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserProfile</div>
   <h2 style="margin:4px 0 8px">📄 Lấy data eKYC của user đã KYC</h2>
@@ -149,6 +158,7 @@
     <p class="test-data-safe-note">Chỉ đọc, an toàn. Kết quả JSON dùng lại được cho form "Set KYC".</p>
   </form>
 </div>
+#}
 
 <div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">HTTP — bookkeeping-proxy</div>
