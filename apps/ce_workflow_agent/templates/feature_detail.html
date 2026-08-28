@@ -939,7 +939,15 @@
       btn.disabled = false;
       finishRegressionLoading(loadingHandle);
       updateTcSummary();
+      closeBrowserNow();
     }
+  }
+
+  // Đóng cửa sổ Chromium dùng chung ngay khi 1 lần "Run tất cả"/"Run nhóm" đã xong (thành công
+  // hay bị hủy đều tính là xong) — không chờ hết idle timer (IDLE_CLOSE_SECONDS). "Best effort":
+  // lỗi network/nếu cửa sổ đã đóng sẵn thì bỏ qua, không cần báo cho người vận hành.
+  function closeBrowserNow() {
+    fetch('/browser/close', {method: 'POST'}).catch(() => {});
   }
 
   // Chạy riêng 1 nhóm (Thông tin/Yêu cầu/Hậu kiểm) — cùng logic dispatch với runAllTestCases()
@@ -969,6 +977,7 @@
       if (btn) btn.disabled = false;
       finishRegressionLoading(loadingHandle);
       updateTcSummary();
+      closeBrowserNow();
     }
   }
 

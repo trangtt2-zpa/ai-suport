@@ -125,11 +125,20 @@ class _SharedBrowser:
         self._cancel_idle_close()
         self.idle_close_task = asyncio.create_task(self._close_after_idle())
 
+    async def close_now(self):
+        """Đóng ngay, không chờ hết idle timer — dùng khi biết chắc 1 lần chạy (Run tất cả/Run
+        nhóm) đã xong, không cần giữ cửa sổ mở thêm 420s vô ích."""
+        self._cancel_idle_close()
+        await self._do_close()
+
     async def _close_after_idle(self):
         try:
             await asyncio.sleep(IDLE_CLOSE_SECONDS)
         except asyncio.CancelledError:
             return
+        await self._do_close()
+
+    async def _do_close(self):
         async with self._lock:
             # tracing.stop() lỗi (context đã bị đóng do user tự tắt cửa sổ trước khi idle timer
             # chạy, hoặc tracing.start() ở _ensure_ready() lỡ không chạy được nhưng self.context

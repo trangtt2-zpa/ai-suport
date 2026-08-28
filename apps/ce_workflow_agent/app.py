@@ -30,6 +30,7 @@ import browser_recovery as brsvc
 import browser_userquery as buqsvc
 import browser_tpe as btpesvc
 import browser_locator_canary as canary
+import browser_shared_session
 import service_quality_time_machine as qtmsvc
 import service_gitlab as gitsvc
 import service_test_data_factory as tdfsvc
@@ -5399,6 +5400,20 @@ async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(
     if unlock_warning:
         result["restore_warning"] = unlock_warning
     return result
+
+
+# Đóng NGAY cửa sổ Chromium dùng chung, không chờ hết idle timer (IDLE_CLOSE_SECONDS ở
+# browser_shared_session.py) — gọi từ JS sau khi "Run tất cả"/"Run nhóm" (runAllTestCases()/
+# runGroupTestCases() ở feature_detail.html) chạy xong hết các TC của 1 lần chạy, theo yêu cầu
+# người vận hành. Không raise nếu cửa sổ đã đóng/chưa từng mở — đây chỉ là dọn dẹp, không phải
+# hành động phải thành công.
+@app.post("/browser/close")
+async def browser_close_now(user: str = Depends(require_login)):
+    try:
+        await browser_shared_session.shared_browser.close_now()
+    except Exception:
+        pass
+    return {"closed": True}
 
 
 # ── Freeze Balance (Phong tỏa số dư) — luồng 1 tác nhân (CS tự điền form), chỉ 1 hành động
