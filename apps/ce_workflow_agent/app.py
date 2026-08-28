@@ -3517,7 +3517,7 @@ REGRESSION_CASES = {
                     "actual": "Trả về 7 dòng, tất cả đều khớp đúng cả 3 điều kiện lọc — "
                               "search_request_list() verify từng dòng, không có dòng nào lệch",
                     "status": "pass",
-                    "key": "run",
+                    "key": "filter",
                 },
                 {
                     "step": "Bấm 'Xuất pdf' và 'Xuất excel' trên cùng kết quả đã lọc",
@@ -3531,7 +3531,7 @@ REGRESSION_CASES = {
                               "nhanh. 2 cơ chế hoàn toàn khác nhau dù cùng 1 API export-file, chỉ "
                               "khác query param typeExport=pdf|excel.",
                     "status": "pass",
-                    "key": "run",
+                    "key": "export",
                 },
             ],
             "automated": "single",
@@ -5700,7 +5700,20 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             )
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        return {"passed": result["count"] > 0 and result["exports"] is not None, **result}
+        return {
+            "passed": result["count"] > 0 and result["exports"] is not None, **result,
+            "steps": {
+                "filter": {
+                    "status": "pass" if result["count"] > 0 else "fail",
+                    "actual": f"Trả về {result['count']} dòng, tất cả khớp đúng cả 3 điều kiện "
+                              "lọc (Yêu cầu/UserId/Trạng thái)",
+                },
+                "export": {
+                    "status": "pass" if result["exports"] is not None else "fail",
+                    "actual": f"Kết quả export: {result['exports']}",
+                },
+            },
+        }
 
     if tc_id == "TC-12":
         try:
