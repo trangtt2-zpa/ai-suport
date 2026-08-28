@@ -3330,7 +3330,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-07",
-            "verified": "2026-08-11",
+            "verified": "2026-08-28",
             "summary": "Tạo yêu cầu Khóa/Mở khóa tài khoản thành công cho 1 user",
             "highlight": "Tạo yêu cầu",
             "pre_condition": "1 account Zalopay đã có sẵn — LƯU Ý KHÁC TC-01..06: đây là hành "
@@ -3371,7 +3371,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-08",
-            "verified": "2026-08-11",
+            "verified": "2026-08-28",
             "summary": "Đánh dấu và bỏ đánh dấu 'Nghi ngờ gian lận' thành công cho 1 user",
             "highlight": "Nghi ngờ gian lận",
             "pre_condition": "1 account Zalopay đã có sẵn — LƯU Ý KHÁC TC-01..06: đây là hành "
@@ -3414,7 +3414,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-09",
-            "verified": "2026-08-11",
+            "verified": "2026-08-28",
             "summary": "Khóa và mở khóa dịch vụ tài chính MMF thành công cho 1 user",
             "highlight": "MMF",
             "pre_condition": "1 account Zalopay đã có sẵn sản phẩm tài chính MMF — LƯU Ý KHÁC "
@@ -3457,7 +3457,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-10",
-            "verified": "2026-08-11",
+            "verified": "2026-08-28",
             "summary": "Bấm Device ID trong 'Hoạt động' mở tab mới hiển thị đúng list hoạt động",
             "highlight": "Hoạt động",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -3492,7 +3492,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-11",
-            "verified": "2026-08-11",
+            "verified": "2026-08-28",
             "summary": "Lọc danh sách 'Yêu cầu' theo Yêu cầu/UserId/Trạng thái trả đúng kết quả",
             "highlight": "Yêu cầu",
             "pre_condition": "1 account Zalopay đã có sẵn — không cần điều kiện đặc biệt, đây là "
@@ -5676,6 +5676,9 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             result = await buqsvc.open_device_activity_log(_resolve_override_values("TC-10")["user_id"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
+        # Cả 2 step hardcode "pass" vì open_device_activity_log() đã raise BrowserUserQueryError
+        # trước khi trả kết quả nếu không mở được tab hoặc không có dòng nào khớp user_id — tới
+        # được đây nghĩa là cả "open" lẫn "verify_userid" chắc chắn đã thành công.
         return {
             "passed": True, **result,
             "steps": {
@@ -5686,7 +5689,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
                 },
                 "verify_userid": {
                     "status": "pass",
-                    "actual": f"Dòng khớp UserID: {result['matched_row']}",
+                    "actual": f"Dòng khớp UserID: {' | '.join(result['matched_row'])}",
                 },
             },
         }
@@ -5705,12 +5708,23 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             "steps": {
                 "filter": {
                     "status": "pass" if result["count"] > 0 else "fail",
-                    "actual": f"Trả về {result['count']} dòng, tất cả khớp đúng cả 3 điều kiện "
-                              "lọc (Yêu cầu/UserId/Trạng thái)",
+                    "actual": (
+                        f"Trả về {result['count']} dòng, tất cả khớp đúng cả 3 điều kiện lọc "
+                        "(Yêu cầu/UserId/Trạng thái)"
+                        if result["count"] > 0
+                        else "Trả về 0 dòng — không có yêu cầu nào khớp bộ lọc"
+                    ),
                 },
                 "export": {
                     "status": "pass" if result["exports"] is not None else "fail",
-                    "actual": f"Kết quả export: {result['exports']}",
+                    "actual": (
+                        ", ".join(
+                            f"{label}: {info['kind']} ({info['size']} bytes)"
+                            for label, info in result["exports"].items()
+                        )
+                        if result["exports"] is not None
+                        else "Không export được file nào"
+                    ),
                 },
             },
         }
