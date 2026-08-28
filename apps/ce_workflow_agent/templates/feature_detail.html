@@ -512,6 +512,21 @@
     saveStepResults(id);
   }
 
+  // Dùng khi CHƯA có breakdown theo từng step (đang chờ response, hoặc cả request lỗi) — set
+  // MỌI dòng trong bảng step của TC đó, không lọc theo data-key. An toàn với mọi TC hiện có: nếu
+  // các step của 1 TC vẫn dùng chung 1 key (chưa tách), kết quả giống hệt setRowsByKey(id, key,
+  // ...) vì lúc đó "mọi dòng" và "mọi dòng khớp key đó" là cùng 1 tập hợp.
+  function setAllRows(id, status, actualText) {
+    const table = document.getElementById('tc-steps-' + id);
+    if (!table) return;
+    table.querySelectorAll('tr[data-key]').forEach(row => {
+      row.querySelector('.tc-step-actual').textContent = actualText;
+      row.querySelector('.tc-step-status').value = status;
+    });
+    recomputeStatus(id);
+    saveStepResults(id);
+  }
+
   // Lần chạy gần nhất lưu ở localStorage (theo trình duyệt, không phải server) — đủ dùng cho
   // 1 người vận hành tự theo dõi lần chạy trước, không cần thêm chỗ lưu ở backend.
   // localStorage có thể ném lỗi (chế độ duyệt riêng tư ở 1 số trình duyệt, chính sách chặn
@@ -850,14 +865,14 @@
       // Chế độ "API" hiện chỉ là placeholder UI — feature này chưa có API client thật
       // (mới có browser automation), sẽ triển khai sau. Không gọi backend để tránh giả kết quả.
       markLastRun(id);
-      setRowsByKey(id, 'run', 'pending', 'Chế độ "API" chưa được triển khai cho case này — chọn "Web" để chạy automation thật.');
+      setAllRows(id, 'pending', 'Chế độ "API" chưa được triển khai cho case này — chọn "Web" để chạy automation thật.');
       return;
     }
     const loadingHandle = startRegressionLoading('Bot đang chạy regression ' + id + '…', undefined, id);
     markLastRun(id);
     const btn = document.getElementById('tc-btn-' + id);
     btn.disabled = true;
-    setRowsByKey(id, 'run', 'pending', 'Đang chạy thật qua browser...');
+    setAllRows(id, 'pending', 'Đang chạy thật qua browser...');
     try {
       const res = await fetch('/features/' + slug + '/regression/' + id + '/run', {
         method: 'POST',
@@ -871,7 +886,7 @@
       if (data.steps && typeof data.steps === 'object') {
         Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
       } else {
-        setRowsByKey(id, 'run', 'pass', 'Thành công: ' + JSON.stringify(data));
+        setAllRows(id, 'pass', 'Thành công: ' + JSON.stringify(data));
       }
       // "Mark" — giống pattern hash link của Out-App Ticket (tc-hashlink-{id}): CHỈ set khi
       // response THẬT SỰ có detail_url (không phải mọi case "single" đều có, vd các case đọc
@@ -894,7 +909,7 @@
       }
       btn.textContent = '↻ Run lại';
     } catch (e) {
-      setRowsByKey(id, 'run', 'fail', 'Lỗi: ' + e.message);
+      setAllRows(id, 'fail', 'Lỗi: ' + e.message);
     } finally {
       btn.disabled = false;
       finishRegressionLoading(loadingHandle);
