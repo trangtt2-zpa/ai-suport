@@ -1,0 +1,111 @@
+import json
+import sys
+import unittest
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch, MagicMock
+from urllib.error import HTTPError
+
+APP_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(APP_DIR))
+
+import service_http_bank_binding as bankbindsvc  # noqa: E402
+
+
+def _fake_response(payload: dict):
+    resp = MagicMock()
+    resp.read.return_value = json.dumps(payload).encode("utf-8")
+    resp.__enter__.return_value = resp
+    resp.__exit__.return_value = False
+    return resp
+
+
+class BankBindingConfigTest(unittest.TestCase):
+    def setUp(self):
+        self.original = bankbindsvc.BANK_SIMULATOR_BASIC_AUTH
+        bankbindsvc.BANK_SIMULATOR_BASIC_AUTH = ""
+
+    def tearDown(self):
+        bankbindsvc.BANK_SIMULATOR_BASIC_AUTH = self.original
+
+    def test_link_card_bank_requires_basic_auth_configured(self):
+        with self.assertRaises(bankbindsvc.BankBindingError):
+            bankbindsvc.link_card_bank("zlp-fake", "84900000000", "012345678901", "VIETIN_CARD")
+
+    def test_link_card_bank_rejects_unknown_bank(self):
+        bankbindsvc.BANK_SIMULATOR_BASIC_AUTH = "Basic fake"
+        with self.assertRaises(bankbindsvc.BankBindingError):
+            bankbindsvc.link_card_bank("zlp-fake", "84900000000", "012345678901", "NOT_A_BANK")
+
+
+class BankBindingFlowTest(unittest.TestCase):
+    def setUp(self):
+        self.original = bankbindsvc.BANK_SIMULATOR_BASIC_AUTH
+        bankbindsvc.BANK_SIMULATOR_BASIC_AUTH = "Basic fake"
+
+    def tearDown(self):
+        bankbindsvc.BANK_SIMULATOR_BASIC_AUTH = self.original
+
+    def test_link_card_bank_success_full_flow(self):
+        responses = [
+            _fake_response({"data": {"token": "bank-token-1"}}),  # gen bank token
+            _fake_response({"accountNo": "9704150000000001"}),  # gen virtual card
+            _fake_response({"data": {"zp_trans_id": "trans-1"}}),  # bind
+            _fake_response(  # poll link-status -> extra_info with actiontype=1
+                {"data": {"extra_info": {"match": json.dumps({"actiontype": 1})}}}
+            ),
+            _fake_response({}),  # verify-otp
+            _fake_response({"data": {"status": {"code": 1}}}),  # poll link-status -> success
+        ]
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses), \
+             patch.object(bankbindsvc.time, "sleep"):
+            result = bankbindsvc.link_card_bank(
+                "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+            )
+        self.assertEqual(result, {
+            "account_no": "9704150000000001", "bank_code": "VTB", "bank_name": "VIETIN_CARD",
+        })
+
+    def test_link_card_bank_raises_on_unsupported_actiontype(self):
+        responses = [
+            _fake_response({"data": {"token": "bank-token-1"}}),
+            _fake_response({"accountNo": "9704150000000001"}),
+            _fake_response({"data": {"zp_trans_id": "trans-1"}}),
+            _fake_response(
+                {"data": {"extra_info": {"match": json.dumps({"actiontype": 2})}}}
+            ),
+        ]
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses), \
+             patch.object(bankbindsvc.time, "sleep"):
+            with self.assertRaises(bankbindsvc.BankBindingError):
+                bankbindsvc.link_card_bank(
+                    "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+                )
+
+    def test_poll_link_status_raises_after_max_tries(self):
+        responses = [
+            _fake_response({"data": {"token": "bank-token-1"}}),
+            _fake_response({"accountNo": "9704150000000001"}),
+            _fake_response({"data": {"zp_trans_id": "trans-1"}}),
+        ] + [_fake_response({"data": {}})] * bankbindsvc.MAX_POLL_TRIES
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses), \
+             patch.object(bankbindsvc.time, "sleep"):
+            with self.assertRaises(bankbindsvc.BankBindingError):
+                bankbindsvc.link_card_bank(
+                    "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+                )
+
+    def test_http_error_raises_bank_binding_error(self):
+        http_error = HTTPError(
+            url="https://qcsm-adm.zalopay.vn/api/login", code=500, msg="err",
+            hdrs=None, fp=BytesIO(b"server error"),
+        )
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=http_error):
+            with self.assertRaises(bankbindsvc.BankBindingError):
+                bankbindsvc.link_card_bank(
+                    "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
