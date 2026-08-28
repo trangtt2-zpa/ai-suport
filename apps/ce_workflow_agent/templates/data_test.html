@@ -9,6 +9,62 @@
 </div>
 
 <div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">Tạo nhanh — gộp 4 bước bên dưới</div>
+  <h2 style="margin:4px 0 8px">⚡ Tạo nhanh user test đầy đủ (KYC + NFC + Link Bank)</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">1 lần bấm chạy tuần tự: Tạo user →
+    Set KYC → Set NFC → Link Bank. Nếu 1 bước fail giữa chừng, các bước trước đã ghi thật rồi —
+    tiếp tục thủ công ở form tương ứng bên dưới (đã tự điền sẵn UserID/SĐT/Số giấy tờ).</p>
+  <form method="post" action="/data-test/quick-full-setup" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang tạo nhanh user đầy đủ (4 bước)…"
+        data-cancel-label="Hủy tạo nhanh">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="quick-phone">Số điện thoại <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="quick-phone" name="phone_number" type="text" placeholder="vd 84900000000" required>
+      </div>
+      <div class="form-row">
+        <label for="quick-pin">PIN <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="quick-pin" name="pin" type="text" placeholder="6 chữ số" required>
+      </div>
+    </div>
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="quick-identity">Số giấy tờ <span class="test-data-recommended">bắt buộc, đúng 12 số</span></label>
+        <input id="quick-identity" name="identity_number" type="text" placeholder="vd 251218001805"
+               pattern="[0-9]{12}" title="Đúng 12 chữ số (định dạng CCCD)" required>
+      </div>
+      <div class="form-row">
+        <label for="quick-bank">Bank <span class="test-data-recommended">bắt buộc</span></label>
+        <select id="quick-bank" name="bank" required>
+          <option value="VIETIN_CARD" selected>VIETIN_CARD</option>
+          <option value="EXIM_CARD">EXIM_CARD</option>
+          <option value="BANVIET_CARD">BANVIET_CARD</option>
+          <option value="OCEAN_CARD">OCEAN_CARD</option>
+          <option value="SCB_CARD">SCB_CARD</option>
+          <option value="MB_CARD">MB_CARD</option>
+          <option value="AGB_CARD">AGB_CARD</option>
+          <option value="VIB_CARD">VIB_CARD</option>
+          <option value="TCB_CARD">TCB_CARD</option>
+          <option value="PVCB_CARD">PVCB_CARD</option>
+          <option value="HDB_CARD">HDB_CARD</option>
+          <option value="VCB_CARD">VCB_CARD</option>
+          <option value="VCB_CARD_10">VCB_CARD_10</option>
+          <option value="TPB_CARD">TPB_CARD</option>
+          <option value="SEA_CARD">SEA_CARD</option>
+          <option value="SGB_CARD">SGB_CARD</option>
+          <option value="SGCB_CARD">SGCB_CARD</option>
+          <option value="VIB_MASTER_INTERNATIONAL_CARD_1">VIB_MASTER_INTERNATIONAL_CARD_1</option>
+          <option value="TCB_VISA_INTERNATIONAL_CARD">TCB_VISA_INTERNATIONAL_CARD</option>
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="btn">⚡ Tạo nhanh đầy đủ</button>
+    <p class="test-data-safe-note">Ghi thật cả 4 bước, không phải mô phỏng.</p>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
   <div class="qtm-section-label">gRPC — UserLifeCycle</div>
   <h2 style="margin:4px 0 8px">🛰️ Tạo user test mới</h2>
   <p class="muted" style="font-size:13px; margin-bottom:12px">Tạo 1 user Zalopay mới hoàn toàn.</p>

@@ -4866,6 +4866,73 @@ def _pop_nfc_result(token: str):
     return zalopay_id, result_json
 
 
+@app.post("/data-test/quick-full-setup")
+async def data_test_quick_full_setup(request: Request, user: str = Depends(require_login)):
+    """Tạo nhanh 1 user test ĐẦY ĐỦ trong 1 lần bấm — chạy tuần tự đúng 4 hành động THẬT đã có
+    sẵn riêng lẻ trên trang này (Tạo user gRPC -> Set KYC -> Set NFC -> Link Bank), tái dùng thẳng
+    các hàm service hiện có (không viết lại logic). Nếu 1 bước fail giữa chừng, các bước TRƯỚC ĐÓ
+    đã THẬT SỰ xảy ra rồi (không rollback) — flash báo rõ bước nào fail và UserID đã tạo (nếu có)
+    để biết trạng thái dở dang, đồng thời vẫn ghi session để các form riêng lẻ phía dưới tự điền
+    sẵn đúng UserID/SĐT/Số giấy tờ, tiếp tục thủ công từ bước bị fail."""
+    form = await request.form()
+    phone_number = str(form.get("phone_number") or "").strip()
+    pin = str(form.get("pin") or "").strip()
+    identity_number = str(form.get("identity_number") or "").strip()
+    bank_name = str(form.get("bank") or "").strip()
+    if not phone_number or not pin or not identity_number or not bank_name:
+        flash(
+            request,
+            "Cần điền đủ Số điện thoại, PIN, Số giấy tờ và chọn Bank để tạo nhanh.", "error",
+        )
+        return RedirectResponse(url="/data-test", status_code=303)
+
+    try:
+        new_user_id = str(await asyncio.to_thread(ulcsvc.register_by_phone, phone_number, pin))
+    except ulcsvc.UserLifeCycleError as exc:
+        flash(request, f"[1/4] Tạo user thất bại: {exc}", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    request.session["user_query_grpc_user_id"] = new_user_id
+    request.session["user_query_grpc_phone_number"] = phone_number
+
+    try:
+        await asyncio.to_thread(ulcsvc.set_identity_profile, new_user_id, identity_number)
+    except ulcsvc.UserLifeCycleError as exc:
+        flash(
+            request,
+            f"Đã tạo UserID {new_user_id}, nhưng [2/4] Set KYC thất bại: {exc}", "error",
+        )
+        return RedirectResponse(url="/data-test", status_code=303)
+    request.session["user_query_grpc_identity_number"] = identity_number
+
+    try:
+        await asyncio.to_thread(nfcsvc.set_user_nfc, new_user_id)
+    except nfcsvc.UserEkycNfcError as exc:
+        flash(
+            request,
+            f"UserID {new_user_id} đã Set KYC, nhưng [3/4] Set NFC thất bại: {exc}", "error",
+        )
+        return RedirectResponse(url="/data-test", status_code=303)
+
+    try:
+        zlp_token = await asyncio.to_thread(sessvc.create_session, new_user_id)
+        result = await asyncio.to_thread(
+            bankbindsvc.link_card_bank, zlp_token, phone_number, identity_number, bank_name,
+        )
+    except (sessvc.SessionServiceError, bankbindsvc.BankBindingError) as exc:
+        flash(
+            request,
+            f"UserID {new_user_id} đã Set NFC, nhưng [4/4] Link Bank thất bại: {exc}", "error",
+        )
+        return RedirectResponse(url="/data-test", status_code=303)
+
+    flash(
+        request,
+        f"✓ Đã tạo nhanh đầy đủ UserID {new_user_id}: Set KYC + Set NFC + Link Bank "
+        f"{result['bank_name']} ({result['bank_code']}, accountNo={result['account_no']}).",
+    )
+    return RedirectResponse(url="/data-test", status_code=303)
+
+
 @app.post("/data-test/create-user-grpc")
 async def data_test_create_user_via_grpc(request: Request, user: str = Depends(require_login)):
     """Tạo user test MỚI qua gRPC thật (service_grpc_user_life_cycle.py, RPC

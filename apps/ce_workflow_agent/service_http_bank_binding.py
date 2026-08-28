@@ -193,11 +193,28 @@ def _link_status_payload(bank_name, zp_trans_id):
     }
 
 
+def _raise_if_bank_error(resp):
+    """Raise ngay nếu `status.code` ÂM — verify thật 2026-08-28: đây là dấu hiệu lỗi TERMINAL
+    phía bank (vd `-275 "Lỗi xử lý giao dịch tại Ngân hàng. Vui lòng thực hiện lại sau."`), không
+    tự hết dù poll tiếp bao nhiêu lần — khác `status.code` DƯƠNG (`5`/`27` = đang xử lý, `1` =
+    thành công) là trạng thái tạm thời/bình thường, không raise ở đây. Không có check này thì
+    `_poll_actiontype()`/`_poll_success()` sẽ poll đủ MAX_POLL_TRIES vô ích rồi báo lỗi timeout
+    chung chung, che mất lý do thật (và tốn ~10s không cần thiết)."""
+    status = (resp.get("data") or {}).get("status") or {}
+    code = status.get("code")
+    if isinstance(code, int) and code < 0:
+        raise BankBindingError(
+            f"link-status: bank trả lỗi (status.code={code}): "
+            f"{status.get('message') or status.get('title') or '(không có message)'}"
+        )
+
+
 def _poll_actiontype(zlp_token, bank_name, zp_trans_id) -> int:
     headers = {"Content-Type": "application/json", "Cookie": f"zlp_token={zlp_token}"}
     payload = _link_status_payload(bank_name, zp_trans_id)
     for _ in range(MAX_POLL_TRIES):
         resp = _request("GET", f"{BANK_BINDING_URL}/v2/bank-mapping-pci/web/link-status", headers, payload)
+        _raise_if_bank_error(resp)
         # Verify thật 2026-08-28: "data.extra_info" LÀ thẳng 1 chuỗi JSON khi có (vd
         # '{"actiontype":1,...}'), hoặc "" khi chưa sẵn sàng — KHÔNG phải 1 object lồng thêm 1
         # field "match" bên trong như giả định ban đầu (đối chiếu nhầm từ transform_pattern kiểu
@@ -232,6 +249,7 @@ def _poll_success(zlp_token, bank_name, zp_trans_id):
     status_code = None
     for _ in range(MAX_POLL_TRIES):
         resp = _request("GET", f"{BANK_BINDING_URL}/v2/bank-mapping-pci/web/link-status", headers, payload)
+        _raise_if_bank_error(resp)
         status_code = ((resp.get("data") or {}).get("status") or {}).get("code")
         if status_code == 1:
             return

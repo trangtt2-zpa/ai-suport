@@ -132,6 +132,31 @@ class BankBindingFlowTest(unittest.TestCase):
                     "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
                 )
 
+    def test_link_card_bank_fails_fast_on_negative_bank_status_code(self):
+        # Verify thật 2026-08-28: bank có thể trả status.code ÂM (vd -275 "Lỗi xử lý giao dịch
+        # tại Ngân hàng") ngay từ lần poll link-status đầu — đây là lỗi TERMINAL, không tự hết dù
+        # poll thêm. Phải raise ngay, KHÔNG lãng phí đủ MAX_POLL_TRIES rồi mới báo timeout chung
+        # chung che mất lý do thật.
+        responses = [
+            _fake_response({"data": {"token": "bank-token-1"}}),
+            _fake_response([{"accountNo": "9704150000000001"}]),
+            _fake_response({"data": {"zp_trans_id": "trans-1"}}),
+            _fake_response({"data": {
+                "extra_info": "",
+                "status": {"code": -275, "message": "Lỗi xử lý giao dịch tại Ngân hàng."},
+            }}),
+        ]
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses) as mock_urlopen, \
+             patch.object(bankbindsvc.time, "sleep"):
+            with self.assertRaises(bankbindsvc.BankBindingError) as ctx:
+                bankbindsvc.link_card_bank(
+                    "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+                )
+        self.assertIn("-275", str(ctx.exception))
+        # 4 request tổng cộng (login, gen_banks, bind, 1 lần poll duy nhất) — KHÔNG lặp lại poll
+        # tới MAX_POLL_TRIES vì đã raise ngay ở lần đầu.
+        self.assertEqual(mock_urlopen.call_count, 4)
+
     def test_poll_link_status_raises_after_max_tries(self):
         responses = [
             _fake_response({"data": {"token": "bank-token-1"}}),
