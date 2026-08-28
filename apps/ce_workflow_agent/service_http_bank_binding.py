@@ -8,8 +8,8 @@ CHỈ hỗ trợ bank type CARD (xác thực OTP, `linking_type=1`, `actiontype=
 NAPAS/CyberSource cần xử lý redirect HTML nhiều bước, ngoài phạm vi module này (raise
 BankBindingError nếu simulator trả actiontype khác 1).
 
-2 host thật (chưa verify call thật từ ai-suport, đối chiếu từ flexauto's checked-in REST
-template, `templates/rest_templates/ZalopayServices/bank_binding/*.json`):
+2 host thật, verify THẬT 2026-08-28 (full flow pass thật qua route /data-test/link-bank, cả với
+1 user mới tạo + Set KYC mặc định lẫn với user cũ đã có KYC tên khác):
   - Bank simulator: `https://qcsm-adm.zalopay.vn` — login lấy `bank_token` (Basic Auth cố định
     của sandbox QC, KHÔNG hardcode ở đây, điền `BANK_SIMULATOR_BASIC_AUTH` trong .env), rồi dùng
     token đó sinh thẻ ảo.
@@ -19,11 +19,26 @@ template, `templates/rest_templates/ZalopayServices/bank_binding/*.json`):
     zlp_token=<token>` là session của user (lấy qua `service_grpc_session.create_session()`,
     module này KHÔNG tự gọi — caller truyền `zlp_token` vào).
 
+2 lỗi thật phát hiện lúc verify (đã sửa, xem code + test):
+  - `POST .../api/rest/account/generate` trả về 1 LIST các account (độ dài = "quantity" gửi lên),
+    KHÔNG phải 1 object phẳng có sẵn `accountNo` như giả định ban đầu từ template flexauto —
+    `_gen_virtual_card()` phải lấy `resp[0]["accountNo"]`.
+  - `GET .../link-status`'s `data.extra_info` LÀ THẲNG 1 chuỗi JSON khi có (vd
+    `'{"actiontype":1,...}'`), không phải 1 object lồng thêm field `"match"` bên trong như giả
+    định ban đầu (đối chiếu nhầm cách flexauto's `transform_pattern` — kiểu JSONPath extract —
+    hoạt động, không phải shape response thật) — `_poll_actiontype()` parse thẳng `extra_info`.
+
 KYC data trong payload bind dùng giá trị mock cố định (`dob="0"`, `gender=10`, thẻ hạn
-`card_valid_from/to`/`cvv`) — copy nguyên văn từ template flexauto (bank simulator QC không xác
-minh chéo với hồ sơ KYC thật của user). `identity_type` (`id_type` trong payload) dùng giá trị
-giả định `DEFAULT_IDENTITY_TYPE=1` — flexauto không hardcode giá trị này trong template (lấy từ
-context KYC lúc chạy), nếu bind thất bại vì lý do `id_type` thì đây là chỗ cần chỉnh."""
+`card_valid_from/to`/`cvv`) — copy nguyên văn từ template flexauto. LƯU Ý (verify thật, KHÁC giả
+định ban đầu): bank simulator QC CÓ xác minh chéo `holder_name` (tham số `full_name`) với hồ sơ
+KYC THẬT của `user_id` — link thất bại với `status.code=-312, suggest_action=HOLDER_NAME` nếu 2
+tên không khớp. `DEFAULT_FULL_NAME` ("VO VAN A") khớp đúng identity mẫu mà
+`service_grpc_user_life_cycle.set_identity_profile()` gán cho user mới — luồng tự nhiên "Tạo user
+→ Set KYC → Link Bank" (đều dùng mặc định) hoạt động đúng; chỉ cần truyền `full_name` khác khi
+link cho 1 user CŨ đã có KYC tên khác. `identity_type` (`id_type` trong payload) dùng giá trị giả
+định `DEFAULT_IDENTITY_TYPE=1` — flexauto không hardcode giá trị này trong template (lấy từ
+context KYC lúc chạy), chưa gặp lỗi liên quan `id_type` khi verify nhưng chưa thử với giá trị
+khác 1, nếu bind thất bại vì lý do `id_type` thì đây là chỗ cần chỉnh."""
 
 import json
 import os
@@ -136,7 +151,9 @@ def _gen_virtual_card(bank_token: str, bank_name: str) -> str:
         {"Content-Type": "application/json", "Authorization": f"Bearer {bank_token}"},
         payload,
     )
-    account_no = resp.get("accountNo")
+    # Verify thật 2026-08-28: response là 1 LIST các account vừa sinh (độ dài == "quantity" gửi
+    # lên, ở đây luôn là 1), KHÔNG phải 1 object phẳng có sẵn "accountNo" như giả định ban đầu.
+    account_no = (resp[0].get("accountNo") if isinstance(resp, list) and resp else None)
     if not account_no:
         raise BankBindingError(f"gen_banks: không lấy được accountNo, response={resp}")
     return account_no
@@ -181,12 +198,18 @@ def _poll_actiontype(zlp_token, bank_name, zp_trans_id) -> int:
     payload = _link_status_payload(bank_name, zp_trans_id)
     for _ in range(MAX_POLL_TRIES):
         resp = _request("GET", f"{BANK_BINDING_URL}/v2/bank-mapping-pci/web/link-status", headers, payload)
-        match_str = ((resp.get("data") or {}).get("extra_info") or {}).get("match")
-        if match_str:
+        # Verify thật 2026-08-28: "data.extra_info" LÀ thẳng 1 chuỗi JSON khi có (vd
+        # '{"actiontype":1,...}'), hoặc "" khi chưa sẵn sàng — KHÔNG phải 1 object lồng thêm 1
+        # field "match" bên trong như giả định ban đầu (đối chiếu nhầm từ transform_pattern kiểu
+        # JSONPath của flexauto).
+        extra_info_str = (resp.get("data") or {}).get("extra_info")
+        if extra_info_str:
             try:
-                extra_info = json.loads(match_str)
+                extra_info = json.loads(extra_info_str)
             except json.JSONDecodeError as e:
-                raise BankBindingError(f"link-status: 'match' không phải JSON hợp lệ: {match_str}") from e
+                raise BankBindingError(
+                    f"link-status: 'extra_info' không phải JSON hợp lệ: {extra_info_str}"
+                ) from e
             return extra_info.get("actiontype")
         time.sleep(POLL_INTERVAL_S)
     raise BankBindingError(f"link-status: không lấy được extra_info sau {MAX_POLL_TRIES} lần thử.")

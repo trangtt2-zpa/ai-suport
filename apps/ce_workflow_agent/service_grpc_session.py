@@ -14,12 +14,13 @@ thẳng vào `grpc_stubs/`, đúng convention `service_grpc_user_life_cycle.py`.
         --grpc_python_out=apps/ce_workflow_agent/grpc_stubs \\
         apps/ce_workflow_agent/proto/UM/session_service_20231031.proto
 
-Host thật (chưa verify call thật, chỉ đối chiếu từ flexauto — repo automation nội bộ khác đã
-dùng đúng service này production): `internal-socialdev.zalopay.vn:443` (TLS) — trùng khớp
-ghi chú đã verify thật cho `USER_EKYC_NFC_GRPC_ADDR` trong `.env.example`, cùng 1 gRPC gateway
-nội bộ. Cặp `client-id`/`client-key` CHƯA xác nhận thật cho riêng SessionService — người vận
-hành tự điền `.env`, nếu sai sẽ thấy lỗi UNAUTHENTICATED rõ ràng từ RpcError (giống pattern
-UserLifeCycle)."""
+Verify THẬT 2026-08-28: host `internal-socialdev.zalopay.vn:443` (TLS) — trùng host với
+`USER_EKYC_NFC_GRPC_ADDR`/`USER_PROFILE_GRPC_ADDR` (cùng 1 gRPC gateway nội bộ), nhưng LƯU Ý cặp
+`client-id`/`client-key` KHÔNG dùng chung được với 2 service đó — đã thử cả `dev` (dùng cho
+UserLifeCycle/UserProfile) lẫn `qc` (dùng cho UserEkycNfc), cả 2 đều bị `UNAUTHENTICATED:
+REASON_CODE_CLIENT_NOT_AUTHENTICATE`. Credential đúng cho riêng SessionService là 1 cặp
+`client-id`/`client-key` KHÁC (`zalopay-automation`/...) — mỗi service trên gateway này có thể có
+quyền credential riêng, đừng giả định dùng chung được giữa các service."""
 
 import os
 import sys

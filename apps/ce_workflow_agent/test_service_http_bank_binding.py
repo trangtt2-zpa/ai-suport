@@ -57,10 +57,10 @@ class BankBindingFlowTest(unittest.TestCase):
     def test_link_card_bank_success_full_flow(self):
         responses = [
             _fake_response({"data": {"token": "bank-token-1"}}),  # gen bank token
-            _fake_response({"accountNo": "9704150000000001"}),  # gen virtual card
+            _fake_response([{"accountNo": "9704150000000001"}]),  # gen virtual card
             _fake_response({"data": {"zp_trans_id": "trans-1"}}),  # bind
             _fake_response(  # poll link-status -> extra_info with actiontype=1
-                {"data": {"extra_info": {"match": json.dumps({"actiontype": 1})}}}
+                {"data": {"extra_info": json.dumps({"actiontype": 1})}}
             ),
             _fake_response({}),  # verify-otp
             _fake_response({"data": {"status": {"code": 1}}}),  # poll link-status -> success
@@ -82,10 +82,10 @@ class BankBindingFlowTest(unittest.TestCase):
         # truyền cho urlopen, thay vì chỉ assert trên return value như các test khác.
         responses = [
             _fake_response({"data": {"token": "bank-token-1"}}),  # gen bank token
-            _fake_response({"accountNo": "9704150000000001"}),  # gen virtual card
+            _fake_response([{"accountNo": "9704150000000001"}]),  # gen virtual card
             _fake_response({"data": {"zp_trans_id": "trans-1"}}),  # bind
             _fake_response(  # poll link-status -> extra_info with actiontype=1
-                {"data": {"extra_info": {"match": json.dumps({"actiontype": 1})}}}
+                {"data": {"extra_info": json.dumps({"actiontype": 1})}}
             ),
             _fake_response({}),  # verify-otp
             _fake_response({"data": {"status": {"code": 1}}}),  # poll link-status -> success
@@ -119,10 +119,10 @@ class BankBindingFlowTest(unittest.TestCase):
     def test_link_card_bank_raises_on_unsupported_actiontype(self):
         responses = [
             _fake_response({"data": {"token": "bank-token-1"}}),
-            _fake_response({"accountNo": "9704150000000001"}),
+            _fake_response([{"accountNo": "9704150000000001"}]),
             _fake_response({"data": {"zp_trans_id": "trans-1"}}),
             _fake_response(
-                {"data": {"extra_info": {"match": json.dumps({"actiontype": 2})}}}
+                {"data": {"extra_info": json.dumps({"actiontype": 2})}}
             ),
         ]
         with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses), \
@@ -135,7 +135,7 @@ class BankBindingFlowTest(unittest.TestCase):
     def test_poll_link_status_raises_after_max_tries(self):
         responses = [
             _fake_response({"data": {"token": "bank-token-1"}}),
-            _fake_response({"accountNo": "9704150000000001"}),
+            _fake_response([{"accountNo": "9704150000000001"}]),
             _fake_response({"data": {"zp_trans_id": "trans-1"}}),
         ] + [_fake_response({"data": {}})] * bankbindsvc.MAX_POLL_TRIES
         with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=responses), \
