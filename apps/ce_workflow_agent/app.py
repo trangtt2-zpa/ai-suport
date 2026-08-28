@@ -4823,10 +4823,15 @@ async def data_test_page(
 
 
 def _render_data_test_page(request: Request, **extra):
-    """Helper dùng chung giữa data_test_page() (GET) và các POST route render lại trang này."""
+    """Helper dùng chung giữa data_test_page() (GET) và các POST route render lại trang này.
+    `grpc_phone_number`/`grpc_identity_number` (cùng `grpc_created_user_id`) lưu theo session để
+    form "Link Bank" phía dưới tự điền sẵn từ đúng giá trị đã dùng lúc "Tạo user"/"Set KYC" — luồng
+    làm từ trên xuống dưới không cần gõ lại (yêu cầu người vận hành 2026-08-28)."""
     return render(
         request, "data_test.html", section="data-test",
         grpc_created_user_id=request.session.get("user_query_grpc_user_id"),
+        grpc_phone_number=request.session.get("user_query_grpc_phone_number"),
+        grpc_identity_number=request.session.get("user_query_grpc_identity_number"),
         bookkeeping_configured=bool(bkksvc.BOOKKEEPING_HASH_KEY),
         **extra,
     )
@@ -4887,6 +4892,9 @@ async def data_test_create_user_via_grpc(request: Request, user: str = Depends(r
         # hiện tại, để TC-17/18/19 tự động dùng UserID này thay vì UserID mặc định dùng chung, xem
         # user_query_regression_run()'s RESET_REQUEST_TC_TYPES block.
         request.session["user_query_grpc_user_id"] = str(new_user_id)
+        # Ghi kèm SĐT — để form "Link Bank" phía dưới tự điền sẵn (yêu cầu người vận hành
+        # 2026-08-28, luồng làm từ trên xuống: Tạo user -> Set KYC -> Link Bank không cần gõ lại).
+        request.session["user_query_grpc_phone_number"] = phone_number
         flash(
             request,
             f"Đã tạo user test mới qua gRPC (UserLifeCycle): UserID {new_user_id}.",
@@ -4900,8 +4908,11 @@ async def data_test_create_user_via_grpc(request: Request, user: str = Depends(r
 async def data_test_reset_grpc_user(request: Request, user: str = Depends(require_login)):
     """Bỏ UserID gRPC hiện tại (tạo thủ công qua form trên) khỏi session — chỉ ảnh hưởng phần
     hiển thị/thủ công trên trang này. KHÔNG còn ảnh hưởng TC-17/18/19 (mỗi lần Run 3 TC đó đã tự
-    tạo UserID mới riêng của lần chạy từ 2026-08-23, không đọc UserID này nữa)."""
+    tạo UserID mới riêng của lần chạy từ 2026-08-23, không đọc UserID này nữa). Xoá kèm
+    phone_number/identity_number đã nhớ theo — reset lại toàn bộ luồng auto-fill từ đầu."""
     request.session.pop("user_query_grpc_user_id", None)
+    request.session.pop("user_query_grpc_phone_number", None)
+    request.session.pop("user_query_grpc_identity_number", None)
     flash(request, "Đã xoá UserID hiện tại.")
     return RedirectResponse(url="/data-test", status_code=303)
 
@@ -4920,6 +4931,9 @@ async def data_test_set_identity_profile(request: Request, user: str = Depends(r
         return RedirectResponse(url="/data-test", status_code=303)
     try:
         await asyncio.to_thread(ulcsvc.set_identity_profile, target_user_id, identity_number)
+        # Ghi lại Số giấy tờ — để form "Link Bank" phía dưới tự điền sẵn (yêu cầu người vận hành
+        # 2026-08-28, cùng lý do với phone_number ở data_test_create_user_via_grpc()).
+        request.session["user_query_grpc_identity_number"] = identity_number
         flash(
             request,
             f"Đã set KYC (SetIdentityProfile) cho UserID {target_user_id}, số giấy tờ "

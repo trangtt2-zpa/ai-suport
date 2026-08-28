@@ -100,6 +100,63 @@
   </form>
 </div>
 
+<div class="card" style="margin-bottom:16px">
+  <div class="qtm-section-label">gRPC SessionService + HTTP bank-binding</div>
+  <h2 style="margin:4px 0 8px">🏦 Link Bank (CARD) cho user test</h2>
+  <p class="muted" style="font-size:13px; margin-bottom:12px">Sinh 1 thẻ ngân hàng ảo và liên kết
+    vào user test, xác thực bằng OTP giả lập cố định. Chỉ hỗ trợ bank type CARD.</p>
+  <form method="post" action="/data-test/link-bank" class="test-data-form"
+        data-loading-container-id="data-test-results-workspace"
+        data-loading-message="Đang sinh thẻ + link bank…"
+        data-cancel-label="Hủy link bank">
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="linkbank-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="linkbank-userid" name="user_id" type="text" placeholder="vd 260814000000023"
+               value="{{ grpc_created_user_id or '' }}" required>
+      </div>
+      <div class="form-row">
+        <label for="linkbank-phone">Số điện thoại <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="linkbank-phone" name="phone_number" type="text" placeholder="vd 84900000000"
+               value="{{ grpc_phone_number or '' }}" required>
+      </div>
+    </div>
+    <div class="test-data-form-meta">
+      <div class="form-row">
+        <label for="linkbank-identity">Số giấy tờ <span class="test-data-recommended">bắt buộc</span></label>
+        <input id="linkbank-identity" name="identity_number" type="text" placeholder="12 ký tự CCCD"
+               value="{{ grpc_identity_number or '' }}" required>
+      </div>
+      <div class="form-row">
+        <label for="linkbank-bank">Bank <span class="test-data-recommended">bắt buộc</span></label>
+        <select id="linkbank-bank" name="bank" required>
+          <option value="VIETIN_CARD" selected>VIETIN_CARD</option>
+          <option value="EXIM_CARD">EXIM_CARD</option>
+          <option value="BANVIET_CARD">BANVIET_CARD</option>
+          <option value="OCEAN_CARD">OCEAN_CARD</option>
+          <option value="SCB_CARD">SCB_CARD</option>
+          <option value="MB_CARD">MB_CARD</option>
+          <option value="AGB_CARD">AGB_CARD</option>
+          <option value="VIB_CARD">VIB_CARD</option>
+          <option value="TCB_CARD">TCB_CARD</option>
+          <option value="PVCB_CARD">PVCB_CARD</option>
+          <option value="HDB_CARD">HDB_CARD</option>
+          <option value="VCB_CARD">VCB_CARD</option>
+          <option value="VCB_CARD_10">VCB_CARD_10</option>
+          <option value="TPB_CARD">TPB_CARD</option>
+          <option value="SEA_CARD">SEA_CARD</option>
+          <option value="SGB_CARD">SGB_CARD</option>
+          <option value="SGCB_CARD">SGCB_CARD</option>
+          <option value="VIB_MASTER_INTERNATIONAL_CARD_1">VIB_MASTER_INTERNATIONAL_CARD_1</option>
+          <option value="TCB_VISA_INTERNATIONAL_CARD">TCB_VISA_INTERNATIONAL_CARD</option>
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="btn">🏦 Link Bank qua gRPC + HTTP</button>
+    <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
+  </form>
+</div>
+
 {# Ẩn khỏi trang Data Test theo yêu cầu người vận hành (2026-08-28) — chưa cần dùng tới. Route
    /data-test/get-user-nfc, service_grpc_user_ekyc_nfc.get_user_nfc() vẫn giữ nguyên, chỉ tạm
    không hiện form. Bỏ comment khối này để hiện lại. #}
@@ -233,61 +290,6 @@
       </div>
     </div>
     <button type="submit" class="btn">📈 Nạp MMF qua gRPC</button>
-    <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
-  </form>
-</div>
-
-<div class="card" style="margin-bottom:16px">
-  <div class="qtm-section-label">gRPC SessionService + HTTP bank-binding</div>
-  <h2 style="margin:4px 0 8px">🏦 Link Bank (CARD) cho user test</h2>
-  <p class="muted" style="font-size:13px; margin-bottom:12px">Sinh 1 thẻ ngân hàng ảo và liên kết
-    vào user test, xác thực bằng OTP giả lập cố định. Chỉ hỗ trợ bank type CARD.</p>
-  <form method="post" action="/data-test/link-bank" class="test-data-form"
-        data-loading-container-id="data-test-results-workspace"
-        data-loading-message="Đang sinh thẻ + link bank…"
-        data-cancel-label="Hủy link bank">
-    <div class="test-data-form-meta">
-      <div class="form-row">
-        <label for="linkbank-userid">UserID <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="linkbank-userid" name="user_id" type="text" placeholder="vd 260814000000023"
-               value="{{ grpc_created_user_id or '' }}" required>
-      </div>
-      <div class="form-row">
-        <label for="linkbank-phone">Số điện thoại <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="linkbank-phone" name="phone_number" type="text" placeholder="vd 84900000000" required>
-      </div>
-    </div>
-    <div class="test-data-form-meta">
-      <div class="form-row">
-        <label for="linkbank-identity">Số giấy tờ <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="linkbank-identity" name="identity_number" type="text" placeholder="12 ký tự CCCD" required>
-      </div>
-      <div class="form-row">
-        <label for="linkbank-bank">Bank <span class="test-data-recommended">bắt buộc</span></label>
-        <select id="linkbank-bank" name="bank" required>
-          <option value="VIETIN_CARD" selected>VIETIN_CARD</option>
-          <option value="EXIM_CARD">EXIM_CARD</option>
-          <option value="BANVIET_CARD">BANVIET_CARD</option>
-          <option value="OCEAN_CARD">OCEAN_CARD</option>
-          <option value="SCB_CARD">SCB_CARD</option>
-          <option value="MB_CARD">MB_CARD</option>
-          <option value="AGB_CARD">AGB_CARD</option>
-          <option value="VIB_CARD">VIB_CARD</option>
-          <option value="TCB_CARD">TCB_CARD</option>
-          <option value="PVCB_CARD">PVCB_CARD</option>
-          <option value="HDB_CARD">HDB_CARD</option>
-          <option value="VCB_CARD">VCB_CARD</option>
-          <option value="VCB_CARD_10">VCB_CARD_10</option>
-          <option value="TPB_CARD">TPB_CARD</option>
-          <option value="SEA_CARD">SEA_CARD</option>
-          <option value="SGB_CARD">SGB_CARD</option>
-          <option value="SGCB_CARD">SGCB_CARD</option>
-          <option value="VIB_MASTER_INTERNATIONAL_CARD_1">VIB_MASTER_INTERNATIONAL_CARD_1</option>
-          <option value="TCB_VISA_INTERNATIONAL_CARD">TCB_VISA_INTERNATIONAL_CARD</option>
-        </select>
-      </div>
-    </div>
-    <button type="submit" class="btn">🏦 Link Bank qua gRPC + HTTP</button>
     <p class="test-data-safe-note">Ghi thật, không phải mô phỏng.</p>
   </form>
 </div>
