@@ -25,7 +25,7 @@ CREATE_REQUEST_TIMEOUT_S = 360  # xem lý do ở browser_freeze.py (cửa sổ m
 
 MODAL_FORM_NAME = "Tạo yêu cầu"
 DEFAULT_AMOUNT = os.getenv("MONEY_RECOVERY_TEST_AMOUNT", "1000")
-DEFAULT_DEPARTMENT = os.getenv("MONEY_RECOVERY_TEST_DEPARTMENT", "CE")
+DEFAULT_DEPARTMENT = os.getenv("MONEY_RECOVERY_TEST_DEPARTMENT", "CS")
 DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
 # Loại yêu cầu (RecallType) verify thật 2026-07-30 — dropdown thật có 10 option, text khác chút
 # so với tên enum ngắn trong docs/features/money_recovery.md. Chọn theo INDEX, mặc định index 3
