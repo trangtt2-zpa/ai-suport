@@ -20,6 +20,14 @@ def _fake_response(payload: dict):
     return resp
 
 
+def _fake_raw_response(raw: bytes):
+    resp = MagicMock()
+    resp.read.return_value = raw
+    resp.__enter__.return_value = resp
+    resp.__exit__.return_value = False
+    return resp
+
+
 class BankBindingConfigTest(unittest.TestCase):
     def setUp(self):
         self.original = bankbindsvc.BANK_SIMULATOR_BASIC_AUTH
@@ -101,6 +109,17 @@ class BankBindingFlowTest(unittest.TestCase):
             hdrs=None, fp=BytesIO(b"server error"),
         )
         with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=http_error):
+            with self.assertRaises(bankbindsvc.BankBindingError):
+                bankbindsvc.link_card_bank(
+                    "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"
+                )
+
+    def test_non_json_response_raises_bank_binding_error(self):
+        # Host trả 200 nhưng body không phải JSON (vd trang bảo trì/HTML lỗi) — json.loads()
+        # raise json.JSONDecodeError, _request() phải bọc lại thành BankBindingError, không để lọt
+        # raw exception ra ngoài.
+        non_json_resp = _fake_raw_response(b"<html>Service Unavailable</html>")
+        with patch.object(bankbindsvc.urllib.request, "urlopen", side_effect=[non_json_resp]):
             with self.assertRaises(bankbindsvc.BankBindingError):
                 bankbindsvc.link_card_bank(
                     "zlp-fake", "84900000000", "012345678901", "VIETIN_CARD"

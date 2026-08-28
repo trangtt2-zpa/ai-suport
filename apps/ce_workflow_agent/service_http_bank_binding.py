@@ -88,12 +88,18 @@ def _request(method: str, url: str, headers: dict, payload: dict | None = None) 
     try:
         with urllib.request.urlopen(req, timeout=BANK_BINDING_TIMEOUT_S) as resp:
             raw = resp.read()
-            return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", errors="replace")
         raise BankBindingError(f"HTTP {e.code} {method} {url}: {detail[:500]}") from None
     except urllib.error.URLError as e:
         raise BankBindingError(f"Không kết nối được {url}: {e.reason}") from None
+    if not raw:
+        return {}
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        detail = raw.decode("utf-8", errors="replace")
+        raise BankBindingError(f"Response không phải JSON hợp lệ từ {url}: {detail[:500]}") from None
 
 
 def _gen_bank_token() -> str:
