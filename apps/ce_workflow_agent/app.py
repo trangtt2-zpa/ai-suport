@@ -3478,14 +3478,14 @@ REGRESSION_CASES = {
                               "6901B7B4-EB13-4CD2-8027-F890E8EE3C6F, bảng có 2 dòng "
                               "(LOGIN/TRANSACTION)",
                     "status": "pass",
-                    "key": "run",
+                    "key": "open",
                 },
                 {
                     "step": "Kiểm tra ít nhất 1 dòng trong bảng khớp đúng UserID đang tra",
                     "expected": "Có dòng UserID == 250505000000976 trong bảng",
                     "actual": "Dòng TRANSACTION khớp đúng UserID 250505000000976",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_userid",
                 },
             ],
             "automated": "single",
@@ -5676,7 +5676,20 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             result = await buqsvc.open_device_activity_log(_resolve_override_values("TC-10")["user_id"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        return {"passed": True, **result}
+        return {
+            "passed": True, **result,
+            "steps": {
+                "open": {
+                    "status": "pass",
+                    "actual": f"Tab mới mở đúng URL {result['url']}, bảng có "
+                              f"{result['row_count']} dòng",
+                },
+                "verify_userid": {
+                    "status": "pass",
+                    "actual": f"Dòng khớp UserID: {result['matched_row']}",
+                },
+            },
+        }
 
     if tc_id == "TC-11":
         try:

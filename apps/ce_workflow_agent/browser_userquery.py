@@ -888,17 +888,20 @@ async def open_device_activity_log(user_id, info_type=DEFAULT_INFO_TYPE, search_
             texts = [(await cells.nth(j).inner_text()).strip() for j in range(cell_count)]
             results.append(texts)
 
-        matched = any(str(user_id) in texts for texts in results)
+        matched_row = next((texts for texts in results if str(user_id) in texts), None)
         tab_url = new_page.url
         await new_page.close()
 
-        if not matched:
+        if matched_row is None:
             raise BrowserUserQueryError(
                 f"Không thấy dòng nào trong Device activity log khớp UserID {user_id!r}."
             )
 
         await _session.save_state()
-        return {"device_id": device_id, "url": tab_url, "row_count": count, "rows": results}
+        return {
+            "device_id": device_id, "url": tab_url, "row_count": count, "rows": results,
+            "matched_row": matched_row,
+        }
 
     try:
         async with browser_trace.traced_action(
