@@ -39,7 +39,7 @@ DEFAULT_REQUEST_TYPE_INDEX = int(os.getenv("MONEY_RECOVERY_TEST_TYPE_INDEX", "3"
 # nội dung ảnh cụ thể.
 ATTACHMENT_PATH = Path(
     os.getenv("OUTAPP_TICKET_TEST_IMAGE_PATH", str(Path.home() / "Downloads" / "bank_test.jpg"))
-)
+).expanduser()
 
 
 class BrowserRecoveryError(Exception):
