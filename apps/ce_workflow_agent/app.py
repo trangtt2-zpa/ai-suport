@@ -3442,7 +3442,7 @@ REGRESSION_CASES = {
                                 "thành 'Khóa tài khoản'",
                     "actual": "Trạng thái đổi đúng LOCKED → ACTIVE",
                     "status": "pass",
-                    "key": "run",
+                    "key": "toggle",
                 },
                 {
                     "step": "Bấm lại nút 'Thao tác' (giờ hiện 'Khóa tài khoản') → điền Lý do → "
@@ -3450,7 +3450,7 @@ REGRESSION_CASES = {
                     "expected": "Trạng thái tài khoản MMF trở về LOCKED như trước khi test",
                     "actual": "Trạng thái đổi đúng ACTIVE → LOCKED",
                     "status": "pass",
-                    "key": "run",
+                    "key": "restore",
                 },
             ],
             "automated": "single",
@@ -5659,6 +5659,16 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             "status_before": toggled["status_before"],
             "status_toggled": toggled["status_after"],
             "status_restored": restored["status_after"],
+            "steps": {
+                "toggle": {
+                    "status": "pass" if toggled["status_after"] != toggled["status_before"] else "fail",
+                    "actual": f"Trạng thái đổi {toggled['status_before']} → {toggled['status_after']}",
+                },
+                "restore": {
+                    "status": "pass" if restored["status_after"] == toggled["status_before"] else "fail",
+                    "actual": f"Trạng thái đổi {toggled['status_after']} → {restored['status_after']}",
+                },
+            },
         }
 
     if tc_id == "TC-10":
