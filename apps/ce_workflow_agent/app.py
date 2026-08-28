@@ -3397,7 +3397,7 @@ REGRESSION_CASES = {
                     "actual": "Dòng lịch sử mới nhất: '19:51:13 11/08/2026  trangtt2  test' — "
                               "khớp đúng, checkbox is_checked() == True sau khi lưu",
                     "status": "pass",
-                    "key": "run",
+                    "key": "mark",
                 },
                 {
                     "step": "Mở lại modal, bỏ tick checkbox 'Nghi ngờ gian lận', điền Mô tả "
@@ -3407,7 +3407,7 @@ REGRESSION_CASES = {
                     "actual": "Dòng lịch sử mới nhất: '19:51:18 11/08/2026  trangtt2  test' — "
                               "khớp đúng, checkbox is_checked() == False sau khi lưu",
                     "status": "pass",
-                    "key": "run",
+                    "key": "unmark",
                 },
             ],
             "automated": "single",
@@ -5621,6 +5621,16 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
             "passed": passed,
             "marked_entry": marked["latest_entry"],
             "unmarked_entry": unmarked["latest_entry"],
+            "steps": {
+                "mark": {
+                    "status": "pass" if marked["mark_fraud"] is True else "fail",
+                    "actual": f"Dòng lịch sử mới nhất sau khi đánh dấu: {marked['latest_entry']}",
+                },
+                "unmark": {
+                    "status": "pass" if unmarked["mark_fraud"] is False else "fail",
+                    "actual": f"Dòng lịch sử mới nhất sau khi bỏ đánh dấu: {unmarked['latest_entry']}",
+                },
+            },
         }
 
     if tc_id == "TC-09":
