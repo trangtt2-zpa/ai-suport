@@ -38,6 +38,8 @@ import service_grpc_user_ekyc_nfc as nfcsvc
 import service_grpc_user_life_cycle as ulcsvc
 import service_grpc_user_profile as upsvc
 import service_http_bookkeeping as bkksvc
+import service_grpc_session as sessvc
+import service_http_bank_binding as bankbindsvc
 import service_notes as notesvc
 import service_tc_requests as tcreqsvc
 import service_test_data_override as tdovsvc
@@ -5054,6 +5056,40 @@ async def data_test_confirm_mmf_deposit(request: Request, user: str = Depends(re
             )
     except mmfsvc.MmfDepositError as exc:
         flash(request, f"Không thể nạp MMF: {exc}", "error")
+    return RedirectResponse(url="/data-test", status_code=303)
+
+
+@app.post("/data-test/link-bank")
+async def data_test_link_bank(request: Request, user: str = Depends(require_login)):
+    """Link 1 thẻ CARD ảo vào user test THẬT — 2 bước: (1) gRPC SessionService.CreateSession lấy
+    zlp_token cho user_id đã tồn tại (service_grpc_session.py, không cần Phone+PIN), (2) HTTP bank
+    simulator + bank-mapping-pci web-flow sinh thẻ ảo và bind, xác thực OTP giả lập cố định
+    (service_http_bank_binding.py). Chỉ hỗ trợ bank type CARD — xem CARD_BANKS."""
+    form = await request.form()
+    user_id = str(form.get("user_id") or "").strip()
+    phone_number = str(form.get("phone_number") or "").strip()
+    identity_number = str(form.get("identity_number") or "").strip()
+    bank_name = str(form.get("bank") or "").strip()
+    if not user_id or not phone_number or not identity_number or not bank_name:
+        flash(request, "Cần điền đủ UserID, Số điện thoại, Số giấy tờ và chọn Bank để link.", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        zlp_token = await asyncio.to_thread(sessvc.create_session, user_id)
+    except sessvc.SessionServiceError as exc:
+        flash(request, f"Không thể tạo session cho UserID {user_id}: {exc}", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    try:
+        result = await asyncio.to_thread(
+            bankbindsvc.link_card_bank, zlp_token, phone_number, identity_number, bank_name,
+        )
+    except bankbindsvc.BankBindingError as exc:
+        flash(request, f"Không thể link bank {bank_name} cho UserID {user_id}: {exc}", "error")
+        return RedirectResponse(url="/data-test", status_code=303)
+    flash(
+        request,
+        f"Đã link bank {result['bank_name']} ({result['bank_code']}) cho UserID {user_id}: "
+        f"accountNo={result['account_no']}.",
+    )
     return RedirectResponse(url="/data-test", status_code=303)
 
 
