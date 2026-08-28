@@ -3016,7 +3016,7 @@ REGRESSION_CASES = {
                     "expected": "Vào được màn hình Phong toả & Thu hồi → Thu hồi",
                     "actual": "Vào đúng màn hình, session còn hiệu lực",
                     "status": "pass",
-                    "key": "run",
+                    "key": "login",
                 },
                 {
                     "step": "Bấm 'Tạo yêu cầu' → chọn Loại yêu cầu, điền Bộ phận tạo yêu cầu, "
@@ -3025,7 +3025,7 @@ REGRESSION_CASES = {
                     "actual": "Điền đủ, 'User ID nhận tiền' tự động điền sẵn 181203000001502 "
                               "(field disabled, không cần điền tay)",
                     "status": "pass",
-                    "key": "run",
+                    "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm (bắt buộc) + Mô tả chi tiết giao dịch, bấm "
@@ -3035,7 +3035,7 @@ REGRESSION_CASES = {
                               "current_step=1, current_approve_by='CREATOR', evidence_files trả "
                               "đúng tên file bank_64.jpg đã upload",
                     "status": "pass",
-                    "key": "run",
+                    "key": "create",
                 },
             ],
             "automated": "single",
@@ -3065,7 +3065,7 @@ REGRESSION_CASES = {
                     "actual": "Field TransID mặc định DISABLED trong modal đơn lẻ — không điền "
                               "được, khác hẳn mô tả trong docs",
                     "status": "fail",
-                    "key": "run",
+                    "key": "field_check",
                 },
                 {
                     "step": "Do TransID không điền được, tự điền fallback vào 'Mô tả chi tiết "
@@ -3074,7 +3074,7 @@ REGRESSION_CASES = {
                     "actual": "Ticket id 9973 tạo thành công, reason lưu đúng giá trị fallback "
                               "đã điền tay",
                     "status": "pass",
-                    "key": "run",
+                    "key": "create",
                 },
             ],
             "automated": "single",
@@ -5475,9 +5475,43 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     test_user_id = _require_test_user_id()
     try:
-        return await brsvc.create_request(test_user_id, trans_id=cfg["trans_id"], description=cfg["description"])
+        result = await brsvc.create_request(test_user_id, trans_id=cfg["trans_id"], description=cfg["description"])
     except brsvc.BrowserRecoveryError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    response = result.get("response") or {}
+    create_step = {
+        "status": "pass" if response.get("id") else "fail",
+        "actual": f"Ticket id {response.get('id')} tạo thành công — "
+                  f"current_status={response.get('current_status')}, "
+                  f"current_step={response.get('current_step')}, "
+                  f"current_approve_by={response.get('current_approve_by')}",
+    }
+    if tc_id == "TC-01":
+        result["steps"] = {
+            "login": {"status": "pass", "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)"},
+            "autofill": {
+                "status": "pass",
+                "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+            },
+            "create": create_step,
+        }
+    elif tc_id == "TC-02":
+        result["steps"] = {
+            "field_check": {
+                "status": "fail" if result.get("trans_id_field_disabled") else "pass",
+                "actual": (
+                    "Field TransID DISABLED trong modal — khác mô tả docs"
+                    if result.get("trans_id_field_disabled")
+                    else "Field TransID ENABLED trong modal — khớp mô tả docs"
+                ),
+            },
+            "create": {
+                "status": "pass" if response.get("id") else "fail",
+                "actual": f"Ticket id {response.get('id')} tạo thành công",
+            },
+        }
+    return result
 
 
 # ── Thông tin tài khoản (User Query) — cùng pattern "run" 1 hành động, nhưng là hành động ĐỌC
