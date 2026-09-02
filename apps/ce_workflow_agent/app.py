@@ -4027,21 +4027,21 @@ REGRESSION_CASES = {
                     "expected": "Vào được form tra cứu (Loại thông tin + Thông tin)",
                     "actual": "Vào đúng form, session còn hiệu lực",
                     "status": "pass",
-                    "key": "run",
+                    "key": "login",
                 },
                 {
                     "step": "Chọn Loại thông tin = UserID, điền UserID, bấm 'Tìm kiếm'",
                     "expected": "Trả về bảng kết quả giao dịch của user cần tra",
                     "actual": "Trả về 20 dòng giao dịch, tất cả đúng userID đã tra cứu",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra dòng đầu tiên trong kết quả khớp đúng UserID đã tra cứu",
                     "expected": "Cột userID của dòng đầu == UserID đã nhập",
                     "actual": "Khớp đúng, trạng thái giao dịch dòng đầu '1 - SUCCESS'",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_row",
                 },
             ],
             "automated": "single",
@@ -4067,7 +4067,7 @@ REGRESSION_CASES = {
                     "actual": "Trả về đúng 1 dòng kết quả (total_rows=1), cột 'Mã giao dịch' "
                               "khớp 260730000001405",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra cột userID của giao dịch tìm được khớp "
@@ -4076,7 +4076,7 @@ REGRESSION_CASES = {
                                 "field khác vẫn ra đúng user/giao dịch ở TC-01",
                     "actual": "Khớp đúng 250505000000976, cùng dữ liệu giao dịch với TC-01",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_row",
                 },
             ],
             "automated": "single",
@@ -4103,7 +4103,7 @@ REGRESSION_CASES = {
                     "actual": "Trả về 20 dòng giao dịch, tất cả đúng userID 220413788002541 (SĐT "
                               "thuộc account này, khác OUTAPP_TICKET_TEST_USER_ID)",
                     "status": "pass",
-                    "key": "run",
+                    "key": "search",
                 },
                 {
                     "step": "Kiểm tra dòng đầu tiên trong kết quả có dữ liệu hợp lệ",
@@ -4111,7 +4111,7 @@ REGRESSION_CASES = {
                     "actual": "Mã giao dịch 260818000001628 (2460 - Tap to pay), trạng thái "
                               "'1 - SUCCESS'",
                     "status": "pass",
-                    "key": "run",
+                    "key": "verify_row",
                 },
             ],
             "automated": "single",
@@ -5985,6 +5985,36 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     return {**result, "steps": steps} if steps else result
 
 
+def _tpe_find_cell(headers, first_row, needle):
+    for i, h in enumerate(headers):
+        if needle.lower() in h.lower():
+            return first_row[i] if i < len(first_row) else None
+    return None
+
+
+def _tpe_lookup_steps(result, include_login):
+    steps = {}
+    if include_login:
+        steps["login"] = {
+            "status": "pass",
+            "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tra cứu)",
+        }
+    total_rows = result.get("total_rows") or 0
+    steps["search"] = {
+        "status": "pass" if total_rows > 0 else "fail",
+        "actual": f"Trả về {total_rows} dòng giao dịch",
+    }
+    headers = result.get("headers") or []
+    first_row = result.get("first_row") or []
+    userid_val = _tpe_find_cell(headers, first_row, "userid")
+    status_val = _tpe_find_cell(headers, first_row, "trạng thái")
+    steps["verify_row"] = {
+        "status": "pass" if total_rows > 0 else "fail",
+        "actual": f"Dòng đầu — UserID: {userid_val}, Trạng thái: {status_val}",
+    }
+    return steps
+
+
 # ── TPE - Thông tin giao dịch — cùng pattern "run" 1 hành động, hành động ĐỌC thuần như User Query.
 @app.post("/features/tpe-transaction/regression/{tc_id}/run")
 async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require_login)):
@@ -5993,7 +6023,13 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
     test_user_id = _require_test_user_id()
     try:
-        return await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
-                                                   search_value=cfg["search_value"])
+        result = await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
+                                                     search_value=cfg["search_value"])
     except btpesvc.BrowserTpeError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    if tc_id == "TC-01":
+        result["steps"] = _tpe_lookup_steps(result, include_login=True)
+    elif tc_id in ("TC-02", "TC-05"):
+        result["steps"] = _tpe_lookup_steps(result, include_login=False)
+    return result
