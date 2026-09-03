@@ -1014,7 +1014,7 @@
     OUTAPP_MODES[id] = mode;
     btn1.disabled = true;
     resetAllSteps(id);
-    setRowsByKey(id, 'create', 'pending',
+    setAllRows(id, 'pending',
       mode === 'api' ? 'Đang gọi API tạo ticket...' : 'Đang mở browser & tạo ticket...');
     try {
       const res = await fetch('/features/outapp-ticket/regression/' + id + '/create', {
@@ -1027,12 +1027,16 @@
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
       OUTAPP_TICKET_IDS[id] = data.ticket_id;
       saveMarkLink(id, data.detail_url ? '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>' : '—');
-      setRowsByKey(id, 'create', 'pass', '① Ticket ' + data.ticket_id + ' — status: ' + data.status);
+      if (data.steps && typeof data.steps === 'object') {
+        Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
+      } else {
+        setRowsByKey(id, 'create', 'pass', '① Ticket ' + data.ticket_id + ' — status: ' + data.status);
+      }
       if (btn3) btn3.disabled = (mode === 'api');
       btn1.disabled = false; // cho phép bấm lại ① để chạy 1 vòng test mới (sẽ tạo thêm ticket thật mới)
       return true;
     } catch (e) {
-      setRowsByKey(id, 'create', 'fail', '① Lỗi: ' + e.message);
+      setAllRows(id, 'fail', '① Lỗi: ' + e.message);
       btn1.disabled = false;
       return false;
     } finally {
@@ -1045,10 +1049,10 @@
     const btn3 = document.getElementById('tc-btn3-' + id);
     const btn2 = document.getElementById('tc-btn2-' + id);
     const mode = OUTAPP_MODES[id] || outappSelectedMode(id);
-    if (!OUTAPP_TICKET_IDS[id]) { setRowsByKey(id, 'submit', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
+    if (!OUTAPP_TICKET_IDS[id]) { setAllRows(id, 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
     const loadingHandle = startRegressionLoading('Bot đang submit và kiểm tra chứng từ cho ' + id + '…', undefined, id);
     btn3.disabled = true;
-    setRowsByKey(id, 'submit', 'pending', 'Đang submit chứng từ (upload ảnh + verify)...');
+    setAllRows(id, 'pending', 'Đang submit chứng từ (upload ảnh + verify)...');
     try {
       const res = await fetch('/features/outapp-ticket/regression/' + id + '/submit-documents', {
         method: 'POST',
@@ -1058,15 +1062,19 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
-      const allUploads = (data.stages || []).flatMap(s => s.uploads);
-      const summary = allUploads.map(r => (r.ok ? '✅' : '❌') + ' ' + r.label).join('; ');
-      setRowsByKey(id, 'submit', data.all_uploads_ok ? 'pass' : 'fail',
-        '② ' + summary + ' — status cuối: ' + (data.final_status || '?'));
+      if (data.steps && typeof data.steps === 'object') {
+        Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
+      } else {
+        const allUploads = (data.stages || []).flatMap(s => s.uploads);
+        const summary = allUploads.map(r => (r.ok ? '✅' : '❌') + ' ' + r.label).join('; ');
+        setRowsByKey(id, 'submit', data.all_uploads_ok ? 'pass' : 'fail',
+          '② ' + summary + ' — status cuối: ' + (data.final_status || '?'));
+      }
       btn2.disabled = false;
       btn3.disabled = false; // cho phép bấm lại ② nếu muốn submit lại chứng từ cho cùng ticket
       return !!data.passed;
     } catch (e) {
-      setRowsByKey(id, 'submit', 'fail', '② Lỗi: ' + e.message);
+      setAllRows(id, 'fail', '② Lỗi: ' + e.message);
       btn3.disabled = false;
       return false;
     } finally {
@@ -1079,10 +1087,10 @@
     const btn2 = document.getElementById('tc-btn2-' + id);
     const ticketId = OUTAPP_TICKET_IDS[id];
     const mode = OUTAPP_MODES[id] || outappSelectedMode(id);
-    if (!ticketId) { setRowsByKey(id, 'approve', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
+    if (!ticketId) { setAllRows(id, 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
     const loadingHandle = startRegressionLoading('Bot đang kiểm tra và duyệt ticket cho ' + id + '…', undefined, id);
     btn2.disabled = true;
-    setRowsByKey(id, 'approve', 'pending', 'Đang kiểm tra & duyệt...');
+    setAllRows(id, 'pending', 'Đang kiểm tra & duyệt...');
     try {
       const res = await fetch('/features/outapp-ticket/regression/' + id + '/check-and-approve', {
         method: 'POST',
@@ -1092,6 +1100,11 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+      if (data.steps && typeof data.steps === 'object') {
+        Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
+        btn2.disabled = false;
+        return !!data.passed;
+      }
       if (data.passed) {
         setRowsByKey(id, 'approve', 'pass', '③ ' + data.detail);
         btn2.disabled = false; // cho phép bấm lại ③ (vd. kiểm tra lại trạng thái) mà không cần tải lại trang
@@ -1102,7 +1115,7 @@
         return false;
       }
     } catch (e) {
-      setRowsByKey(id, 'approve', 'fail', '③ Lỗi: ' + e.message);
+      setAllRows(id, 'fail', '③ Lỗi: ' + e.message);
       btn2.disabled = false;
       return false;
     } finally {
