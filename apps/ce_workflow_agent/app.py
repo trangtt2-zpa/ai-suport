@@ -2148,8 +2148,18 @@ _OUTAPP_TESTDATA_RESOLVERS = {
     "new_phone": lambda: bosvc.DEFAULT_TEST_PHONE_NUMBER,
     "device_text": lambda: "iPhone 15 Pro Max (test)",
 }
+# freeze-balance TC-02 dùng số tiền CỐ ĐỊNH khác TC-01 (không qua bfsvc.DEFAULT_AMOUNT) — đọc
+# thẳng từ FREEZE_TC_CONFIG để không lặp lại literal ở 2 nơi.
+_FREEZE_TESTDATA_RESOLVERS = {
+    "user_id": lambda: _require_test_user_id(),
+    "amount": lambda: bfsvc.DEFAULT_AMOUNT,
+    "days": lambda: bfsvc.DEFAULT_FREEZE_DAYS,
+    "option_index": lambda: bfsvc.DEFAULT_OPTION_INDEX,
+    "amount_tc02": lambda: FREEZE_TC_CONFIG["TC-02"]["amount"],
+}
 _TESTDATA_RESOLVERS_BY_SLUG = {
     "outapp-ticket": _OUTAPP_TESTDATA_RESOLVERS,
+    "freeze-balance": _FREEZE_TESTDATA_RESOLVERS,
 }
 
 
@@ -2897,12 +2907,12 @@ REGRESSION_CASES = {
             # Khác Out-App Ticket: đây là luồng 1 tác nhân (CS tự điền form, không có hash link
             # cho user ngoài submit) nên chỉ có 1 hành động chính, không tách ①②③.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
                 {"label": "Số dư ví / ZasID", "value": "Tool tự động lấy sau khi điền UserId (readonly)"},
-                {"label": "Số tiền đóng băng", "value": "FREEZE_BALANCE_TEST_AMOUNT (mặc định 1.000đ)"},
-                {"label": "Đóng băng trong (ngày)", "value": "FREEZE_BALANCE_TEST_DAYS (mặc định 30)"},
+                {"label": "Số tiền đóng băng", "value": "FREEZE_BALANCE_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Đóng băng trong (ngày)", "value": "FREEZE_BALANCE_TEST_DAYS (mặc định 30)", "key": "days"},
                 {"label": "Loại phong toả", "value": "Tool tự chọn theo balance vs số tiền (không tự chọn tay)"},
-                {"label": "Loại yêu cầu / Nguồn tiếp nhận / Lý do", "value": "Chọn theo index (mặc định index 1) — 3 field verify thật đều load cùng 1 danh sách option"},
+                {"label": "Loại yêu cầu / Nguồn tiếp nhận / Lý do", "value": "Chọn theo index (mặc định index 1) — 3 field verify thật đều load cùng 1 danh sách option", "key": "option_index"},
             ],
             # Verify thật 2026-07-30 (request_id 26073022541809350000, amount 1.000đ, response
             # error_dto=null). Bug thật gặp và đã sửa trong browser_freeze.py lúc verify: (1)
@@ -2953,8 +2963,8 @@ REGRESSION_CASES = {
                               "(999,999,999,999đ) để chắc chắn vượt balance thật của user, buộc "
                               "tool tự chuyển sang \"Phong toả âm\"",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
-                {"label": "Số tiền đóng băng", "value": "999,999,999,999đ (cố định trong FREEZE_TC_CONFIG, vượt xa balance thật)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "Số tiền đóng băng", "value": "999,999,999,999đ (cố định trong FREEZE_TC_CONFIG, vượt xa balance thật)", "key": "amount_tc02"},
                 {"label": "Loại phong toả", "value": "Kỳ vọng tool tự chuyển sang \"Phong toả âm\" (khác TC-01 là \"Chỉ phong toả số dư ví\")"},
             ],
             # Verify thật 2026-07-31 (request_id 26073112555009350000, amount 999,999,999,999đ,
