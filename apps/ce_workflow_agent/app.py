@@ -2345,7 +2345,7 @@ REGRESSION_CASES = {
                     "actual": "Toast 'Thành công', lịch sử ticket ghi nhận UPDATE_STATUS → "
                               "RS_APPROVED",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành' và user nhận được ZMS qua SĐT",
@@ -2353,7 +2353,7 @@ REGRESSION_CASES = {
                     "actual": "Trạng thái trên trang chi tiết ticket hiện đúng 'Hoàn thành'. Chưa "
                               "verify được phần ZMS (không có quyền truy cập SMS thật của SĐT test).",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "final",
                 },
             ],
             # Case duy nhất gọi API thật (owl-out-app-ticket-core) thay vì demo Math.random() —
@@ -2447,7 +2447,7 @@ REGRESSION_CASES = {
                     "actual": "Verify khớp cả 3 điều kiện, bình luận 'Oke' lưu thành công qua API, "
                               "'Chấp thuận' + 'Đồng ý' xử lý không lỗi",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành' (không gọi API riêng, "
@@ -2455,7 +2455,7 @@ REGRESSION_CASES = {
                     "expected": "Status 'Hoàn thành'",
                     "actual": "Trạng thái trên trang chi tiết ticket hiện đúng 'Hoàn thành'",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "final",
                 },
             ],
             "automated": True,
@@ -2546,14 +2546,14 @@ REGRESSION_CASES = {
                     "actual": "Verify khớp cả 3 điều kiện, bình luận 'Oke' lưu thành công qua API, "
                               "'Chấp thuận' + 'Đồng ý' xử lý không lỗi",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
                     "expected": "Status 'Hoàn thành'",
                     "actual": "Trạng thái trên trang chi tiết ticket hiện đúng 'Hoàn thành'",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "final",
                 },
             ],
             "automated": True,
@@ -2624,14 +2624,14 @@ REGRESSION_CASES = {
                               "account fail' như lần chạy trước (2026-07-30, trước khi có bước tự "
                               "khoá thật ở ①), không có restore_warning",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
                     "expected": "Status 'Hoàn thành'",
                     "actual": "Status 'Hoàn thành' — LẦN ĐẦU TIÊN toàn bộ TC-04 pass thật end-to-end",
                     "status": "pass",
-                    "key": "approve",
+                    "key": "final",
                 },
             ],
             "automated": True,
@@ -2777,13 +2777,13 @@ REGRESSION_CASES = {
                     "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
                     "expected": "Xử lý thành công, không báo lỗi",
                     "status": "pending",
-                    "key": "approve",
+                    "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
                     "expected": "Status 'Hoàn thành'",
                     "status": "pending",
-                    "key": "approve",
+                    "key": "final",
                 },
             ],
             "automated": True,
@@ -5409,6 +5409,29 @@ async def outapp_regression_submit_documents(tc_id: str, ticket_id: str = Form(.
     return result
 
 
+def _outapp_approve_steps(tc_id, result):
+    vba = result.get("verified_before_approve") or {}
+    verify_actual = (
+        f"Loại yêu cầu: {vba.get('request_type')}, Trạng thái trước duyệt: {vba.get('status_before')}, "
+        f"có chứng từ: {vba.get('has_documents')}, bình luận đã lưu: {result.get('comment_posted')}"
+    )
+    verify_ok = bool(vba) and bool(result.get("comment_posted"))
+    final_actual = f"Trạng thái sau khi duyệt: {result.get('status')}"
+    if result.get("restore_warning"):
+        final_actual += f" | {result['restore_warning']}"
+    final_ok = bool(result.get("passed"))
+
+    if tc_id == "TC-07":
+        return {"approve": {
+            "status": "pass" if verify_ok and final_ok else "fail",
+            "actual": f"{verify_actual} | {final_actual}",
+        }}
+    return {
+        "verify": {"status": "pass" if verify_ok else "fail", "actual": verify_actual},
+        "final": {"status": "pass" if final_ok else "fail", "actual": final_actual},
+    }
+
+
 @app.post("/features/outapp-ticket/regression/{tc_id}/check-and-approve")
 async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(...), mode: str = Form("browser"),
                                                user: str = Depends(require_login)):
@@ -5467,6 +5490,7 @@ async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(
         raise HTTPException(status_code=400, detail=detail)
     if unlock_warning:
         result["restore_warning"] = unlock_warning
+    result["steps"] = _outapp_approve_steps(tc_id, result)
     return result
 
 
