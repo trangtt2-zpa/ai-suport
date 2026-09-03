@@ -5370,7 +5370,7 @@ def _outapp_submit_steps(tc_id, result):
         f"Lỗi khi tìm lại ticket để verify status cuối: {search_error}" if search_error
         else f"Ticket chuyển status: {final_status}"
     )
-    final_ok = bool(final_status) and not search_error
+    final_ok = (not search_error) and final_status == "Chờ xử lý"
 
     expected_n = _OUTAPP_SUBMIT_EXPECTED_STAGES.get(tc_id)
     if expected_n is not None and len(stages) == expected_n:
