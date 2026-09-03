@@ -2126,18 +2126,31 @@ def _outapp_scaffold_test_data(cfg):
     """test_data cho TC-02..06/08/09 — CHƯA verify thật (khác TC-01, xem REGRESSION_CASES bên
     dưới)."""
     data = [
-        {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)"},
+        {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
         {"label": "Loại yêu cầu", "value": cfg["request_type_label"]},
         {"label": "Nguồn yêu cầu", "value": "Call"},
-        {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)"},
+        {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
         {"label": "Ảnh chứng từ (nếu form có ô upload)",
          "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH) — chưa rõ loại này có "
-                  "cần upload ảnh hay không, cần verify live"},
+                  "cần upload ảnh hay không, cần verify live",
+         "key": "image_path"},
     ]
     if "liquidate_option" in cfg:
         data.append({"label": "Phương án thanh lý (chọn ở bước xử lý, chưa tự động hoá)",
                      "value": cfg["liquidate_option"]})
     return data
+
+
+_OUTAPP_TESTDATA_RESOLVERS = {
+    "user_id": lambda: _require_test_user_id(),
+    "zns_phone": lambda: bosvc.DEFAULT_ZNS_PHONE,
+    "image_path": lambda: str(bosvc.BANK_TEST_IMAGE_PATH),
+    "new_phone": lambda: bosvc.DEFAULT_TEST_PHONE_NUMBER,
+    "device_text": lambda: "iPhone 15 Pro Max (test)",
+}
+_TESTDATA_RESOLVERS_BY_SLUG = {
+    "outapp-ticket": _OUTAPP_TESTDATA_RESOLVERS,
+}
 
 
 def _outapp_scaffold_test_steps(cfg):
@@ -2255,11 +2268,11 @@ REGRESSION_CASES = {
             # xem browser_outapp.py). UserId/SĐT lấy từ .env, Loại yêu cầu/Nguồn yêu cầu hardcode
             # trong create_ticket() vì TC-01 chỉ test đúng 1 luồng Xác minh chính chủ.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
-                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)"},
-                {"label": "Ảnh chứng từ (mọi ô upload)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+                {"label": "Ảnh chứng từ (mọi ô upload)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
@@ -2370,11 +2383,11 @@ REGRESSION_CASES = {
             # submit chứng từ là màn hình CHUNG cho mọi request type, KHÔNG riêng gì Xác minh
             # chính chủ như suy đoán ban đầu khi viết OUTAPP_TC_CONFIG — xem browser_outapp.py.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Reset PIN"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
-                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)"},
-                {"label": "Ảnh chứng từ (mọi ô upload)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+                {"label": "Ảnh chứng từ (mọi ô upload)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
@@ -2472,12 +2485,12 @@ REGRESSION_CASES = {
             # bộ giấy tờ/field khác nhau thật, đúng lý do submit_documents() được thiết kế tự dò
             # DOM thay vì hard-code.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Tái sử dụng số điện thoại"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
-                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)"},
-                {"label": "Số điện thoại cần đăng ký Zalopay", "value": "OUTAPP_TICKET_TEST_NEW_PHONE (mặc định 0909000111 nếu chưa set trong .env)"},
-                {"label": "Ảnh chứng từ (4 ô: CCCD 2 mặt + chân dung + SIM/thuê bao)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+                {"label": "Số điện thoại cần đăng ký Zalopay", "value": "OUTAPP_TICKET_TEST_NEW_PHONE (mặc định 0909000111 nếu chưa set trong .env)", "key": "new_phone"},
+                {"label": "Ảnh chứng từ (4 ô: CCCD 2 mặt + chân dung + SIM/thuê bao)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
@@ -2582,11 +2595,11 @@ REGRESSION_CASES = {
             # toàn bộ flow khoá → tạo ticket → submit → duyệt → mở khoá chạy đúng trong lần chạy
             # LIVE này (không chỉ verify ở mức module như trước).
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env) — cần đang bị khoá để ③ pass thật"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env) — cần đang bị khoá để ③ pass thật", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Mở khóa tài khoản"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
-                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)"},
-                {"label": "Ảnh chứng từ (2+3 ô, giống TC-01/02)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+                {"label": "Ảnh chứng từ (2+3 ô, giống TC-01/02)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
@@ -2682,14 +2695,15 @@ REGRESSION_CASES = {
                               "phải điền đủ 5 ô rồi bấm 1 lần như các loại khác. Xem "
                               "browser_outapp.py::_run_trust_card_document_flow().",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Trust Thẻ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
-                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE", "key": "zns_phone"},
                 {"label": "Ảnh chứng từ (5 ô: 2 thẻ ngân hàng + 2 CCCD + 1 chân dung)",
                  "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH) — dùng chung "
                           "cho cả 5 ô, kể cả phần OCR thẻ (không phải ảnh thẻ thật nên OCR "
-                          "thường trả pan=null, xem ghi chú actual bên dưới)"},
+                          "thường trả pan=null, xem ghi chú actual bên dưới)",
+                 "key": "image_path"},
             ],
             # Verify thật 2026-08-14 (ticket 5961786698296761) — PASS trọn vẹn end-to-end sau khi
             # phát hiện đúng luồng 2 bước riêng của Trust Thẻ (dò live nhiều lần, xem
@@ -2750,11 +2764,11 @@ REGRESSION_CASES = {
             # chỉ để minh hoạ lại đúng flow TC-01 đã pass) — test_steps để "pending" cho tới khi
             # cần 1 lần chạy riêng, xem TC-01 để có evidence đầy đủ của cùng flow.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env) — đã xác nhận có bank liên kết (KYC Condition)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env) — đã xác nhận có bank liên kết (KYC Condition)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
-                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)"},
-                {"label": "Ảnh chứng từ (2+3 ô, giống TC-01)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+                {"label": "Ảnh chứng từ (2+3 ô, giống TC-01)", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
@@ -2813,11 +2827,11 @@ REGRESSION_CASES = {
             #   khác") — khác Trust Thẻ (pan=null vẫn cho qua) — CHƯA pass được hết end-to-end
             #   (chưa tới bước CCCD/chân dung/approve) với ảnh test hiện tại.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (6 bank liên kết)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (6 bank liên kết)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Câu hỏi Có/Không (mới)", "value": "Chọn 'Có' — cung cấp được ảnh thẻ ngân hàng"},
                 {"label": "Ảnh chứng từ bank (tối thiểu 3 ô theo rule)", "value": "CẦN ảnh trông giống thẻ ngân hàng thật để qua được OCR validate — ~/Downloads/bank_64.jpg hiện KHÔNG đủ"},
-                {"label": "Thiết bị từng giao dịch hoặc đăng nhập", "value": "Text tự do, vd 'iPhone 15 Pro Max (test)'"},
+                {"label": "Thiết bị từng giao dịch hoặc đăng nhập", "value": "iPhone 15 Pro Max (test)", "key": "device_text"},
             ],
             "test_steps": [
                 {
@@ -4566,6 +4580,26 @@ def _with_current_test_data(tc: dict, overrides: dict) -> dict:
     return {**tc, "test_data": new_test_data}
 
 
+def _with_real_test_data_values(tc: dict, resolvers: dict) -> dict:
+    """Returns a NEW tc dict whose test_data entries show the REAL current value (from an
+    os.getenv()-backed constant or *_TC_CONFIG literal) instead of symbolic ".env variable name"
+    text, for every entry whose "key" matches `resolvers` — never mutates the original
+    REGRESSION_CASES entry (shared, module-level state read by every request). Entries with no
+    "key", or whose resolver call raises (e.g. .env not configured), keep their original value —
+    this must never crash the regression-tab page render."""
+    new_test_data = []
+    for entry in tc.get("test_data", []):
+        entry = dict(entry)
+        resolver = resolvers.get(entry.get("key"))
+        if resolver is not None:
+            try:
+                entry["value"] = str(resolver())
+            except Exception:
+                pass
+        new_test_data.append(entry)
+    return {**tc, "test_data": new_test_data}
+
+
 def _grouped_regression_cases(slug: str) -> list:
     cases = REGRESSION_CASES.get(slug, [])
     if slug == "user-query":
@@ -4575,6 +4609,9 @@ def _grouped_regression_cases(slug: str) -> list:
         tc_groups = {tc_id: cfg["request_type_label"] for tc_id, cfg in OUTAPP_TC_CONFIG.items()}
         group_order, group_keys = OUTAPP_TICKET_GROUP_ORDER, OUTAPP_TICKET_GROUP_KEYS
     else:
+        resolvers = _TESTDATA_RESOLVERS_BY_SLUG.get(slug)
+        if resolvers:
+            cases = [_with_real_test_data_values(tc, resolvers) for tc in cases]
         return [{**tc, "staleness": _regression_case_staleness(tc)} for tc in cases]
 
     def _sort_key(indexed_tc):
@@ -4589,6 +4626,8 @@ def _grouped_regression_cases(slug: str) -> list:
     for _, tc in ordered:
         if slug == "user-query":
             tc = _with_current_test_data(tc, overrides)
+        elif slug in _TESTDATA_RESOLVERS_BY_SLUG:
+            tc = _with_real_test_data_values(tc, _TESTDATA_RESOLVERS_BY_SLUG[slug])
         group = tc_groups.get(tc["id"])
         result.append({
             **tc, "group": group, "group_key": group_keys.get(group),
