@@ -2164,10 +2164,15 @@ _MONEY_RECOVERY_TESTDATA_RESOLVERS = {
     "amount": lambda: brsvc.DEFAULT_AMOUNT,
     "attachment_path": lambda: str(brsvc.ATTACHMENT_PATH),
 }
+_TPE_TESTDATA_RESOLVERS = {
+    "user_id": lambda: _require_test_user_id(),
+    "info_type": lambda: btpesvc.DEFAULT_INFO_TYPE,
+}
 _TESTDATA_RESOLVERS_BY_SLUG = {
     "outapp-ticket": _OUTAPP_TESTDATA_RESOLVERS,
     "freeze-balance": _FREEZE_TESTDATA_RESOLVERS,
     "money-recovery": _MONEY_RECOVERY_TESTDATA_RESOLVERS,
+    "tpe-transaction": _TPE_TESTDATA_RESOLVERS,
 }
 
 
@@ -4037,8 +4042,8 @@ REGRESSION_CASES = {
                               "'không tìm thấy giao dịch'",
             # Cùng nhóm với Thông tin tài khoản: hành động ĐỌC thuần, không có side effect.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
-                {"label": "Loại thông tin", "value": "UserID (TPE_TEST_INFO_TYPE, 1 trong 9 option thật: TransID/UserID/AppUser/AppTransID/Phone number/RefTransID/Phone (Cổng)/Email (Cổng)/Description)"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "Loại thông tin", "value": "UserID (TPE_TEST_INFO_TYPE, 1 trong 9 option thật: TransID/UserID/AppUser/AppTransID/Phone number/RefTransID/Phone (Cổng)/Email (Cổng)/Description)", "key": "info_type"},
             ],
             # Verify thật 2026-07-31 — pass ngay lần đầu (áp dụng bài học từ Data Test/User
             # Query: KHÔNG dùng id tự sinh của antd Select — "Loại thông tin" ở đây không có id
