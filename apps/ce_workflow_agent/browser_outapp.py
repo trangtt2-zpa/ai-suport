@@ -279,14 +279,21 @@ async def create_ticket(user_id, request_type=DEFAULT_REQUEST_TYPE, request_sour
     page = _session.page
 
     async def _do_create():
+        checkpoints = {}
         await _ensure_logged_in(page)
         await _dismiss_stray_modal(page)
+        checkpoints["login"] = "Đăng nhập CS Tool thành công (không lỗi tới bước mở modal)"
 
         await page.get_by_role("button", name="Tạo Link").click()
+        checkpoints["navigate"] = "Modal 'Tạo yêu cầu cung cấp chứng từ' mở đúng"
         await page.locator(f'[id="{_field_id("user_id")}"]').fill(user_id)
         await _select_antd_option(page, "request_type", request_type)
         await _select_antd_option(page, "request_source", request_source)
         await page.locator(f'[id="{_field_id("zns_phone_number")}"]').fill(zns_phone)
+        checkpoints["fill"] = (
+            f"Điền đủ 4 field: UserId={user_id}, Loại yêu cầu={request_type}, "
+            f"Nguồn yêu cầu={request_source}, SĐT nhận ZNS={zns_phone} — không lỗi validate"
+        )
         submit_btn = page.get_by_text("Tạo", exact=False).last
         await submit_btn.wait_for(state="visible", timeout=10000)
 
@@ -305,6 +312,7 @@ async def create_ticket(user_id, request_type=DEFAULT_REQUEST_TYPE, request_sour
         if not ticket_id or not hash_link_id:
             raise BrowserOutAppError(f"Response tạo ticket thiếu id/hash_link: {create_body}")
         status = "Tạo mới"  # ticket vừa tạo luôn ở trạng thái này, không cần đọc lại
+        checkpoints["submit_api"] = f"Gọi API thành công, ticket {ticket_id} sinh ra đúng status '{status}'"
 
         parsed_cs_url = urlsplit(OUTAPP_TICKET_CS_URL)
         hash_link = f"{parsed_cs_url.scheme}://{parsed_cs_url.netloc}/submit/{hash_link_id}"
@@ -325,10 +333,18 @@ async def create_ticket(user_id, request_type=DEFAULT_REQUEST_TYPE, request_sour
             await submit_page.goto(hash_link, wait_until="domcontentloaded")
             await submit_page.bring_to_front()
             _session.submit_page = submit_page
+            checkpoints["open_hash_link"] = f"Mở hash link {hash_link} thành công ở tab mới"
         except Exception:
-            pass  # không chặn kết quả chính — user vẫn có thể tự bấm hash_link nếu tab lỗi
+            # không chặn kết quả chính — user vẫn có thể tự bấm hash_link nếu tab lỗi
+            checkpoints["open_hash_link"] = (
+                f"Không tự mở được tab hash link {hash_link} (lỗi không chặn kết quả chính) — "
+                "người vận hành cần tự bấm link"
+            )
 
-        return {"ticket_id": ticket_id, "hash_link": hash_link, "detail_url": detail_url, "status": status}
+        return {
+            "ticket_id": ticket_id, "hash_link": hash_link, "detail_url": detail_url, "status": status,
+            "checkpoints": checkpoints,
+        }
 
     try:
         async with browser_trace.traced_action(

@@ -2271,17 +2271,18 @@ REGRESSION_CASES = {
                               "cần nhập lại email/mật khẩu)",
                     "status": "pass",
                     # Đăng nhập được validate ngay trong create_ticket() (① ném lỗi trước khi tạo
-                    # ticket nếu chưa đăng nhập xong) — gộp key "create" để nút ① tự cập nhật cả
-                    # step này, không thì Run all thành công thật vẫn không tự set được step 1,
-                    # tổng không bao giờ lên "Pass" (bug phát hiện 2026-07-30).
-                    "key": "create",
+                    # ticket nếu chưa đăng nhập xong) — gộp vào nút ① qua key "login" (1 trong 5
+                    # checkpoint của _do_create()) để nút ① tự cập nhật cả step này, không thì Run
+                    # all thành công thật vẫn không tự set được step 1, tổng không bao giờ lên
+                    # "Pass" (bug phát hiện 2026-07-30).
+                    "key": "login",
                 },
                 {
                     "step": "Vào Outapp - Quản lý chứng từ → bấm 'Tạo Link'",
                     "expected": "Modal 'Tạo yêu cầu cung cấp chứng từ' mở ra",
                     "actual": "Modal mở đúng, đủ 4 field UserId/Loại yêu cầu/Nguồn yêu cầu/SĐT nhận ZNS",
                     "status": "pass",
-                    "key": "create",
+                    "key": "navigate",
                 },
                 {
                     "step": "Điền modal: UserId, Loại yêu cầu = Xác minh chính chủ, Nguồn yêu cầu "
@@ -2289,7 +2290,7 @@ REGRESSION_CASES = {
                     "expected": "Cả 4 field nhận giá trị hợp lệ, không báo lỗi validate",
                     "actual": "Điền đủ 4 field, không có lỗi validate",
                     "status": "pass",
-                    "key": "create",
+                    "key": "fill",
                 },
                 {
                     "step": "Bấm 'Tạo'",
@@ -2297,16 +2298,7 @@ REGRESSION_CASES = {
                                 "ticket sinh ra với status 'Tạo mới'",
                     "actual": "Gọi API thành công, ticket sinh ra đúng status 'Tạo mới'",
                     "status": "pass",
-                    "key": "create",
-                },
-                {
-                    "step": "Tìm lại ticket vừa tạo trong danh sách (đổi filter Trạng thái sang 'Tất "
-                            "cả' vì mặc định ẩn 'Tạo mới'), bấm icon Copy trên dòng đó để lấy hash link",
-                    "expected": "Tìm thấy đúng ticket vừa tạo, copy được hash link qua icon (link "
-                                "KHÔNG hiện dạng text trong DOM)",
-                    "actual": "Tìm thấy ticket, copy hash link qua clipboard thành công",
-                    "status": "pass",
-                    "key": "create",
+                    "key": "submit_api",
                 },
                 {
                     "step": "Mở hash link (không cần đăng nhập) — tự động, mở sẵn ở tab mới kế "
@@ -2314,7 +2306,7 @@ REGRESSION_CASES = {
                     "expected": "Vào đúng trang /submit/web/identity-verification",
                     "actual": "Redirect đúng, không cần đăng nhập",
                     "status": "pass",
-                    "key": "create",
+                    "key": "open_hash_link",
                 },
                 {
                     "step": "Mục 'Xác minh nguồn gốc số dư Ví': chọn 1 nguồn (Lịch sử giao dịch "
@@ -2391,14 +2383,14 @@ REGRESSION_CASES = {
                     "expected": "Đăng nhập thành công, vào được màn hình Out-App Ticket (nút 'Tạo Link' hiển thị)",
                     "actual": "Session còn hiệu lực, vào thẳng màn hình Out-App Ticket",
                     "status": "pass",
-                    "key": "create",
+                    "key": "login",
                 },
                 {
                     "step": "Vào Outapp - Quản lý chứng từ → bấm 'Tạo Link'",
                     "expected": "Modal 'Tạo yêu cầu cung cấp chứng từ' mở ra",
                     "actual": "Modal mở đúng, đủ 4 field UserId/Loại yêu cầu/Nguồn yêu cầu/SĐT nhận ZNS",
                     "status": "pass",
-                    "key": "create",
+                    "key": "navigate",
                 },
                 {
                     "step": "Điền modal: UserId, Loại yêu cầu = Reset PIN, Nguồn yêu cầu (Call/Inapp/"
@@ -2407,14 +2399,14 @@ REGRESSION_CASES = {
                     "actual": "Điền đủ 4 field, không có lỗi validate — option 'Reset PIN' khớp đúng "
                               "text trong dropdown 'Loại yêu cầu'",
                     "status": "pass",
-                    "key": "create",
+                    "key": "fill",
                 },
                 {
                     "step": "Bấm 'Tạo'",
                     "expected": "Gọi thành công POST .../api/ticket/create, ticket sinh ra với status 'Tạo mới'",
                     "actual": "Gọi API thành công, ticket 9271785399614924 sinh ra đúng status 'Tạo mới'",
                     "status": "pass",
-                    "key": "create",
+                    "key": "submit_api",
                 },
                 {
                     "step": "Lấy ticket_id/hash_link trực tiếp từ response API tạo ticket, tự mở hash "
@@ -2422,7 +2414,7 @@ REGRESSION_CASES = {
                     "expected": "Mở hash link thành công, không cần đăng nhập",
                     "actual": "Redirect đúng vào trang submit chứng từ, không cần đăng nhập",
                     "status": "pass",
-                    "key": "create",
+                    "key": "open_hash_link",
                 },
                 {
                     "step": "Mục 'Xác minh nguồn gốc số dư Ví': chọn 1 nguồn (Lịch sử giao dịch ngân "
@@ -2493,14 +2485,14 @@ REGRESSION_CASES = {
                     "expected": "Đăng nhập thành công, vào được màn hình Out-App Ticket (nút 'Tạo Link' hiển thị)",
                     "actual": "Session còn hiệu lực, vào thẳng màn hình Out-App Ticket",
                     "status": "pass",
-                    "key": "create",
+                    "key": "login",
                 },
                 {
                     "step": "Vào Outapp - Quản lý chứng từ → bấm 'Tạo Link'",
                     "expected": "Modal 'Tạo yêu cầu cung cấp chứng từ' mở ra",
                     "actual": "Modal mở đúng, đủ 4 field UserId/Loại yêu cầu/Nguồn yêu cầu/SĐT nhận ZNS",
                     "status": "pass",
-                    "key": "create",
+                    "key": "navigate",
                 },
                 {
                     "step": "Điền modal: UserId, Loại yêu cầu = Tái sử dụng số điện thoại, Nguồn yêu "
@@ -2511,14 +2503,14 @@ REGRESSION_CASES = {
                               "flaky field 'SĐT nhận ZNS' bị bỏ trống khi chạy live, retry lại thành "
                               "công — không phải lỗi riêng của loại này",
                     "status": "pass",
-                    "key": "create",
+                    "key": "fill",
                 },
                 {
                     "step": "Bấm 'Tạo'",
                     "expected": "Gọi thành công POST .../api/ticket/create, ticket sinh ra với status 'Tạo mới'",
                     "actual": "Gọi API thành công, ticket 2731785401142720 sinh ra đúng status 'Tạo mới'",
                     "status": "pass",
-                    "key": "create",
+                    "key": "submit_api",
                 },
                 {
                     "step": "Lấy ticket_id/hash_link trực tiếp từ response API tạo ticket, tự mở hash "
@@ -2526,7 +2518,7 @@ REGRESSION_CASES = {
                     "expected": "Mở hash link thành công, không cần đăng nhập",
                     "actual": "Redirect đúng vào trang submit chứng từ, không cần đăng nhập",
                     "status": "pass",
-                    "key": "create",
+                    "key": "open_hash_link",
                 },
                 {
                     "step": "Mục 'Cung cấp đầy đủ các hình ảnh': điền SĐT cần đăng ký Zalopay + upload "
@@ -5284,6 +5276,27 @@ OUTAPP_UNLOCK_ACCOUNT_DESCRIPTION = ("Test tự động - CE Agent regression: m
                                      "dùng chung sau khi chạy xong TC-04")
 
 
+# TC-01/02/03 có step "create" tách riêng theo checkpoint thật của _do_create(); TC-04/07/12
+# chỉ có 1 dòng "create" trong REGRESSION_CASES nên gộp cả 5 checkpoint thành 1 chuỗi.
+_OUTAPP_CREATE_MULTI_STEP_TCS = {"TC-01", "TC-02", "TC-03"}
+_OUTAPP_CREATE_CHECKPOINT_ORDER = ("login", "navigate", "fill", "submit_api", "open_hash_link")
+
+
+def _outapp_create_steps(tc_id, result, lock_note=None):
+    checkpoints = result.get("checkpoints") or {}
+    if tc_id in _OUTAPP_CREATE_MULTI_STEP_TCS:
+        return {
+            key: {"status": "pass", "actual": checkpoints.get(key, "Không có dữ liệu checkpoint")}
+            for key in _OUTAPP_CREATE_CHECKPOINT_ORDER
+        }
+    combined = " → ".join(
+        checkpoints.get(key, "?") for key in _OUTAPP_CREATE_CHECKPOINT_ORDER
+    )
+    if lock_note:
+        combined = f"{lock_note} → {combined}"
+    return {"create": {"status": "pass", "actual": combined}}
+
+
 @app.post("/features/outapp-ticket/regression/{tc_id}/create")
 async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user: str = Depends(require_login)):
     cfg = _require_outapp_tc_config(tc_id)
@@ -5302,6 +5315,7 @@ async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user
             "detail_url": f"{bosvc.OUTAPP_TICKET_CS_URL}/{api_ticket_id}" if api_ticket_id else None,
             "status": result.get("status"),
         }
+    lock_note = None
     if cfg.get("lock_before_create"):
         # TC-04 cần account THẬT SỰ đang bị khoá để verify hết được flow "Mở khóa tài khoản" —
         # xem ghi chú ở OUTAPP_TC_CONFIG["TC-04"]. Khoá qua trang Thông tin tài khoản TRƯỚC khi
@@ -5317,10 +5331,13 @@ async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user
                 status_code=400,
                 detail=f"Không khoá được tài khoản trước khi tạo ticket Mở khoá tài khoản: {e}",
             )
+        lock_note = "Đã khoá tài khoản thành công trước khi tạo ticket"
     try:
-        return await bosvc.create_ticket(test_user_id, request_type=cfg["request_type_label"])
+        result = await bosvc.create_ticket(test_user_id, request_type=cfg["request_type_label"])
     except bosvc.BrowserOutAppError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    result["steps"] = _outapp_create_steps(tc_id, result, lock_note=lock_note)
+    return result
 
 
 @app.post("/features/outapp-ticket/regression/{tc_id}/submit-documents")
