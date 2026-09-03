@@ -2123,8 +2123,8 @@ TEST_DATA_GUIDE = {
 
 
 def _outapp_scaffold_test_data(cfg):
-    """test_data cho TC-02..06/08/09 — CHƯA verify thật (khác TC-01, xem REGRESSION_CASES bên
-    dưới)."""
+    """test_data cho TC-05/06/08/09/10/11 — CHƯA verify thật (khác TC-01, xem REGRESSION_CASES
+    bên dưới)."""
     data = [
         {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
         {"label": "Loại yêu cầu", "value": cfg["request_type_label"]},
@@ -2146,7 +2146,9 @@ _OUTAPP_TESTDATA_RESOLVERS = {
     "zns_phone": lambda: bosvc.DEFAULT_ZNS_PHONE,
     "image_path": lambda: str(bosvc.BANK_TEST_IMAGE_PATH),
     "new_phone": lambda: bosvc.DEFAULT_TEST_PHONE_NUMBER,
-    "device_text": lambda: "iPhone 15 Pro Max (test)",
+    "device_text": lambda: OUTAPP_TC_CONFIG["TC-13"]["extra_fields"][
+        "Nhập thông tin thiết bị (VD: Iphone 17, ...)"
+    ],
 }
 # freeze-balance TC-02 dùng số tiền CỐ ĐỊNH khác TC-01 (không qua bfsvc.DEFAULT_AMOUNT) — đọc
 # thẳng từ FREEZE_TC_CONFIG để không lặp lại literal ở 2 nơi.
@@ -4612,6 +4614,9 @@ def _with_real_test_data_values(tc: dict, resolvers: dict) -> dict:
     this must never crash the regression-tab page render."""
     new_test_data = []
     for entry in tc.get("test_data", []):
+        if not isinstance(entry, dict):
+            new_test_data.append(entry)
+            continue
         entry = dict(entry)
         resolver = resolvers.get(entry.get("key"))
         if resolver is not None:
