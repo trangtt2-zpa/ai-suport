@@ -2157,9 +2157,17 @@ _FREEZE_TESTDATA_RESOLVERS = {
     "option_index": lambda: bfsvc.DEFAULT_OPTION_INDEX,
     "amount_tc02": lambda: FREEZE_TC_CONFIG["TC-02"]["amount"],
 }
+_MONEY_RECOVERY_TESTDATA_RESOLVERS = {
+    "user_id": lambda: _require_test_user_id(),
+    "type_index": lambda: brsvc.DEFAULT_REQUEST_TYPE_INDEX,
+    "department": lambda: brsvc.DEFAULT_DEPARTMENT,
+    "amount": lambda: brsvc.DEFAULT_AMOUNT,
+    "attachment_path": lambda: str(brsvc.ATTACHMENT_PATH),
+}
 _TESTDATA_RESOLVERS_BY_SLUG = {
     "outapp-ticket": _OUTAPP_TESTDATA_RESOLVERS,
     "freeze-balance": _FREEZE_TESTDATA_RESOLVERS,
+    "money-recovery": _MONEY_RECOVERY_TESTDATA_RESOLVERS,
 }
 
 
@@ -3014,12 +3022,12 @@ REGRESSION_CASES = {
             # Chỉ tự động hoá bước TẠO yêu cầu (status INIT) — quy trình phê duyệt đa cấp
             # (trưởng bộ phận → ... → CEO) cần nhiều role khác nhau, không tự động hoá được.
             "test_data": [
-                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable (không cần/không thể điền tay)"},
-                {"label": "Loại yêu cầu", "value": "Chọn theo index (mặc định index 3 = \"Xử lý giao dịch lỗi do nội bộ\")"},
-                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")"},
-                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH, dùng chung ảnh test) — field bắt buộc"},
+                {"label": "Loại yêu cầu", "value": "Chọn theo index (mặc định index 3 = \"Xử lý giao dịch lỗi do nội bộ\")", "key": "type_index"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH, dùng chung ảnh test) — field bắt buộc", "key": "attachment_path"},
             ],
             # Verify thật 2026-07-31 (ticket id 9972) — pass ngay lần chạy đầu tiên, không gặp bug
             # nào (khác Freeze Balance, nhờ áp dụng luôn 2 bài học: loại panel dropdown antd ẩn +
