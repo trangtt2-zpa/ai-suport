@@ -5386,7 +5386,14 @@ def _outapp_submit_steps(tc_id, result):
 
     combined = "; ".join(_outapp_stage_text(s) for s in stages) + f" | {final_actual}"
     all_ok = all(_outapp_stage_ok(s) for s in stages) and final_ok
-    return {"submit": {"status": "pass" if all_ok else "fail", "actual": combined}}
+    # TC-01/02/03's test_steps rows are keyed submit_1/submit_2/submit_final (no row keyed
+    # literally "submit") — if the real stage count doesn't match _OUTAPP_SUBMIT_EXPECTED_STAGES
+    # for these 3, falling back to a "submit" key would match 0 rows and leave the whole group
+    # stuck on "pending" forever. Anchor to submit_final (always present for these 3) instead, so
+    # at least 1 row shows the real combined result. TC-04/07/12/13/14 (expected_n is None) keep
+    # the original "submit" key, which does match their only row.
+    fallback_key = "submit_final" if expected_n is not None else "submit"
+    return {fallback_key: {"status": "pass" if all_ok else "fail", "actual": combined}}
 
 
 @app.post("/features/outapp-ticket/regression/{tc_id}/submit-documents")
