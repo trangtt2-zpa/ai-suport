@@ -2317,7 +2317,7 @@ REGRESSION_CASES = {
                     "actual": "2/2 ảnh upload SUCCESS, verify qua network response thật (API chỉ "
                               "gửi request lúc bấm 'Tiếp tục' của cả mục, không phải ngay sau mỗi ảnh)",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_1",
                 },
                 {
                     "step": "Bấm 'Tiếp tục' → hiện thêm mục 'Cung cấp đầy đủ hình ảnh': 2 mặt "
@@ -2328,7 +2328,7 @@ REGRESSION_CASES = {
                     "actual": "Hiện đúng 3 ô, cả 3 ảnh upload SUCCESS — ảnh bank_64.jpg dùng chung "
                               "cho cả CCCD/chân dung vẫn được hệ thống chấp nhận",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_2",
                 },
                 {
                     "step": "Bấm 'Tiếp tục' lần 2 (submit cuối)",
@@ -2336,7 +2336,7 @@ REGRESSION_CASES = {
                     "actual": "Ticket chuyển đúng sang 'Chờ xử lý' (verify qua tìm lại ticket theo "
                               "ticket_id trên CS Tool)",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_final",
                 },
                 {
                     "step": "Vào CS Tool, bấm 'Xử lý' trên dòng ticket (mở tab chi tiết riêng) → "
@@ -2422,7 +2422,7 @@ REGRESSION_CASES = {
                     "expected": "Upload thành công, verify qua network response upload-file (return_code == 1)",
                     "actual": "2/2 ảnh upload SUCCESS, verify qua network response thật",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_1",
                 },
                 {
                     "step": "Bấm 'Tiếp tục' → hiện thêm mục CCCD/VNEID 2 mặt + 1 ảnh chân dung (3 ảnh) "
@@ -2430,14 +2430,14 @@ REGRESSION_CASES = {
                     "expected": "Hiện đúng 3 ô upload, cả 3 ảnh verify qua network response thành công",
                     "actual": "Hiện đúng 3 ô, cả 3 ảnh upload SUCCESS — cấu trúc 2+3 ảnh giống hệt TC-01",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_2",
                 },
                 {
                     "step": "Bấm 'Tiếp tục' lần 2 (submit cuối)",
                     "expected": "Ticket chuyển sang status 'Chờ xử lý'",
                     "actual": "Ticket chuyển đúng sang 'Chờ xử lý'",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_final",
                 },
                 {
                     "step": "Vào CS Tool, bấm 'Xử lý' trên dòng ticket (mở tab chi tiết riêng) → verify "
@@ -2529,14 +2529,14 @@ REGRESSION_CASES = {
                     "actual": "4/4 ảnh upload SUCCESS, verify qua network response thật — chỉ 1 giai "
                               "đoạn duy nhất (khác cấu trúc 2 giai đoạn của TC-01/02)",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_1",
                 },
                 {
                     "step": "Bấm 'Tiếp tục' (submit cuối)",
                     "expected": "Ticket chuyển sang status 'Chờ xử lý'",
                     "actual": "Ticket chuyển đúng sang 'Chờ xử lý'",
                     "status": "pass",
-                    "key": "submit",
+                    "key": "submit_final",
                 },
                 {
                     "step": "Vào CS Tool, bấm 'Xử lý' trên dòng ticket (mở tab chi tiết riêng) → verify "
@@ -5340,6 +5340,55 @@ async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user
     return result
 
 
+def _outapp_stage_text(stage):
+    uploads = stage.get("uploads") or []
+    detail = ", ".join(f"{'✅' if u.get('ok') else '❌'} {u.get('label')}" for u in uploads)
+    return (
+        f"{stage.get('stage')}: {stage.get('slots_set')}/{stage.get('slots_found')} ảnh set — "
+        f"{detail}"
+    )
+
+
+def _outapp_stage_ok(stage):
+    uploads = stage.get("uploads") or []
+    return bool(uploads) and all(u.get("ok") for u in uploads)
+
+
+# Số stage THẬT ổn định đã quan sát được cho TC-01/02 (2: "Xác minh nguồn gốc số dư Ví" rồi
+# CCCD/chân dung) và TC-03 (1: không có bước "Xác minh nguồn gốc", vào thẳng 4 ảnh) — nhưng số
+# giai đoạn nói chung KHÔNG cố định (phụ thuộc điều kiện thật của user), nên nếu số stage thật
+# khác kỳ vọng này, _outapp_submit_steps() tự rơi về nhánh gộp 1 key thay vì cố ép vào
+# submit_1/submit_2/submit_final và lỗi index.
+_OUTAPP_SUBMIT_EXPECTED_STAGES = {"TC-01": 2, "TC-02": 2, "TC-03": 1}
+
+
+def _outapp_submit_steps(tc_id, result):
+    stages = result.get("stages") or []
+    final_status = result.get("final_status")
+    search_error = result.get("search_error")
+    final_actual = (
+        f"Lỗi khi tìm lại ticket để verify status cuối: {search_error}" if search_error
+        else f"Ticket chuyển status: {final_status}"
+    )
+    final_ok = bool(final_status) and not search_error
+
+    expected_n = _OUTAPP_SUBMIT_EXPECTED_STAGES.get(tc_id)
+    if expected_n is not None and len(stages) == expected_n:
+        steps = {
+            f"submit_{i + 1}": {
+                "status": "pass" if _outapp_stage_ok(stages[i]) else "fail",
+                "actual": _outapp_stage_text(stages[i]),
+            }
+            for i in range(expected_n)
+        }
+        steps["submit_final"] = {"status": "pass" if final_ok else "fail", "actual": final_actual}
+        return steps
+
+    combined = "; ".join(_outapp_stage_text(s) for s in stages) + f" | {final_actual}"
+    all_ok = all(_outapp_stage_ok(s) for s in stages) and final_ok
+    return {"submit": {"status": "pass" if all_ok else "fail", "actual": combined}}
+
+
 @app.post("/features/outapp-ticket/regression/{tc_id}/submit-documents")
 async def outapp_regression_submit_documents(tc_id: str, ticket_id: str = Form(...), mode: str = Form("browser"),
                                               user: str = Depends(require_login)):
@@ -5350,12 +5399,14 @@ async def outapp_regression_submit_documents(tc_id: str, ticket_id: str = Form(.
                                     "browser mode có tab thật để thao tác upload ảnh.")
     test_user_id = _require_test_user_id()
     try:
-        return await bosvc.submit_documents(ticket_id, user_id=test_user_id,
-                                             bank_source_label=cfg["bank_source_label"],
-                                             extra_fields=cfg.get("extra_fields"),
-                                             bank_binding_evidence_choice=cfg.get("bank_binding_evidence_choice", "Có"))
+        result = await bosvc.submit_documents(ticket_id, user_id=test_user_id,
+                                               bank_source_label=cfg["bank_source_label"],
+                                               extra_fields=cfg.get("extra_fields"),
+                                               bank_binding_evidence_choice=cfg.get("bank_binding_evidence_choice", "Có"))
     except bosvc.BrowserOutAppError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    result["steps"] = _outapp_submit_steps(tc_id, result)
+    return result
 
 
 @app.post("/features/outapp-ticket/regression/{tc_id}/check-and-approve")
