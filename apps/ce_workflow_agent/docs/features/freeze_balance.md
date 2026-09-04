@@ -104,6 +104,7 @@ CS Agent tạo ticket phong tỏa (CXM Tool)
 ## Quy trình test/check qua CXM Tool
 
 QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>**
+PRD: **<https://support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>**
 
 ### A. Tạo ticket phong tỏa (đơn lẻ)
 

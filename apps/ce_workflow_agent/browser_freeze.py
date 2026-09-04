@@ -284,10 +284,12 @@ async def unfreeze_and_approve(request_id, reason=DEFAULT_DESCRIPTION):
     `blockade_dto` — JSON thật là `{"data": {"request_id":..., "return_code": 1,
     "return_message": "SUCCESS", "data": {...}}}` (gateway bọc thêm 1 lớp "data" ngoài cùng,
     unwrap 1 lần giống `create_ticket()` để lấy envelope `return_code`/`return_message`/`data`
-    thật). `return_code == 1` là điều kiện thành công thật quan sát được (2026-09-04, ticket
-    request_id 26090410183001140000: bước 1 return_code=1/return_message=SUCCESS, bước 2
-    return_code=1/return_message=SUCCESS, cột "Trạng thái" của dòng đó đổi thành "Đã mở phong
-    toả" sau khi modal đóng — đọc lại row text xác nhận thêm, không chỉ dựa vào response).
+    thật). `return_code == 1` là điều kiện thành công DUY NHẤT mà hàm này tự kiểm tra (không có
+    code nào đọc lại cột "Trạng thái" trong bảng ở đây). Verify thật 2026-09-04, ticket request_id
+    26090410183001140000: bước 1 return_code=1/return_message=SUCCESS, bước 2
+    return_code=1/return_message=SUCCESS — riêng cột "Trạng thái" đổi thành "Đã mở phong toả" là
+    quan sát BẰNG MẮT qua 1 script debug tạm (`row.inner_text()`, không thuộc code đã commit) lúc
+    live-verify, chỉ để CHÉO KIỂM chứ không phải logic hàm này dựa vào.
 
     Bọc toàn bộ trong `asyncio.wait_for(..., timeout=UNFREEZE_APPROVE_TIMEOUT_S)` giống
     `create_ticket()`."""

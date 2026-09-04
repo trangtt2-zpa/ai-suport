@@ -3070,8 +3070,7 @@ REGRESSION_CASES = {
                     "step": "Bấm 'Xử lý' → điền Mô tả → 'Đồng ý' (duyệt, cùng tài khoản)",
                     "expected": "Duyệt thành công, không cần đổi tài khoản/role",
                     "actual": "Duyệt thành công — return_code=1, return_message=SUCCESS (cùng tài "
-                              "khoản CS, không cần đổi role); cột 'Trạng thái' của dòng đó đổi "
-                              "thành 'Đã mở phong toả' sau khi modal đóng",
+                              "khoản CS, không cần đổi role)",
                     "status": "pass",
                     "key": "approve",
                 },
