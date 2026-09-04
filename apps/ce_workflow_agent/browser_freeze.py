@@ -557,3 +557,97 @@ async def create_bulk(rows, blockade_type_label="Chỉ phong toả số dư ví"
         raise BrowserFreezeError(f"Lỗi khi tạo bulk phong tỏa qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()
+
+
+async def search_and_export(user_id):
+    """Mở/điều khiển cửa sổ thật ở trang danh sách "Đóng băng số dư": điền ô "Thông tin cần
+    tìm" bằng `user_id` (giữ nguyên "Loại thông tin" mặc định "Mã định danh" — verify sống
+    2026-09-04 KHÔNG cần đổi sang option khác, search theo "Mã định danh" đã trả đúng các dòng có
+    cột "User ID" khớp `user_id`) → bấm "Tìm kiếm" → đọc số dòng kết quả trong bảng → bấm
+    "Export" → bắt file tải về qua `page.expect_download()`, verify file > 0 byte.
+
+    Field/nút thật (verify DOM sống 2026-09-04, xem `explore_freeze_filter*.py` lúc điều tra —
+    KHÁC brief ban đầu ở 1 điểm quan trọng): ô "Thông tin cần tìm" có id thật
+    `advanced_search_searchInput`, nhưng `page.get_by_placeholder("Nhập thông tin")` (như brief
+    gợi ý ban đầu) KHÔNG dùng được — nó khớp CẢ ô combobox ẩn "Nhập thông tin tra cứu" (dùng cho
+    "Quản lý chứng từ") vì placeholder đó CHỨA substring "Nhập thông tin", gây strict-mode
+    violation dù ô kia đang ẩn (`visible=False`). Vì vậy dùng locator theo id
+    `[id="advanced_search_searchInput"]` thay vì placeholder.
+
+    Trang có ĐÚNG NHƯ BRIEF cảnh báo — 3 nút cùng chứa chữ "Export": "Export UserID có thể thu
+    hồi", "Export kết quả phong toả hàng loạt", và nút "Export" đơn (đúng nút cần bấm, nằm ngay
+    cạnh "Tìm kiếm", export kết quả filter hiện tại) — `get_by_role("button", name="Export",
+    exact=True)` verify sống chỉ khớp ĐÚNG 1 phần tử (nút "Export" đơn), không nhầm 2 nút kia vì
+    tên đầy đủ của chúng không bằng chính xác "Export".
+
+    Verify sống 2026-09-04 với `OUTAPP_TICKET_TEST_USER_ID` (đã có nhiều ticket phong tỏa thật từ
+    TC-01/02/03/04 chạy trong session): search trả về 20 dòng kết quả (`row_count=20`), export
+    tải file `.xlsx` thật (`Freeze_request_<ngày>.xlsx`) kích thước 12022 bytes.
+
+    Request tìm kiếm thật là `GET .../cxm-transaction/freeze-balance/tickets:read` (bắt qua
+    `page.expect_response()` để chờ tin cậy thay vì `wait_for_timeout` mù) — chờ xong response
+    này rồi mới đợi thêm 1 khoảng ngắn để bảng React kịp render trước khi đếm `.ant-table-row`.
+
+    Bọc toàn bộ trong `asyncio.wait_for(..., timeout=CREATE_TICKET_TIMEOUT_S)` giống các hàm khác
+    trong module này — cửa sổ mất focus có thể khiến 1 action Playwright treo vô thời hạn."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_search_and_export():
+        await _ensure_logged_in(page)
+
+        search_field = page.locator('[id="advanced_search_searchInput"]')
+        await search_field.fill(str(user_id))
+
+        search_btn = page.get_by_role("button", name="Tìm kiếm", exact=True)
+        async with page.expect_response(
+            lambda r: "freeze-balance/tickets:read" in r.url and r.request.method == "GET",
+            timeout=20000,
+        ):
+            await search_btn.click()
+        await page.wait_for_timeout(500)
+
+        rows = page.locator(".ant-table-row")
+        row_count = await rows.count()
+
+        export_btn = page.get_by_role("button", name="Export", exact=True)
+        async with page.expect_download() as download_info:
+            await export_btn.click()
+        download = await download_info.value
+        export_path = Path(tempfile.gettempdir()) / f"freeze_export_{os.getpid()}.xlsx"
+        await download.save_as(str(export_path))
+        export_file_size = export_path.stat().st_size
+
+        return {
+            "row_count": row_count,
+            "export_file_size": export_file_size,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="freeze-search_and_export",
+            debug_path=Path(__file__).resolve().parent / "_debug_freeze_export_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search_and_export(), timeout=CREATE_TICKET_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_freeze.png"), full_page=True)
+            (debug_dir / "_debug_freeze.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserFreezeError(
+            f"Timeout sau {CREATE_TICKET_TIMEOUT_S}s khi search/export."
+        ) from e
+    except BrowserFreezeError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_freeze.png"), full_page=True)
+            (debug_dir / "_debug_freeze.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserFreezeError(f"Lỗi khi search/export qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()

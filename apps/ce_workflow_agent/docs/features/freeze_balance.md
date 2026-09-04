@@ -180,6 +180,10 @@ cho phần chưa tự động hoá (mở phong tỏa hàng loạt, các case val
 3. **Export** danh sách theo đúng filter đang áp dụng — kiểm tra file export khớp với điều kiện filter trên UI.
 4. **Export UserID có thể thu hồi tiền**: danh sách UID đang bị phong tỏa và có số dư ví > 0 tại thời điểm export.
 
+**Verify qua browser automation thật (2026-09-04)** — xem `browser_freeze.py::search_and_export()`,
+chạy qua TC-05 ở tab Regression test: filter theo UserID, export file thật, verify file tải về
+không rỗng.
+
 ### Case cần lưu ý khi test
 
 - Phong tỏa âm vs phong tỏa dương — validate đúng theo số dư hiện tại của user tại thời điểm tạo ticket.

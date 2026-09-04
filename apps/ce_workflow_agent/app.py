@@ -1531,6 +1531,13 @@ FREEZE_BULK_TC_CONFIG = {
     "TC-04": {},
 }
 
+# TC-05 dùng bfsvc.search_and_export() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm
+# này), giữ dict rỗng để đồng nhất pattern kiểm tra "if tc_id in ..._TC_CONFIG" giống
+# FREEZE_BULK_TC_CONFIG.
+FREEZE_FILTER_TC_CONFIG = {
+    "TC-05": {},
+}
+
 # TC-01 điền description tay như cũ. TC-02 truyền trans_id + description=None để QUAN SÁT hành
 # vi tự điền "Diễn giải" mà docs/features/money_recovery.md mô tả, không tự điền tay — xem
 # browser_recovery.py create_request().
@@ -3134,6 +3141,43 @@ REGRESSION_CASES = {
                               "bulk-ticket:create, không phải lỗi automation ở đây.",
                     "status": "fail",
                     "key": "upload",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-05",
+            "summary": "Filter theo UserID và Export danh sách ticket phong tỏa",
+            "highlight": "filter & export",
+            "pre_condition": "Không cần điều kiện đặc biệt — filter theo UserId dùng chung đã có "
+                              "ít nhất 1 ticket từ các TC trước",
+            "test_data": [
+                {"label": "UserId (điền vào Thông tin cần tìm)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+            ],
+            # Verify thật 2026-09-04 (chạy trực tiếp bfsvc.search_and_export() qua script debug,
+            # rồi qua route /features/freeze-balance/regression/TC-05/run). Ô "Thông tin cần tìm"
+            # dùng id thật advanced_search_searchInput (KHÔNG dùng get_by_placeholder như brief
+            # ban đầu — trùng substring với 1 ô combobox ẩn khác "Nhập thông tin tra cứu", gây
+            # strict-mode violation). Trang thật có 3 nút chứa chữ "Export" như brief đã cảnh báo
+            # — exact=True phân biệt đúng nút "Export" đơn (khác "Export UserID có thể thu hồi"/
+            # "Export kết quả phong toả hàng loạt"). Giữ nguyên "Loại thông tin" mặc định "Mã định
+            # danh" — search vẫn trả đúng các dòng khớp UserID mà không cần đổi dropdown.
+            "test_steps": [
+                {
+                    "step": "Điền UserId vào 'Thông tin cần tìm' → 'Tìm kiếm'",
+                    "expected": "Trả về ít nhất 1 dòng kết quả (đã có ticket từ TC trước đó)",
+                    "actual": "Trả về 20 dòng kết quả (nhiều ticket phong tỏa thật đã tạo từ "
+                              "TC-01/02/03/04 chạy trong các phiên trước)",
+                    "status": "pass",
+                    "key": "search",
+                },
+                {
+                    "step": "Bấm 'Export' → tải file thật",
+                    "expected": "File export tải về thành công, kích thước > 0 byte",
+                    "actual": "Tải file Excel thật thành công (Freeze_request_<ngày>.xlsx), "
+                              "kích thước 12022 bytes",
+                    "status": "pass",
+                    "key": "export",
                 },
             ],
             "automated": "single",
@@ -5827,6 +5871,26 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
                     "actual": f"Đã bấm 'Đồng ý' duyệt mở phong tỏa (cùng tài khoản, không đổi role) — "
                               f"return_code={approve_body.get('return_code')}, "
                               f"return_message={approve_body.get('return_message')}",
+                },
+            },
+        }
+        return result
+
+    if tc_id in FREEZE_FILTER_TC_CONFIG:
+        try:
+            search_result = await bfsvc.search_and_export(test_user_id)
+        except bfsvc.BrowserFreezeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        result = {
+            "steps": {
+                "search": {
+                    "status": "pass" if search_result.get("row_count", 0) > 0 else "fail",
+                    "actual": f"Số dòng kết quả: {search_result.get('row_count')}",
+                },
+                "export": {
+                    "status": "pass" if search_result.get("export_file_size", 0) > 0 else "fail",
+                    "actual": f"Kích thước file export: {search_result.get('export_file_size')} bytes",
                 },
             },
         }
