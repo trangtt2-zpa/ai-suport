@@ -176,7 +176,6 @@ INIT → WAITING_FOR_HEAD_CS_APPROVE → WAITING_FOR_HEAD_DEP_APPROVE
 ## Quy trình test/check qua CXM Tool
 
 QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
-PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
 
 ### A. Tạo ticket thu hồi (đơn lẻ)
 
@@ -229,15 +228,32 @@ A2 cho khớp UI thật.
 4. Case **recall thất bại** (kết quả ≠ `SUCCESS`): kỳ vọng hệ thống **tự động phong tỏa lại** lệnh gỡ phong tỏa trước đó (rollback an toàn) và ghi log history — cần verify kỹ đây là điểm rủi ro cao nếu rollback không đúng.
 5. Sau mỗi bước duyệt → verify `recallProgress` được ghi đúng (approveBy, step, status, comment).
 
+**Verify qua live-check thật (2026-09-04)** — dùng tài khoản test hiện tại (`trangtt2`, cùng SSO
+CS Tool với các module khác), sau khi `create_request()` tạo 1 yêu cầu mới (status "Khởi tạo yêu
+cầu", `current_approve_by: CREATOR`), vào tab **Phê duyệt → Danh sách cần phê duyệt** (URL
+`.../cxm_regain_money_module/request-pending`) — trả về **"No data"** dù tài khoản vừa tạo yêu
+cầu đó. Xác nhận: tài khoản test hiện tại chỉ có role CREATOR, KHÔNG có quyền phê duyệt yêu cầu
+do chính nó tạo — cần 1 tài khoản có role phê duyệt (trưởng bộ phận trở lên) mới tự động hoá
+được luồng này. Hiện KHÔNG có tài khoản như vậy — luồng Approve/Reject/Approve Bulk **chỉ có
+checklist thủ công dưới đây, chưa tự động hoá**.
+
 
 ### D. Approve Bulk (danh sách cần phê duyệt hàng loạt)
 
+1. Vào trang **"Danh sách cần phê duyệt"** (Phong toả & Thu hồi → Thu hồi → tab Phê duyệt) — gồm
+   2 tab: "Danh sách cần phê duyệt" / "Danh sách đề nghị đóng yêu cầu thu hồi".
+2. Filter theo **Mô tả chi tiết** (điều kiện LIKE), **Người tạo đề nghị**, **TicketID**, **User
+   ID cần thu hồi**, **TransID**, **Ngày tạo đề nghị** (khoảng ngày) nếu cần thu hẹp danh sách.
+3. Tick chọn các ticket cần xử lý → nút **"Xử lý"** chỉ enable khi có **≥ 2 ticket** được tick.
+4. Test case **chọn toàn bộ trang** → hệ thống bắt buộc yêu cầu nhập **Bulk ID** trước khi xử lý
+   — verify chỉ những ticket đúng Bulk ID đó được xử lý.
+5. Test case xử lý gặp lỗi (ví dụ không mở/phong tỏa lại được) → kỳ vọng: **dừng xử lý các ticket
+   tiếp theo trong batch** + bắn alert qua **MS Teams**.
+6. Verify phân quyền: chỉ user đúng role/department mới thấy & xử lý được ticket ở đúng bước phê
+   duyệt tương ứng — **verify thật (2026-09-04)**: tài khoản CREATOR không thấy ticket nào ở đây
+   dù vừa tạo (xem ghi chú ở mục C).
 
-1. Vào trang **"Danh sách cần phê duyệt"** (gồm 2 bảng: Danh sách cần phê duyệt / Danh sách đề nghị đóng).
-2. Filter theo **Mô tả chi tiết** (điều kiện LIKE) → nút **Xử lý** chỉ enable khi có **≥ 2 ticket** được tick.
-3. Test case **chọn toàn bộ trang** → hệ thống bắt buộc yêu cầu nhập **Bulk ID** trước khi xử lý — verify chỉ những ticket đúng Bulk ID đó được xử lý.
-4. Test case xử lý gặp lỗi (ví dụ không mở/phong tỏa lại được) → kỳ vọng: **dừng xử lý các ticket tiếp theo trong batch** + bắn alert qua **MS Teams**.
-5. Verify phân quyền: chỉ user đúng role/department mới thấy & xử lý được ticket ở đúng bước phê duyệt tương ứng.
+**Chưa tự động hoá** — cần tài khoản có role phê duyệt phù hợp (xem ghi chú mục C).
 
 
 ### Case cần lưu ý khi test
