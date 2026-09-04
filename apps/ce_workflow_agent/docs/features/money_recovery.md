@@ -176,6 +176,7 @@ INIT → WAITING_FOR_HEAD_CS_APPROVE → WAITING_FOR_HEAD_DEP_APPROVE
 ## Quy trình test/check qua CXM Tool
 
 QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
+PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
 
 ### A. Tạo ticket thu hồi (đơn lẻ)
 
@@ -228,7 +229,7 @@ A2 cho khớp UI thật.
 4. Case **recall thất bại** (kết quả ≠ `SUCCESS`): kỳ vọng hệ thống **tự động phong tỏa lại** lệnh gỡ phong tỏa trước đó (rollback an toàn) và ghi log history — cần verify kỹ đây là điểm rủi ro cao nếu rollback không đúng.
 5. Sau mỗi bước duyệt → verify `recallProgress` được ghi đúng (approveBy, step, status, comment).
 
-**Verify qua live-check thật (2026-09-04)** — dùng tài khoản test hiện tại (`trangtt2`, cùng SSO
+**Verify qua live-check thật (2026-09-03)** — dùng tài khoản test hiện tại (`trangtt2`, cùng SSO
 CS Tool với các module khác), sau khi `create_request()` tạo 1 yêu cầu mới (status "Khởi tạo yêu
 cầu", `current_approve_by: CREATOR`), vào tab **Phê duyệt → Danh sách cần phê duyệt** (URL
 `.../cxm_regain_money_module/request-pending`) — trả về **"No data"** dù tài khoản vừa tạo yêu
@@ -250,7 +251,7 @@ checklist thủ công dưới đây, chưa tự động hoá**.
 5. Test case xử lý gặp lỗi (ví dụ không mở/phong tỏa lại được) → kỳ vọng: **dừng xử lý các ticket
    tiếp theo trong batch** + bắn alert qua **MS Teams**.
 6. Verify phân quyền: chỉ user đúng role/department mới thấy & xử lý được ticket ở đúng bước phê
-   duyệt tương ứng — **verify thật (2026-09-04)**: tài khoản CREATOR không thấy ticket nào ở đây
+   duyệt tương ứng — **verify thật (2026-09-03)**: tài khoản CREATOR không thấy ticket nào ở đây
    dù vừa tạo (xem ghi chú ở mục C).
 
 **Chưa tự động hoá** — cần tài khoản có role phê duyệt phù hợp (xem ghi chú mục C).
