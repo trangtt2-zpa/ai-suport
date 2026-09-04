@@ -425,3 +425,103 @@ async def create_bulk(rows, reason=DEFAULT_DESCRIPTION):
         raise BrowserRecoveryError(f"Lỗi khi tạo bulk thu hồi qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()
+
+
+async def search_and_export(user_id):
+    """Mở/điều khiển cửa sổ thật ở trang danh sách "Yêu cầu thu hồi tiền": điền ô "User ID cần
+    thu hồi" bằng `user_id` → bấm "Search" → đọc số dòng kết quả trong bảng → bấm "DOWNLOAD
+    REPORT" → chọn định dạng "Excel" trong dropdown mở ra → bắt file tải về qua
+    `page.expect_download()`, verify file > 0 byte.
+
+    Field/nút thật (verify DOM sống 2026-09-04, đúng như brief đoán ở 2 điểm — KHÁC freeze-balance
+    ở 1 điểm quan trọng thứ 3):
+    - Ô "User ID cần thu hồi" dùng `page.get_by_placeholder("Nhập user id cần thu hồi")` — verify
+      sống: count=1, KHÔNG bị strict-mode violation như trang freeze-balance (trang đó có 1
+      combobox ẩn khác cùng chứa substring placeholder). Trang money-recovery này không có field
+      ẩn nào trùng, nên placeholder locator dùng thẳng được, không cần đổi sang id như freeze.
+    - Nút "Search": `get_by_role("button", name="Search", exact=True)` KHÔNG khớp (0 phần tử) dù
+      `inner_text()` của nút đúng là "Search" — text thật trong DOM bọc bởi non-breaking space
+      (`&nbsp;Search&nbsp;`), khiến accessible name tính ra khác chuỗi "Search" thuần nên
+      exact=True thất bại. Verify sống: `exact=False` khớp ĐÚNG 1 phần tử trong toàn bộ 14 button
+      trên trang (không nhầm nút nào khác chứa substring "search").
+    - Nút "DOWNLOAD REPORT" — ĐIỂM KHÁC QUAN TRỌNG so với freeze-balance's "Export" (khác brief mô
+      tả đơn giản là "1 click tải file ngay"): đây KHÔNG PHẢI nút tải trực tiếp. Click nút này chỉ
+      MỞ 1 dropdown menu antd với 2 lựa chọn định dạng ("Excel"/"PDF") — verify sống: click xong
+      chờ `page.expect_download(timeout=10000)` TIMEOUT (không có download nào bắt đầu) cho tới khi
+      click tiếp vào menu item "Excel" (`get_by_role("menuitem", name="Excel", exact=False)`, xác
+      nhận count=1) thì download mới thật sự trigger (`RecallTicketsReport_Part1.xlsx`, 29192
+      bytes verify sống với `OUTAPP_TICKET_TEST_USER_ID` đã có 10 yêu cầu thu hồi từ các TC trước
+      đó). Mũi tên dropdown cạnh nút không phải icon trang trí của 1 nút đơn — toàn bộ
+      "DOWNLOAD REPORT" + mũi tên nằm trong CÙNG 1 `<button>`, bọc trong `<a class=
+      "ant-dropdown-trigger">` — click bất kỳ đâu trên nút đều mở menu, không có phần "click ngay
+      để tải" tách riêng như brief cảnh báo cần xác nhận.
+    - Đếm số dòng bằng `.ant-table-row` (giống freeze-balance) — verify sống: 10 dòng với
+      `limit=10` mặc định trên URL request thật (`GET .../recover-money/requests:read?...`).
+
+    Bọc toàn bộ trong `asyncio.wait_for(..., timeout=CREATE_REQUEST_TIMEOUT_S)` giống các hàm khác
+    trong module này."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_search_and_export():
+        await _ensure_logged_in(page)
+
+        search_field = page.get_by_placeholder("Nhập user id cần thu hồi")
+        await search_field.fill(str(user_id))
+
+        search_btn = page.get_by_role("button", name="Search", exact=False)
+        async with page.expect_response(
+            lambda r: "recover-money/requests:read" in r.url and r.request.method == "GET",
+            timeout=20000,
+        ):
+            await search_btn.click()
+        await page.wait_for_timeout(500)
+
+        rows = page.locator(".ant-table-row")
+        row_count = await rows.count()
+
+        download_btn = page.get_by_role("button", name="DOWNLOAD REPORT", exact=False)
+        await download_btn.click()
+        await page.wait_for_timeout(400)
+
+        excel_item = page.get_by_role("menuitem", name="Excel", exact=False)
+        async with page.expect_download() as download_info:
+            await excel_item.click()
+        download = await download_info.value
+        export_path = Path(tempfile.gettempdir()) / f"recovery_export_{os.getpid()}.xlsx"
+        await download.save_as(str(export_path))
+        export_file_size = export_path.stat().st_size
+
+        return {
+            "row_count": row_count,
+            "export_file_size": export_file_size,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="recovery-search_and_export",
+            debug_path=Path(__file__).resolve().parent / "_debug_recovery_export_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search_and_export(), timeout=CREATE_REQUEST_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserRecoveryError(
+            f"Timeout sau {CREATE_REQUEST_TIMEOUT_S}s khi search/export."
+        ) from e
+    except BrowserRecoveryError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserRecoveryError(f"Lỗi khi search/export qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()

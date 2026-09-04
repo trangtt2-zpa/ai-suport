@@ -1553,6 +1553,13 @@ MONEY_RECOVERY_BULK_TC_CONFIG = {
     "TC-03": {},
 }
 
+# TC-04 dùng brsvc.search_and_export() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm
+# này), giữ dict rỗng để đồng nhất pattern kiểm tra "if tc_id in ..._TC_CONFIG" giống
+# FREEZE_FILTER_TC_CONFIG.
+MONEY_RECOVERY_FILTER_TC_CONFIG = {
+    "TC-04": {},
+}
+
 # TC-01 tra theo ZALOPAY_ID (search_value=None → dùng chính user_id). TC-02 tra theo "Số giấy
 # tờ" bằng giá trị "Thông tin định danh" đã đọc được từ TC-01 (040300018544) — verify search
 # theo field KHÁC vẫn trả về đúng user đó. TC-03 tra 1 UserID không tồn tại — verify tool báo
@@ -3323,6 +3330,41 @@ REGRESSION_CASES = {
                               "lỗi automation",
                     "status": "fail",
                     "key": "upload",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-04",
+            "summary": "Filter theo UserID và Export danh sách yêu cầu thu hồi",
+            "highlight": "filter & export",
+            "pre_condition": "Không cần điều kiện đặc biệt — filter theo UserId dùng chung đã có "
+                              "ít nhất 1 yêu cầu từ các TC trước",
+            "test_data": [
+                {"label": "UserId cần thu hồi (điền vào filter)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+            ],
+            # Verify thật 2026-09-04 — xem browser_recovery.py::search_and_export(). PHÁT HIỆN
+            # QUAN TRỌNG khác brief đoán ban đầu: nút "DOWNLOAD REPORT" KHÔNG tải file ngay khi
+            # click — nó chỉ MỞ 1 dropdown chọn định dạng (Excel/PDF); phải click tiếp menu item
+            # "Excel" thì download mới thật sự trigger. Field filter dùng placeholder "Nhập user
+            # id cần thu hồi" (get_by_placeholder, không bị strict-mode violation như trang
+            # freeze-balance). Nút "Search" phải dùng exact=False (text thật bọc non-breaking
+            # space khiến exact=True không khớp dù inner_text() hiển thị đúng "Search").
+            "test_steps": [
+                {
+                    "step": "Điền UserId vào 'User ID cần thu hồi' → 'Search'",
+                    "expected": "Trả về ít nhất 1 dòng kết quả (đã có yêu cầu từ TC trước đó)",
+                    "actual": "Trả về 10 dòng kết quả (giới hạn limit=10 mặc định của request thật "
+                              "GET .../recover-money/requests:read)",
+                    "status": "pass",
+                    "key": "search",
+                },
+                {
+                    "step": "Bấm 'DOWNLOAD REPORT' → chọn định dạng 'Excel' trong dropdown mở ra → tải file thật",
+                    "expected": "File export tải về thành công, kích thước > 0 byte",
+                    "actual": "File RecallTicketsReport_Part1.xlsx tải về thành công, 29192 bytes",
+                    "status": "pass",
+                    "key": "export",
                 },
             ],
             "automated": "single",
@@ -5975,6 +6017,26 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
                     "status": "pass",
                     "actual": f"Bulk Id: {bulk_result.get('bulk_id')}, response: "
                               f"{bulk_result.get('upload_response')}",
+                },
+            },
+        }
+        return result
+
+    if tc_id in MONEY_RECOVERY_FILTER_TC_CONFIG:
+        try:
+            search_result = await brsvc.search_and_export(test_user_id)
+        except brsvc.BrowserRecoveryError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        result = {
+            "steps": {
+                "search": {
+                    "status": "pass" if search_result.get("row_count", 0) > 0 else "fail",
+                    "actual": f"Số dòng kết quả: {search_result.get('row_count')}",
+                },
+                "export": {
+                    "status": "pass" if search_result.get("export_file_size", 0) > 0 else "fail",
+                    "actual": f"Kích thước file export: {search_result.get('export_file_size')} bytes",
                 },
             },
         }

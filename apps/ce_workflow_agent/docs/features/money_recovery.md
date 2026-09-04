@@ -280,6 +280,21 @@ checklist thủ công dưới đây, chưa tự động hoá**.
 - Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
 
 
+### E. Filter / Export danh sách
+
+1. Vào danh sách yêu cầu thu hồi → filter theo **Người tạo đề nghị**, **TicketID**, **User ID
+   cần thu hồi**, **TransID**, **Số điện thoại cần thu hồi**, **Ngày tạo đề nghị** (khoảng ngày).
+2. Bấm **Search** → verify kết quả khớp điều kiện filter.
+3. Bấm **DOWNLOAD REPORT** → chọn định dạng (**Excel** hoặc **PDF**) trong dropdown mở ra →
+   verify file tải về khớp đúng filter đang áp dụng.
+
+**Verify qua browser automation thật (2026-09-04)** — xem
+`browser_recovery.py::search_and_export()`, chạy qua TC-04 ở tab Regression test: filter theo
+UserID, export file thật, verify file tải về không rỗng. Phát hiện thật khác giả định ban đầu:
+nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 dropdown chọn định dạng
+(Excel/PDF), phải chọn tiếp "Excel" thì file mới thật sự tải về.
+
+
 # Regression test
 
 ## Checklist regression — Thu hồi tiền (Recover Money)
