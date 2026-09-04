@@ -13,7 +13,10 @@ literal là chuỗi "Tạo yêu cầu" (không phải tên field tiếng Anh), f
 
 import asyncio
 import os
+import tempfile
 from pathlib import Path
+
+import openpyxl
 
 import browser_shared_session as shared_session
 import browser_trace
@@ -34,6 +37,7 @@ DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
 DEFAULT_REQUEST_TYPE_INDEX = int(os.getenv("MONEY_RECOVERY_TEST_TYPE_INDEX", "3"))
 # "User ID nhận tiền" (userTo) tự động điền sẵn giá trị mặc định NÀY và bị disabled trên UI thật
 # (verify DOM 2026-07-30, value="181203000001502") — không cần/không thể tự điền tay.
+DEFAULT_USER_TO = "181203000001502"
 # "Chứng từ đính kèm" là field bắt buộc duy nhất cần file thật — dùng CHUNG ảnh test đã có sẵn
 # cho Out-App Ticket (OUTAPP_TICKET_TEST_IMAGE_PATH) vì chỉ cần 1 file hợp lệ, không có yêu cầu
 # nội dung ảnh cụ thể.
@@ -279,5 +283,145 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         except Exception:
             pass
         raise BrowserRecoveryError(f"Lỗi khi tạo yêu cầu thu hồi qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+async def create_bulk(rows, reason=DEFAULT_DESCRIPTION):
+    """Mở/điều khiển cửa sổ thật, tạo yêu cầu thu hồi HÀNG LOẠT qua modal "Tạo thu hồi hàng
+    loạt": bấm nút toolbar "Tạo yêu cầu hàng loạt" (KHÁC "Tạo hàng loạt" — nút submit trong modal,
+    tên đảo ngược với freeze-balance's cặp "Tạo hàng loạt"(toolbar)/"Tạo"(submit)) → đọc `Bulk Id`
+    tự sinh (dạng `UFB_<timestamp>`, readonly) → tải template THẬT qua `page.expect_download()`
+    (link `<a href=".../recover-money/bulk-requests:template" download>` thật tên "Chọn để tải
+    về", scope trong `modal` để tránh dính link cùng tên khác nếu có) → đọc cột thật bằng
+    `openpyxl.load_workbook()` (KHÔNG đoán tên cột — verify DOM thật 2026-09-04, khác brief đoán
+    ban đầu (`"UserID"`/`"Số tiền đóng băng"`... của freeze, brief task này còn chưa đoán cột cụ
+    thể)): 2 sheet `"Thu hồi hàng loạt"` (data, có sẵn 1 dòng mẫu ở dòng 2:
+    `Loại yêu cầu="Xử lý giao dịch lỗi do nội bộ"`, `Bộ phần tạo yêu cầu="CS"`,
+    `Nguồn tiền cần thu hồi="MMF"`, các cột khác rỗng) + `"Trang_tính2"` (rỗng); cột thật đọc được
+    ở `sheet[1]`: `["Loại yêu cầu", "Bộ phần tạo yêu cầu", "Mã giao dịch", "UserID cần thu hồi",
+    "UserID nhận tiền", "Số tiền thu hồi", "Nguồn tiền cần thu hồi", "Mô tả chi tiết giao dịch",
+    "Chứng từ đính kèm", "Ghi chú", "Phòng ban/Merchant/Bank gây lỗi", "Ngày giao dịch"]` — LƯU Ý
+    cột thật là `"Nguồn tiền cần thu hồi"` (đã có sẵn giá trị mẫu "MMF" ở dòng 2), KHÔNG PHẢI
+    `"Loại thu hồi"` như `docs/features/money_recovery.md` mục B mô tả (drift đã biết giữa doc và
+    UI thật, không tự sửa doc field name ở đây — chỉ ghi nhận) → ghi `rows` (list[dict], mỗi dict
+    dùng ĐÚNG tên cột thật ở trên làm khoá) vào 1 file tạm bằng openpyxl, chỉ ghi đè các cột có
+    mặt trong `rows`, GIỮ NGUYÊN giá trị mẫu sẵn có ở dòng 2 cho các cột khác (vd
+    `Nguồn tiền cần thu hồi="MMF"` giữ nguyên nếu `rows` không có khoá đó) → `set_input_files()`
+    file vừa ghi vào input thật `create-bulk-request_requestDataFile` (id thật, verify DOM
+    2026-09-04; KHÔNG cần bấm nút "Chọn để tải lên" trước, set thẳng vào input ẩn vẫn kích hoạt
+    đúng onChange của antd Upload, giống freeze-balance) → điền `reason` vào textarea BẮT BUỘC
+    `create-bulk-request_reason` (field "Lý do" — CHỈ có ở modal bulk, KHÔNG có ở modal đơn lẻ,
+    đúng như brief ghi chú; field id thật KHÁC hẳn `textarea[id*="eason"]` đoán tạm trong brief) →
+    bấm nút "Tạo hàng loạt" (scope trong `modal`, `exact=True` — phân biệt với nút toolbar "Tạo
+    yêu cầu hàng loạt" mở modal, tuy 2 tên không trùng substring nhưng vẫn áp dụng exact=True theo
+    đúng bug pattern đã gặp ở `create_request()`/`create_ticket()`/freeze-balance's `create_bulk()`
+    để an toàn).
+
+    "UserID nhận tiền" là cột BẮT BUỘC theo docs mục B nhưng KHÔNG có sẵn giá trị mẫu ở dòng 2
+    (rỗng) — khác field `userTo` disabled tự điền sẵn ở modal đơn lẻ (`create_request()`). Route
+    gọi hàm này (`app.py`) truyền `DEFAULT_USER_TO` (cùng giá trị "181203000001502" đã biết từ
+    modal đơn lẻ) vào cột này qua `rows`, vì không có cách nào khác để biết 1 UserID nhận tiền hợp
+    lệ trên môi trường QC ngoài giá trị đã xác nhận hoạt động ở luồng đơn lẻ.
+
+    QUAN TRỌNG — kết quả submit THẬT (live-verify 2026-09-04): request `POST
+    .../recover-money/bulk-requests:create` bắt được qua `page.expect_response()` — xem
+    `docs/features/money_recovery.md` mục B (đoạn "Verify qua browser automation thật") và
+    `REGRESSION_CASES["money-recovery"]` TC-03 trong `app.py` cho kết quả HTTP/status thật đã ghi
+    nhận, KHÔNG fabricate "pass" nếu response thật báo lỗi.
+
+    Bọc toàn bộ trong `asyncio.wait_for(..., timeout=CREATE_REQUEST_TIMEOUT_S)` giống
+    `create_request()`."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_create_bulk():
+        await _ensure_logged_in(page)
+
+        await page.get_by_role("button", name="Tạo yêu cầu hàng loạt", exact=True).click()
+        await page.wait_for_timeout(800)
+
+        modal = page.locator(".ant-modal-content", has_text="Tạo thu hồi hàng loạt")
+
+        bulk_id_field = modal.locator('[id="create-bulk-request_bulkId"]')
+        bulk_id = (await bulk_id_field.input_value()).strip() if await bulk_id_field.count() else None
+
+        async with page.expect_download() as download_info:
+            await modal.get_by_role("link", name="Chọn để tải về", exact=True).click()
+        download = await download_info.value
+        template_path = Path(tempfile.gettempdir()) / f"recovery_bulk_template_{os.getpid()}.xlsx"
+        await download.save_as(str(template_path))
+
+        wb = openpyxl.load_workbook(str(template_path))
+        sheet = wb.worksheets[0]
+        header_row = [cell.value for cell in sheet[1]]
+
+        filled_path = Path(tempfile.gettempdir()) / f"recovery_bulk_filled_{os.getpid()}.xlsx"
+        for i, row_data in enumerate(rows, start=2):
+            for col_idx, col_name in enumerate(header_row, start=1):
+                if col_name in row_data:
+                    sheet.cell(row=i, column=col_idx, value=row_data[col_name])
+        wb.save(str(filled_path))
+
+        upload_input = modal.locator('[id="create-bulk-request_requestDataFile"]')
+        await upload_input.set_input_files(str(filled_path))
+        await page.wait_for_timeout(1200)
+
+        reason_field = modal.locator('[id="create-bulk-request_reason"]')
+        await reason_field.fill(reason)
+
+        submit_btn = modal.get_by_role("button", name="Tạo hàng loạt", exact=True)
+        await submit_btn.wait_for(state="visible", timeout=10000)
+
+        async with page.expect_response(
+            lambda r: "bulk-requests" in r.url and r.request.method == "POST",
+            timeout=20000,
+        ) as create_resp_info:
+            await submit_btn.click()
+        create_resp = await create_resp_info.value
+        try:
+            create_body = await create_resp.json()
+        except Exception:
+            create_body = await create_resp.text()
+        if not create_resp.ok:
+            raise BrowserRecoveryError(
+                f"API tạo bulk thu hồi trả lỗi: HTTP {create_resp.status}: {create_body}"
+            )
+
+        await page.wait_for_timeout(1000)
+        await _session.save_state()
+
+        return {
+            "bulk_id": bulk_id,
+            "template_columns": header_row,
+            "upload_response": create_body,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="recovery-create_bulk",
+            debug_path=Path(__file__).resolve().parent / "_debug_recovery_bulk_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create_bulk(), timeout=CREATE_REQUEST_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserRecoveryError(
+            f"Timeout sau {CREATE_REQUEST_TIMEOUT_S}s khi tạo bulk thu hồi."
+        ) from e
+    except BrowserRecoveryError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_recovery.png"), full_page=True)
+            (debug_dir / "_debug_recovery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserRecoveryError(f"Lỗi khi tạo bulk thu hồi qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()

@@ -1539,6 +1539,13 @@ MONEY_RECOVERY_TC_CONFIG = {
     "TC-02": {"trans_id": "123456789", "description": None},
 }
 
+# TC-03 dùng brsvc.create_bulk() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm này),
+# giữ dict rỗng để đồng nhất pattern kiểm tra "if tc_id in ..._TC_CONFIG" giống
+# FREEZE_BULK_TC_CONFIG.
+MONEY_RECOVERY_BULK_TC_CONFIG = {
+    "TC-03": {},
+}
+
 # TC-01 tra theo ZALOPAY_ID (search_value=None → dùng chính user_id). TC-02 tra theo "Số giấy
 # tờ" bằng giá trị "Thông tin định danh" đã đọc được từ TC-01 (040300018544) — verify search
 # theo field KHÁC vẫn trả về đúng user đó. TC-03 tra 1 UserID không tồn tại — verify tool báo
@@ -3220,6 +3227,58 @@ REGRESSION_CASES = {
                               "đã điền tay",
                     "status": "pass",
                     "key": "create",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-03",
+            "summary": "Tạo yêu cầu thu hồi hàng loạt (bulk) qua upload Excel",
+            "highlight": "bulk upload",
+            "pre_condition": "Không cần điều kiện đặc biệt — tự tải template thật, tự điền 1 "
+                              "dòng test data, tự upload lại",
+            "test_data": [
+                {"label": "UserId cần thu hồi (điền vào cột template)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền (điền vào cột template)", "value": "brsvc.DEFAULT_USER_TO (181203000001502, dùng chung giá trị đã xác nhận ở modal đơn lẻ — cột này không có sẵn giá trị mẫu trong template)"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tự động - CE Agent regression"},
+                {"label": "Lý do (field modal, bắt buộc, khác cột 'Mô tả chi tiết giao dịch' trong file)", "value": "Test tự động - CE Agent regression"},
+            ],
+            # Verify thật 2026-09-04: tải template/đọc cột thật bằng openpyxl/điền/upload file
+            # đều hoạt động đúng — cột thật đọc được: "Loại yêu cầu", "Bộ phần tạo yêu cầu", "Mã
+            # giao dịch", "UserID cần thu hồi", "UserID nhận tiền", "Số tiền thu hồi", "Nguồn tiền
+            # cần thu hồi", "Mô tả chi tiết giao dịch", "Chứng từ đính kèm", "Ghi chú", "Phòng
+            # ban/Merchant/Bank gây lỗi", "Ngày giao dịch" (KHÁC "Loại thu hồi" mà
+            # docs/features/money_recovery.md mục B mô tả — cột thật tên "Nguồn tiền cần thu
+            # hồi", đã có sẵn giá trị mẫu "MMF"). Request thật POST
+            # .../recover-money/bulk-requests:create LUÔN trả HTTP 500 "Failed to upload evidence
+            # files" — đã thử lặp lại 3 biến thể: (1) file template gốc không sửa gì, (2) file đã
+            # điền test data qua openpyxl, (3) có đính kèm thêm "Chứng từ đính kèm" ở modal — CẢ 3
+            # đều lỗi giống hệt nhau. Kết luận: bug/giới hạn phía backend hoặc môi trường QC của
+            # riêng endpoint bulk-requests:create tại thời điểm verify, KHÔNG phải lỗi automation
+            # — xem docstring brsvc.create_bulk() cho chi tiết.
+            "test_steps": [
+                {
+                    "step": "Bấm 'Tạo yêu cầu hàng loạt' → tải template thật → đọc cột thật bằng openpyxl",
+                    "expected": "Tải được template, đọc được danh sách cột thật",
+                    "actual": "Tải được template thật, đọc đúng 12 cột qua openpyxl: Loại yêu "
+                              "cầu, Bộ phần tạo yêu cầu, Mã giao dịch, UserID cần thu hồi, UserID "
+                              "nhận tiền, Số tiền thu hồi, Nguồn tiền cần thu hồi, Mô tả chi tiết "
+                              "giao dịch, Chứng từ đính kèm, Ghi chú, Phòng ban/Merchant/Bank gây "
+                              "lỗi, Ngày giao dịch",
+                    "status": "pass",
+                    "key": "download_template",
+                },
+                {
+                    "step": "Điền 1 dòng test data đúng cột thật → upload lại → điền Lý do → 'Tạo hàng loạt'",
+                    "expected": "Hệ thống nhận file, xử lý dòng test data không lỗi format",
+                    "actual": "API POST .../recover-money/bulk-requests:create trả HTTP 500 "
+                              "\"Failed to upload evidence files\" — lặp lại giống hệt ở cả 3 "
+                              "biến thể file test (gốc/đã điền/có đính kèm chứng từ) — bug backend "
+                              "thật ở môi trường QC tại thời điểm verify (2026-09-04), không phải "
+                              "lỗi automation",
+                    "status": "fail",
+                    "key": "upload",
                 },
             ],
             "automated": "single",
@@ -5821,10 +5880,45 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
 # yêu cầu (status INIT), KHÔNG tự động hoá phê duyệt đa cấp (cần nhiều role khác nhau).
 @app.post("/features/money-recovery/regression/{tc_id}/run")
 async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_login)):
+    test_user_id = _require_test_user_id()
+
+    if tc_id in MONEY_RECOVERY_BULK_TC_CONFIG:
+        # Tên cột PHẢI khớp đúng header_row thật đọc được từ template (verify sống 2026-09-04,
+        # xem brsvc.create_bulk() docstring) — cột thật là "UserID cần thu hồi"/"UserID nhận
+        # tiền"/"Số tiền thu hồi"/"Mô tả chi tiết giao dịch", KHÔNG phải "UserID"/"Số tiền đóng
+        # băng" như đoán ban đầu trong brief. "UserID nhận tiền" bắt buộc và không có sẵn giá trị
+        # mẫu trong template (khác field userTo tự điền sẵn ở modal đơn lẻ) nên phải truyền
+        # DEFAULT_USER_TO tường minh.
+        test_data_rows = [{
+            "UserID cần thu hồi": test_user_id,
+            "UserID nhận tiền": brsvc.DEFAULT_USER_TO,
+            "Số tiền thu hồi": brsvc.DEFAULT_AMOUNT,
+            "Mô tả chi tiết giao dịch": brsvc.DEFAULT_DESCRIPTION,
+        }]
+        try:
+            bulk_result = await brsvc.create_bulk(test_data_rows)
+        except brsvc.BrowserRecoveryError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        result = {
+            "bulk_id": bulk_result.get("bulk_id"),
+            "steps": {
+                "download_template": {
+                    "status": "pass" if bulk_result.get("template_columns") else "fail",
+                    "actual": f"Cột template thật: {bulk_result.get('template_columns')}",
+                },
+                "upload": {
+                    "status": "pass",
+                    "actual": f"Bulk Id: {bulk_result.get('bulk_id')}, response: "
+                              f"{bulk_result.get('upload_response')}",
+                },
+            },
+        }
+        return result
+
     cfg = MONEY_RECOVERY_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
-    test_user_id = _require_test_user_id()
     try:
         result = await brsvc.create_request(test_user_id, trans_id=cfg["trans_id"], description=cfg["description"])
     except brsvc.BrowserRecoveryError as e:

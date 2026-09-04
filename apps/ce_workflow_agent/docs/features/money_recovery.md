@@ -215,6 +215,19 @@ A2 cho khớp UI thật.
 3. Điền danh sách theo template — chỉ đọc **sheet đầu tiên**. Các cột: Loại yêu cầu, Bộ phận yêu cầu, Mã giao dịch (không bắt buộc); **UserID cần thu hồi**, **UserID nhận tiền**, **Số tiền thu hồi**, **Loại thu hồi**, **Mô tả chi tiết giao dịch** (map field `reason`) — **bắt buộc**; Chứng từ đi kèm, Ghi chú, Phòng ban/Merchant gây lỗi, Ngày giao dịch — không bắt buộc.
 4. Submit → kỳ vọng: hệ thống báo đã gửi file, **kết quả phản hồi qua email** (danh sách upload + trạng thái thành công/thất bại + `ticketId` nếu thành công hoặc trạng thái xử lý nếu thất bại, verify thực tế field trả về là trạng thái hay mã lỗi cụ thể) — **dòng lỗi không chặn các dòng còn lại xử lý tiếp**. *(PRD từng ghi nhận cột "Loại thu hồi" trong file bulk chưa được implement ở sprint 12B — cần verify hiện tại field này đã hoạt động đúng hay chưa.)*
 
+**Verify qua browser automation thật (2026-09-04)** — xem `browser_recovery.py::create_bulk()`,
+chạy qua TC-03 ở tab Regression test: tool tự tải template thật, đọc đúng cột bằng `openpyxl`,
+điền 1 dòng test data, upload lại — không cần chuẩn bị file mẫu tay. Cột template thật đọc được:
+`Loại yêu cầu`, `Bộ phần tạo yêu cầu`, `Mã giao dịch`, `UserID cần thu hồi`, `UserID nhận tiền`,
+`Số tiền thu hồi`, `Nguồn tiền cần thu hồi`, `Mô tả chi tiết giao dịch`, `Chứng từ đính kèm`,
+`Ghi chú`, `Phòng ban/Merchant/Bank gây lỗi`, `Ngày giao dịch` — cột thứ 7 tên thật là **"Nguồn
+tiền cần thu hồi"** (đã có sẵn giá trị mẫu "MMF"), KHÁC tên **"Loại thu hồi"** ghi ở mục B phía
+trên (drift đã biết giữa doc và UI thật, chưa sửa lại tên cột ở đây vì ngoài phạm vi task). Phần
+tải template/đọc cột/điền/upload file đều xác nhận hoạt động đúng; giới hạn đã biết (không phải
+lỗi automation): request thật `bulk-requests:create` luôn trả HTTP 500 "Failed to upload evidence
+files" ở môi trường QC tại thời điểm verify (đã thử cả file gốc không sửa, file đã điền test data,
+có/không đính kèm "Chứng từ đính kèm" ở modal — cả 3 biến thể đều lỗi giống nhau) — xem docstring
+`create_bulk()` cho chi tiết.
 
 ### C. Approve / Reject (đơn lẻ) — liên hệ với Freeze Balance
 
