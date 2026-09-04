@@ -152,6 +152,16 @@ modal đóng.
    - Kỳ vọng: nếu số dư ví < số tiền phong tỏa mà chọn "phong tỏa số dư ví" (không phải âm) → báo lỗi dòng đó.
 5. Sau khi xử lý xong → popup kết quả tạo yêu cầu hiển thị, đồng thời gửi **file kết quả qua email** (theo format file gốc + cột kết quả: thành công/thất bại + mã lỗi kèm tên service).
 
+**Verify qua browser automation thật (2026-09-04)** — xem `browser_freeze.py::create_bulk()`,
+chạy qua TC-04 ở tab Regression test: tool tự tải template thật, đọc đúng cột bằng `openpyxl`,
+điền 1 dòng test data, upload lại — không cần chuẩn bị file mẫu tay. Cột template thật đọc được:
+`User ID`, `Số tiền yêu cầu`, `Đóng băng trong(ngày)`, `Loại yêu cầu`, `Nguồn tiếp nhận`, `Lý
+do`, `Mô tả chi tiết`, `Gửi zms khi phong toả`, `Gửi zms khi mở phong toả`. Phần tải
+template/đọc cột/điền/upload file đều xác nhận hoạt động đúng; giới hạn đã biết (không phải lỗi
+automation): request thật `bulk-ticket:create` luôn trả HTTP 500 "Failed to upload file" ở môi
+trường QC tại thời điểm verify (đã thử cả file gốc không sửa lẫn file đã điền, có/không đính kèm
+chứng từ, đều lỗi giống nhau) — xem docstring `create_bulk()` cho chi tiết.
+
 ### C. Mở phong tỏa & Duyệt mở phong tỏa
 
 **Đã tự động hoá (TC-03, xem mục A phía trên)** — checklist thủ công dưới đây vẫn áp dụng đầy đủ

@@ -1525,6 +1525,12 @@ FREEZE_UNFREEZE_TC_CONFIG = {
     "TC-03": {"amount": bfsvc.DEFAULT_AMOUNT},
 }
 
+# TC-04 dùng bfsvc.create_bulk() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm này),
+# giữ dict rỗng để đồng nhất pattern kiểm tra "if tc_id in ..._TC_CONFIG" với 2 config phía trên.
+FREEZE_BULK_TC_CONFIG = {
+    "TC-04": {},
+}
+
 # TC-01 điền description tay như cũ. TC-02 truyền trans_id + description=None để QUAN SÁT hành
 # vi tự điền "Diễn giải" mà docs/features/money_recovery.md mô tả, không tự điền tay — xem
 # browser_recovery.py create_request().
@@ -3073,6 +3079,54 @@ REGRESSION_CASES = {
                               "khoản CS, không cần đổi role)",
                     "status": "pass",
                     "key": "approve",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-04",
+            "summary": "Tạo yêu cầu phong tỏa hàng loạt (bulk) qua upload Excel",
+            "highlight": "bulk upload",
+            "pre_condition": "Không cần điều kiện đặc biệt — tự tải template thật, tự điền 1 "
+                              "dòng test data, tự upload lại",
+            "test_data": [
+                {"label": "UserId (điền vào cột template)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "Số tiền đóng băng", "value": "FREEZE_BALANCE_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Loại phong toả (áp dụng cả batch)", "value": "Chỉ phong toả số dư ví"},
+            ],
+            # Verify thật 2026-09-04 (chạy trực tiếp bfsvc.create_bulk() qua script debug, rồi
+            # qua route /features/freeze-balance/regression/TC-04/run). Cột template THẬT đọc
+            # được bằng openpyxl (KHÁC tên cột đoán ban đầu trong kế hoạch): "User ID", "Số tiền
+            # yêu cầu", "Đóng băng trong(ngày)", "Loại yêu cầu", "Nguồn tiếp nhận", "Lý do", "Mô
+            # tả chi tiết", "Gửi zms khi phong toả", "Gửi zms khi mở phong toả". Phần tải
+            # template/đọc cột/điền/upload file đều hoạt động đúng (browser nhận file, hiển thị
+            # tên file đã đính kèm, Bulk Id tự sinh dạng FBT_...). GIỚI HẠN ĐÃ BIẾT (không phải
+            # lỗi automation): request thật POST .../freeze-balance/bulk-ticket:create LUÔN trả
+            # HTTP 500 "Failed to upload file" ở môi trường QC tại thời điểm verify — đã thử lặp
+            # lại với file gốc không sửa, file đã điền dữ liệu, có/không đính kèm chứng từ, đều
+            # lỗi giống hệt nhau kèm toast UI thật "Lỗi — Tạo ticket hàng loạt chưa thành công" —
+            # xem browser_freeze.py::create_bulk() docstring cho chi tiết đầy đủ.
+            "test_steps": [
+                {
+                    "step": "Bấm 'Tạo hàng loạt' → tải template thật → đọc cột thật bằng openpyxl",
+                    "expected": "Tải được template, đọc được danh sách cột thật",
+                    "actual": "Tải template thành công, đọc đúng 9 cột thật: User ID, Số tiền "
+                              "yêu cầu, Đóng băng trong(ngày), Loại yêu cầu, Nguồn tiếp nhận, Lý "
+                              "do, Mô tả chi tiết, Gửi zms khi phong toả, Gửi zms khi mở phong toả",
+                    "status": "pass",
+                    "key": "download_template",
+                },
+                {
+                    "step": "Điền 1 dòng test data đúng cột thật → upload lại → chọn Loại phong toả → 'Tạo'",
+                    "expected": "Hệ thống nhận file, xử lý dòng test data không lỗi format",
+                    "actual": "Browser tự động điền/upload file đúng quy trình (Bulk Id tự sinh, "
+                              "file đính kèm hiển thị đúng) nhưng API thật trả lỗi HTTP 500 "
+                              "'Failed to upload file' — đã thử cả file gốc không sửa lẫn file đã "
+                              "điền, có/không đính kèm chứng từ, đều lỗi giống nhau → lỗi/giới "
+                              "hạn phía backend hoặc môi trường QC hiện tại của endpoint "
+                              "bulk-ticket:create, không phải lỗi automation ở đây.",
+                    "status": "fail",
+                    "key": "upload",
                 },
             ],
             "automated": "single",
@@ -5648,6 +5702,35 @@ async def browser_close_now(user: str = Depends(require_login)):
 @app.post("/features/freeze-balance/regression/{tc_id}/run")
 async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_login)):
     test_user_id = _require_test_user_id()
+
+    if tc_id in FREEZE_BULK_TC_CONFIG:
+        # Tên cột PHẢI khớp đúng header_row thật đọc được từ template (verify sống 2026-09-04,
+        # xem bfsvc.create_bulk() docstring) — KHÔNG phải "UserID"/"Số tiền đóng băng" như đoán
+        # ban đầu trong kế hoạch.
+        test_data_rows = [{
+            "User ID": test_user_id,
+            "Số tiền yêu cầu": bfsvc.DEFAULT_AMOUNT,
+        }]
+        try:
+            bulk_result = await bfsvc.create_bulk(test_data_rows)
+        except bfsvc.BrowserFreezeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        result = {
+            "bulk_id": bulk_result.get("bulk_id"),
+            "steps": {
+                "download_template": {
+                    "status": "pass" if bulk_result.get("template_columns") else "fail",
+                    "actual": f"Cột template thật: {bulk_result.get('template_columns')}",
+                },
+                "upload": {
+                    "status": "pass",
+                    "actual": f"Bulk Id: {bulk_result.get('bulk_id')}, response: "
+                              f"{bulk_result.get('upload_response')}",
+                },
+            },
+        }
+        return result
 
     if tc_id in FREEZE_UNFREEZE_TC_CONFIG:
         cfg = FREEZE_UNFREEZE_TC_CONFIG[tc_id]

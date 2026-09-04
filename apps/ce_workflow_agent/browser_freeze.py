@@ -12,7 +12,10 @@ và control không phải sibling trực tiếp trong DOM antd.
 
 import asyncio
 import os
+import tempfile
 from pathlib import Path
+
+import openpyxl
 
 import browser_shared_session as shared_session
 import browser_trace
@@ -394,5 +397,163 @@ async def unfreeze_and_approve(request_id, reason=DEFAULT_DESCRIPTION):
         except Exception:
             pass
         raise BrowserFreezeError(f"Lỗi khi mở/duyệt phong tỏa qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+async def _select_bulk_blockade_type(page, modal, label):
+    """Chọn giá trị `label` ở dropdown "Loại phong toả" trong modal "Tạo yêu cầu phong toả hàng
+    loạt" — field id thật `bulkFreezeTicketForm_blockadeType` (verify DOM 2026-09-04), KHÁC hẳn
+    id `blockadeType` dùng ở modal tạo đơn lẻ (`create_ticket()`), nên không tái sử dụng được
+    `_select_by_index()` nguyên trạng cho field này (khác form, khác id).
+
+    QUAN TRỌNG (verify thật 2026-09-04, hành vi KHÁC `_select_by_index()`): bấm chọn 1 option antd
+    Select tự đóng dropdown đó ngay, KHÔNG cần thêm phím Escape như `_select_by_index()` vẫn làm
+    ở modal đơn lẻ. Ở modal bulk NÀY, bấm thêm Escape sau khi dropdown đã tự đóng sẽ đóng LUÔN CẢ
+    modal (khác hẳn modal đơn lẻ, nơi Escape chỉ đóng dropdown) — lỗi thật gặp lúc verify, làm mất
+    hết Bulk Id/file đã upload phải làm lại từ đầu. Vì vậy hàm này KHÔNG gọi `keyboard.press`
+    Escape ở cuối."""
+    await modal.locator('[id="bulkFreezeTicketForm_blockadeType"]').click(force=True)
+    await page.wait_for_timeout(400)
+    options = page.locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+    )
+    await options.first.wait_for(state="visible", timeout=10000)
+    await options.filter(has_text=label).first.click(force=True)
+    await page.wait_for_timeout(200)
+
+
+async def create_bulk(rows, blockade_type_label="Chỉ phong toả số dư ví"):
+    """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu phong tỏa HÀNG LOẠT qua modal "Tạo yêu cầu phong
+    toả hàng loạt": bấm nút "Tạo hàng loạt" (nút toolbar, KHÁC "Tạo yêu cầu" của modal đơn lẻ) →
+    đọc `Bulk Id` tự sinh (dạng `FBT_...`, readonly) → tải template THẬT qua
+    `page.expect_download()` (link `<a>` thật tên "Chọn để tải về", KHÔNG phải nút JS — verify
+    DOM 2026-09-04: có tới 3 form ẩn khác nhau cùng mang chữ "Chọn để tải về" y hệt trong DOM
+    cùng lúc, get_by_text không scope theo modal sẽ dính strict-mode violation, PHẢI scope qua
+    locator `modal` riêng của form bulk) → đọc cột thật bằng `openpyxl.load_workbook()` (KHÔNG
+    đoán tên cột — verify thật: 2 sheet `"Freeze Balance"` (data, có sẵn 1 dòng ví dụ ở dòng 2 từ
+    lần dùng trước) + `"ENUM"` (rỗng ở lần verify này); cột thật đọc được ở `sheet[1]`:
+    `["User ID", "Số tiền yêu cầu", "Đóng băng trong(ngày)", "Loại yêu cầu", "Nguồn tiếp nhận",
+    "Lý do", "Mô tả chi tiết", "Gửi zms khi phong toả", "Gửi zms khi mở phong toả"]` — KHÁC hẳn
+    tên cột đoán ban đầu trong brief (`"UserID"`/`"Số tiền đóng băng"`)) → ghi `rows` (list[dict],
+    mỗi dict dùng ĐÚNG tên cột thật ở trên làm khoá) vào 1 file tạm bằng openpyxl, chỉ ghi đè các
+    cột có mặt trong `rows`, GIỮ NGUYÊN giá trị mẫu sẵn có ở các cột khác của template (các cột
+    "Loại yêu cầu"/"Nguồn tiếp nhận"/"Lý do" trong file thật là ID tham chiếu bảng
+    `Type`/`Department`/`Reason` thật — KHÁC hẳn index 0-based dùng ở dropdown modal đơn lẻ —
+    không tự đoán giá trị, cứ giữ nguyên mẫu có sẵn từ template) → `set_input_files()` file vừa
+    ghi vào input thật `bulkFreezeTicketForm_requestDataFile` (id thật, verify DOM 2026-09-04;
+    KHÔNG cần bấm nút "Chọn để tải lên" trước — set thẳng vào input ẩn vẫn kích hoạt đúng onChange
+    của antd Upload) → chọn `blockade_type_label` ở dropdown `bulkFreezeTicketForm_blockadeType`
+    (id thật, KHÁC id `blockadeType` của modal đơn lẻ — xem `_select_bulk_blockade_type()`) → bấm
+    nút "Tạo" (scope trong `modal`, KHÔNG dùng `page.get_by_role` không scope vì trùng chữ "Tạo"
+    với 2 nút toolbar "Tạo hàng loạt"/"Tạo yêu cầu").
+
+    QUAN TRỌNG — GIỚI HẠN ĐÃ BIẾT (live-verify 2026-09-04, KHÔNG PHẢI lỗi automation): request
+    thật `POST .../freeze-balance/bulk-ticket:create` bắt được qua `page.expect_response()`
+    LUÔN LUÔN trả về **HTTP 500, body text thuần "Failed to upload file"** (không phải JSON) ở
+    môi trường QC tại thời điểm verify — đã thử LẶP LẠI với: (1) file template gốc tải về KHÔNG
+    sửa gì; (2) file đã điền `rows` qua openpyxl; (3) có/không đính kèm thêm "Chứng từ đính kèm"
+    (`bulkFreezeTicketForm_attachment`); (4) chọn tường minh lại "Loại phong toả" dù giá trị mặc
+    định đã đúng — CẢ 4 biến thể đều lỗi giống hệt nhau, kèm toast UI thật "Lỗi — Tạo ticket hàng
+    loạt chưa thành công". Kết luận: đây là lỗi/giới hạn phía backend hoặc môi trường QC của
+    riêng endpoint `bulk-ticket:create` tại thời điểm verify, KHÔNG phải do nội dung file hay
+    logic automation ở đây — phần tải template thật + đọc cột thật bằng openpyxl + điền + upload
+    file đều xác nhận hoạt động đúng (browser nhận file, hiển thị tên file đã đính kèm, Bulk Id
+    tự sinh đúng). Hàm này vẫn raise `BrowserFreezeError` với message gốc (status + body thật,
+    không giả định JSON) khi response lỗi, để nếu backend được sửa sau này, hàm vẫn hoạt động
+    đúng mà không cần sửa lại logic bắt lỗi.
+
+    Bọc toàn bộ trong `asyncio.wait_for(..., timeout=CREATE_TICKET_TIMEOUT_S)` giống
+    `create_ticket()`."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_create_bulk():
+        await _ensure_logged_in(page)
+
+        await page.get_by_role("button", name="Tạo hàng loạt", exact=True).click()
+        await page.wait_for_timeout(800)
+
+        modal = page.locator(".ant-modal-content", has_text="Tạo yêu cầu phong toả hàng loạt")
+
+        bulk_id_field = modal.locator('[id="bulkFreezeTicketForm_bulkId"]')
+        bulk_id = (await bulk_id_field.input_value()).strip() if await bulk_id_field.count() else None
+
+        async with page.expect_download() as download_info:
+            await modal.get_by_role("link", name="Chọn để tải về", exact=True).click()
+        download = await download_info.value
+        template_path = Path(tempfile.gettempdir()) / f"freeze_bulk_template_{os.getpid()}.xlsx"
+        await download.save_as(str(template_path))
+
+        wb = openpyxl.load_workbook(str(template_path))
+        sheet = wb.worksheets[0]
+        header_row = [cell.value for cell in sheet[1]]
+
+        filled_path = Path(tempfile.gettempdir()) / f"freeze_bulk_filled_{os.getpid()}.xlsx"
+        for i, row_data in enumerate(rows, start=2):
+            for col_idx, col_name in enumerate(header_row, start=1):
+                if col_name in row_data:
+                    sheet.cell(row=i, column=col_idx, value=row_data[col_name])
+        wb.save(str(filled_path))
+
+        upload_input = modal.locator('[id="bulkFreezeTicketForm_requestDataFile"]')
+        await upload_input.set_input_files(str(filled_path))
+        await page.wait_for_timeout(1200)
+
+        await _select_bulk_blockade_type(page, modal, blockade_type_label)
+
+        submit_btn = modal.get_by_role("button", name="Tạo", exact=True)
+        await submit_btn.wait_for(state="visible", timeout=10000)
+
+        async with page.expect_response(
+            lambda r: "bulk-ticket:create" in r.url and r.request.method == "POST",
+            timeout=20000,
+        ) as create_resp_info:
+            await submit_btn.click()
+        create_resp = await create_resp_info.value
+        try:
+            create_body = await create_resp.json()
+        except Exception:
+            create_body = await create_resp.text()
+        if not create_resp.ok:
+            raise BrowserFreezeError(
+                f"API tạo bulk phong tỏa trả lỗi: HTTP {create_resp.status}: {create_body}"
+            )
+
+        await page.wait_for_timeout(1000)
+        await _session.save_state()
+
+        return {
+            "bulk_id": bulk_id,
+            "template_columns": header_row,
+            "upload_response": create_body,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="freeze-create_bulk",
+            debug_path=Path(__file__).resolve().parent / "_debug_freeze_bulk_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_create_bulk(), timeout=CREATE_TICKET_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_freeze.png"), full_page=True)
+            (debug_dir / "_debug_freeze.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserFreezeError(
+            f"Timeout sau {CREATE_TICKET_TIMEOUT_S}s khi tạo bulk phong tỏa."
+        ) from e
+    except BrowserFreezeError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_freeze.png"), full_page=True)
+            (debug_dir / "_debug_freeze.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserFreezeError(f"Lỗi khi tạo bulk phong tỏa qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()

@@ -5,3 +5,4 @@ python-multipart>=0.0.9
 itsdangerous>=2.1
 markdown>=3.6
 playwright>=1.40
+openpyxl>=3.1
