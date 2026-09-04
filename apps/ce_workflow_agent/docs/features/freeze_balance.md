@@ -197,12 +197,12 @@ không rỗng.
 
 Chạy lại khi có thay đổi ở `owl-freeze-balance`, `cxm-transaction`, hoặc `zas-blockade` (kể cả thay đổi phục vụ **Thu hồi tiền**, vì 2 nghiệp vụ dùng chung `cxm-transaction` và liên hệ trực tiếp với nhau).
 
-- **Tạo/mở phong tỏa đơn lẻ**: validate phong tỏa dương/âm theo đúng số dư hiện tại — không bị lệch ngưỡng sau khi sửa logic tính số dư hoặc gọi `user-asset`.
-- **Bulk phong tỏa/mở phong tỏa**: 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
+- **Tạo/mở phong tỏa đơn lẻ** (TC-01 tạo dương, TC-02 tạo âm, TC-03 mở & duyệt — đã tự động hoá): validate phong tỏa dương/âm theo đúng số dư hiện tại — không bị lệch ngưỡng sau khi sửa logic tính số dư hoặc gọi `user-asset`.
+- **Bulk phong tỏa/mở phong tỏa** (TC-04 — đã tự động hoá, hiện đang fail do bug backend HTTP 500 "Failed to upload file" ở `bulk-ticket:create`, không phải lỗi automation): 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
 - **Duyệt mở phong tỏa**: trạng thái ticket vẫn chuyển đúng thứ tự Chờ phong tỏa → Đã phong tỏa → Chờ mở phong tỏa → Đã mở/Từ chối.
 - **ZMS thông báo**: vẫn gửi đúng thời điểm đã chọn (khi phong tỏa/khi mở phong tỏa), không gửi trùng/thiếu sau khi refactor `owl-notification`.
 - **Liên hệ với Thu hồi tiền**: khi ticket phong tỏa đang bị 1 ticket thu hồi tham chiếu (`recallUnfreezeBalance`) — verify sửa Freeze Balance không làm sai luồng "mở toàn bộ → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch" phía Thu hồi tiền (xem [[money_recovery]]).
-- **Filter/Export**: filter theo mã định danh/RequestID/trạng thái/thời gian và export vẫn khớp đúng dữ liệu như trước, không bị lệch khi thêm cột/field mới vào bảng `freezeRequest`.
+- **Filter/Export** (TC-05 — đã tự động hoá): filter theo mã định danh/RequestID/trạng thái/thời gian và export vẫn khớp đúng dữ liệu như trước, không bị lệch khi thêm cột/field mới vào bảng `freezeRequest`.
 
 # Nguồn tài liệu
 

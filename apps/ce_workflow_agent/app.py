@@ -3053,6 +3053,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-03",
+            "verified": "2026-09-04",
             "summary": "Mở phong tỏa & Duyệt mở phong tỏa thành công (cùng 1 tài khoản CS)",
             "highlight": "mở phong tỏa & duyệt",
             "pre_condition": "Tự tạo 1 ticket phong tỏa dương mới (qua create_ticket(), cùng "
@@ -3106,6 +3107,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-04",
+            "verified": "2026-09-04",
             "summary": "Tạo yêu cầu phong tỏa hàng loạt (bulk) qua upload Excel",
             "highlight": "bulk upload",
             "pre_condition": "Không cần điều kiện đặc biệt — tự tải template thật, tự điền 1 "
@@ -3154,6 +3156,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-05",
+            "verified": "2026-09-04",
             "summary": "Filter theo UserID và Export danh sách ticket phong tỏa",
             "highlight": "filter & export",
             "pre_condition": "Không cần điều kiện đặc biệt — filter theo UserId dùng chung đã có "
@@ -3284,6 +3287,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-03",
+            "verified": "2026-09-04",
             "summary": "Tạo yêu cầu thu hồi hàng loạt (bulk) qua upload Excel",
             "highlight": "bulk upload",
             "pre_condition": "Không cần điều kiện đặc biệt — tự tải template thật, tự điền 1 "
@@ -3336,6 +3340,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-04",
+            "verified": "2026-09-04",
             "summary": "Filter theo UserID và Export danh sách yêu cầu thu hồi",
             "highlight": "filter & export",
             "pre_condition": "Không cần điều kiện đặc biệt — filter theo UserId dùng chung đã có "
@@ -5868,6 +5873,8 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
                     "status": "pass" if bulk_result.get("template_columns") else "fail",
                     "actual": f"Cột template thật: {bulk_result.get('template_columns')}",
                 },
+                # TODO: khi backend bulk-*:create được fix (hiện luôn trả HTTP 500), verify thêm nội dung
+                # response body thật (không chỉ dựa vào không raise exception) trước khi tin "pass".
                 "upload": {
                     "status": "pass",
                     "actual": f"Bulk Id: {bulk_result.get('bulk_id')}, response: "
@@ -5881,7 +5888,7 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
         cfg = FREEZE_UNFREEZE_TC_CONFIG[tc_id]
         try:
             create_result = await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
-            request_id = (create_result.get("response") or {}).get("blockade_dto", {}).get("request_id")
+            request_id = ((create_result.get("response") or {}).get("blockade_dto") or {}).get("request_id")
             if not request_id:
                 raise HTTPException(
                     status_code=400,
@@ -6013,6 +6020,8 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
                     "status": "pass" if bulk_result.get("template_columns") else "fail",
                     "actual": f"Cột template thật: {bulk_result.get('template_columns')}",
                 },
+                # TODO: khi backend bulk-*:create được fix (hiện luôn trả HTTP 500), verify thêm nội dung
+                # response body thật (không chỉ dựa vào không raise exception) trước khi tin "pass".
                 "upload": {
                     "status": "pass",
                     "actual": f"Bulk Id: {bulk_result.get('bulk_id')}, response: "

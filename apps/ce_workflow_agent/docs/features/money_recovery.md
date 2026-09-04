@@ -270,16 +270,6 @@ checklist thủ công dưới đây, chưa tự động hoá**.
 **Chưa tự động hoá** — cần tài khoản có role phê duyệt phù hợp (xem ghi chú mục C).
 
 
-### Case cần lưu ý khi test
-
-
-- Chọn đúng `RecallType` theo tình huống — nhầm loại có thể ảnh hưởng tới workflow phê duyệt và báo cáo.
-- Luồng "thu hồi thiếu tiền" (số tiền thực tế < số tiền cần thu hồi) là luồng phức tạp nhất — cần test kỹ cả 2 nhánh (mở toàn bộ + phong tỏa lại phần chênh lệch).
-- Rollback khi recall fail — đảm bảo không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
-- Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
-- Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
-
-
 ### E. Filter / Export danh sách
 
 1. Vào danh sách yêu cầu thu hồi → filter theo **Người tạo đề nghị**, **TicketID**, **User ID
@@ -295,19 +285,32 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 (Excel/PDF), phải chọn tiếp "Excel" thì file mới thật sự tải về.
 
 
+### Case cần lưu ý khi test
+
+
+- Chọn đúng `RecallType` theo tình huống — nhầm loại có thể ảnh hưởng tới workflow phê duyệt và báo cáo.
+- Luồng "thu hồi thiếu tiền" (số tiền thực tế < số tiền cần thu hồi) là luồng phức tạp nhất — cần test kỹ cả 2 nhánh (mở toàn bộ + phong tỏa lại phần chênh lệch).
+- Rollback khi recall fail — đảm bảo không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
+- Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
+- Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
+
+
 # Regression test
 
 ## Checklist regression — Thu hồi tiền (Recover Money)
 
 Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
 
+- **Tạo yêu cầu thu hồi đơn lẻ** (TC-01, TC-02 — đã tự động hoá): field bắt buộc/autofill (UserID nhận tiền, Diễn giải theo TransID) không đổi hành vi, ticket vẫn sinh đúng ở status `INIT`.
 - **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
 - **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.
 - **Rollback khi recall fail**: kết quả ≠ `SUCCESS` vẫn tự động phong tỏa lại lệnh gỡ phong tỏa trước đó, không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
 - **Bulk approve**: gặp lỗi vẫn dừng đúng các ticket tiếp theo trong cùng batch + bắn alert MS Teams, không âm thầm tiếp tục xử lý sau lỗi.
+- **Tạo yêu cầu hàng loạt (bulk)** (TC-03 — đã tự động hoá, hiện đang fail do bug backend HTTP 500 "Failed to upload evidence files" ở `bulk-requests:create`, không phải lỗi automation).
 - **HMAC-SHA256** cho `owl-regain-middleware` (`create-order`, `submit-trans`...) vẫn bị từ chối đúng khi chữ ký sai/`reqDate` hết hạn — verify không bị nới lỏng khi thêm luồng gọi mới (ví dụ `compact-submit-regain-no-trans`).
 - **Phân quyền theo cấp phê duyệt** (trưởng bộ phận → ... → CEO): user vẫn chỉ thấy/xử lý được đúng ticket ở bước phê duyệt tương ứng với role của mình.
 - **Fraud log lên Risk Platform (Helios) + Freshdesk**: vẫn ghi note đúng ticket khi recall liên quan gian lận, không bị bỏ sót sau khi refactor.
+- **Filter/Export** (TC-04 — đã tự động hoá): filter theo Người tạo đề nghị/TicketID/UserID/TransID/SĐT/ngày tạo và export (Excel/PDF) vẫn khớp đúng dữ liệu đang áp dụng.
 
 # Nguồn tài liệu
 
