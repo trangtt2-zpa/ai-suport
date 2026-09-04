@@ -1518,6 +1518,13 @@ FREEZE_TC_CONFIG = {
     "TC-02": {"amount": "999999999999"},
 }
 
+# TC-03 tái sử dụng create_ticket() (TC-01's amount nhỏ) để có 1 ticket phong tỏa DƯƠNG thật, rồi
+# gọi unfreeze_and_approve() ngay trên ticket đó — verify sống 2026-09-04: cùng 1 tài khoản CS
+# làm được cả 2 bước, không cần đổi role.
+FREEZE_UNFREEZE_TC_CONFIG = {
+    "TC-03": {"amount": bfsvc.DEFAULT_AMOUNT},
+}
+
 # TC-01 điền description tay như cũ. TC-02 truyền trans_id + description=None để QUAN SÁT hành
 # vi tự điền "Diễn giải" mà docs/features/money_recovery.md mô tả, không tự điền tay — xem
 # browser_recovery.py create_request().
@@ -3013,6 +3020,60 @@ REGRESSION_CASES = {
                               "26073112555009350000",
                     "status": "pass",
                     "key": "create",
+                },
+            ],
+            "automated": "single",
+        },
+        {
+            "id": "TC-03",
+            "summary": "Mở phong tỏa & Duyệt mở phong tỏa thành công (cùng 1 tài khoản CS)",
+            "highlight": "mở phong tỏa & duyệt",
+            "pre_condition": "Tự tạo 1 ticket phong tỏa dương mới (qua create_ticket(), cùng "
+                              "amount TC-01) rồi mở/duyệt ngay trên ticket đó — không phụ thuộc "
+                              "ticket có sẵn nào khác",
+            "test_data": [
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "Số tiền đóng băng (để tạo ticket trước)", "value": "FREEZE_BALANCE_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Lý do mở phong tỏa / Mô tả xử lý duyệt", "value": "Test tự động - CE Agent regression"},
+            ],
+            # Verify thật 2026-09-04 (chạy qua route /features/freeze-balance/regression/TC-03/run,
+            # request_id 26090410215701140000). Lưu ý thật gặp: create_ticket() dùng amount nhỏ
+            # (FREEZE_BALANCE_TEST_AMOUNT, giống TC-01) nhưng tool tự chọn "Loại phong toả" theo
+            # SỐ DƯ THẬT tại thời điểm chạy — ở lần verify này balance test user đã thấp hơn
+            # 1.000đ nên ticket tạo ra là "Phong toả âm" (không phải "dương" như pre_condition mô
+            # tả) — không ảnh hưởng flow mở/duyệt (2 bước sau vẫn chạy y hệt bất kể loại phong
+            # toả), pre_condition giữ nguyên vì amount nhỏ VẪN là chủ đích (khác TC-02 dùng amount
+            # cực lớn cố tình ép âm). Phát hiện quan trọng khác (đã sửa trong browser_freeze.py):
+            # bấm "Đồng ý" ở bước duyệt THẬT SỰ có network response riêng
+            # (.../freeze-balance/unfreeze:update), khác brief ban đầu nghi ngờ có thể không bắt
+            # được — dễ nhầm với response bước 1 (.../freeze-balance/update-unfreeze:update) nếu
+            # lọc theo substring "unfreeze" chung; cả 2 dùng chung 1 envelope
+            # return_code/return_message/data, KHÁC error_dto/blockade_dto của create_ticket().
+            "test_steps": [
+                {
+                    "step": "Tạo 1 ticket phong tỏa dương mới (qua create_ticket())",
+                    "expected": "Ticket tạo thành công, có Request ID thật để dùng cho bước sau",
+                    "actual": "Ticket phong tỏa tạo thành công, Request ID: 26090410215701140000",
+                    "status": "pass",
+                    "key": "create",
+                },
+                {
+                    "step": "Bấm 'Mở phong toả' trên đúng dòng vừa tạo → điền Lý do → 'Lưu'",
+                    "expected": "Gọi API mở phong tỏa thành công, nút dòng đó tự đổi thành 'Xử lý'",
+                    "actual": "Gọi API mở phong tỏa thành công — return_code=1, "
+                              "return_message=SUCCESS; nút dòng đó tự đổi thành 'Xử lý' đúng như "
+                              "mô tả, không cần reload trang",
+                    "status": "pass",
+                    "key": "unfreeze",
+                },
+                {
+                    "step": "Bấm 'Xử lý' → điền Mô tả → 'Đồng ý' (duyệt, cùng tài khoản)",
+                    "expected": "Duyệt thành công, không cần đổi tài khoản/role",
+                    "actual": "Duyệt thành công — return_code=1, return_message=SUCCESS (cùng tài "
+                              "khoản CS, không cần đổi role); cột 'Trạng thái' của dòng đó đổi "
+                              "thành 'Đã mở phong toả' sau khi modal đóng",
+                    "status": "pass",
+                    "key": "approve",
                 },
             ],
             "automated": "single",
@@ -5587,10 +5648,52 @@ async def browser_close_now(user: str = Depends(require_login)):
 # OUTAPP_TICKET_TEST_USER_ID (test user đã dùng cho Out-App Ticket) theo yêu cầu người vận hành.
 @app.post("/features/freeze-balance/regression/{tc_id}/run")
 async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_login)):
+    test_user_id = _require_test_user_id()
+
+    if tc_id in FREEZE_UNFREEZE_TC_CONFIG:
+        cfg = FREEZE_UNFREEZE_TC_CONFIG[tc_id]
+        try:
+            create_result = await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
+            request_id = (create_result.get("response") or {}).get("blockade_dto", {}).get("request_id")
+            if not request_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Không lấy được request_id từ ticket vừa tạo để mở phong tỏa.",
+                )
+            unfreeze_result = await bfsvc.unfreeze_and_approve(request_id)
+        except bfsvc.BrowserFreezeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+        # Shape response thật của unfreeze/approve (verify sống 2026-09-04) là envelope
+        # return_code/return_message/data — KHÁC error_dto/blockade_dto của create_ticket() —
+        # xem docstring bfsvc.unfreeze_and_approve() cho chi tiết 2 URL dễ nhầm.
+        unfreeze_body = unfreeze_result.get("unfreeze_response") or {}
+        approve_body = unfreeze_result.get("approve_response") or {}
+        result = {
+            "request_id": request_id,
+            "steps": {
+                "create": {
+                    "status": "pass" if request_id else "fail",
+                    "actual": f"Ticket phong tỏa tạo thành công, Request ID: {request_id}",
+                },
+                "unfreeze": {
+                    "status": "pass" if unfreeze_body.get("return_code") == 1 else "fail",
+                    "actual": f"Gọi API mở phong tỏa — return_code={unfreeze_body.get('return_code')}, "
+                              f"return_message={unfreeze_body.get('return_message')}",
+                },
+                "approve": {
+                    "status": "pass" if approve_body.get("return_code") == 1 else "fail",
+                    "actual": f"Đã bấm 'Đồng ý' duyệt mở phong tỏa (cùng tài khoản, không đổi role) — "
+                              f"return_code={approve_body.get('return_code')}, "
+                              f"return_message={approve_body.get('return_message')}",
+                },
+            },
+        }
+        return result
+
     cfg = FREEZE_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
-    test_user_id = _require_test_user_id()
     try:
         result = await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
     except bfsvc.BrowserFreezeError as e:

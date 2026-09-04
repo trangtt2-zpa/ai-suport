@@ -250,3 +250,147 @@ async def create_ticket(user_id, amount=DEFAULT_AMOUNT, freeze_days=DEFAULT_FREE
         raise BrowserFreezeError(f"Lỗi khi tạo ticket phong tỏa qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()
+
+
+UNFREEZE_APPROVE_TIMEOUT_S = 360  # cùng lý do timeout ở create_ticket() — cửa sổ mất focus có
+                                   # thể treo action vô thời hạn
+
+
+async def unfreeze_and_approve(request_id, reason=DEFAULT_DESCRIPTION):
+    """Mở/điều khiển cửa sổ thật, thực hiện 2 bước NỐI TIẾP trên CÙNG 1 ticket đã phong tỏa,
+    CÙNG 1 tài khoản CS (verify sống 2026-09-04, KHÔNG cần đổi role — khác Money Recovery):
+
+    Bước 1 (Mở phong toả): tìm dòng có Request ID khớp `request_id` trong bảng danh sách, bấm nút
+    "Mở phong toả" (riêng của dòng đó) → điền field Lý do (`#unfreezeTicketForm_
+    updateUnfreezeReason`, textarea, bắt buộc) → bấm "Lưu" → bắt response POST thật của
+    `.../freeze-balance/update-unfreeze:update`. Sau khi bắt được, nút của ĐÚNG dòng đó tự đổi
+    text thành "Xử lý" (không cần reload trang).
+
+    Bước 2 (Duyệt mở phong toả): bấm "Xử lý" → mở modal `confirmUnfreezeTicketForm` (text xác
+    nhận "Yêu cầu mở phong toả này cần bạn phê duyệt! Nhập mô tả xử lý") → điền field Mô tả
+    (`#confirmUnfreezeTicketForm_confirmUnfreezeReason`, textarea, bắt buộc) → bấm "Đồng ý" → bắt
+    response POST thật của `.../freeze-balance/unfreeze:update`.
+
+    QUAN TRỌNG (verify sống 2026-09-04, khác giả định ban đầu trong brief): bấm "Đồng ý" ở bước 2
+    THẬT SỰ CÓ 1 network response riêng bắt được qua `page.expect_response()` — không phải suy
+    đoán/không tồn tại như brief đã nghi ngờ. URL của nó (`.../freeze-balance/unfreeze:update`)
+    chỉ khác URL của bước 1 (`.../freeze-balance/update-unfreeze:update`) đúng 1 tiền tố
+    "update-" — lọc chung theo substring "unfreeze" (cả 2 URL đều chứa) sẽ KHÔNG phân biệt được 2
+    request, nên phải lọc bằng `.endswith("/update-unfreeze:update")` (bước 1) và
+    `.endswith("/unfreeze:update")` (bước 2, không match "update-unfreeze:update" vì ký tự ngay
+    trước "unfreeze:update" ở URL bước 1 là "-" chứ không phải "/").
+
+    Cả 2 response đều dùng chung 1 envelope KHÁC với `create_ticket()`'s `error_dto`/
+    `blockade_dto` — JSON thật là `{"data": {"request_id":..., "return_code": 1,
+    "return_message": "SUCCESS", "data": {...}}}` (gateway bọc thêm 1 lớp "data" ngoài cùng,
+    unwrap 1 lần giống `create_ticket()` để lấy envelope `return_code`/`return_message`/`data`
+    thật). `return_code == 1` là điều kiện thành công thật quan sát được (2026-09-04, ticket
+    request_id 26090410183001140000: bước 1 return_code=1/return_message=SUCCESS, bước 2
+    return_code=1/return_message=SUCCESS, cột "Trạng thái" của dòng đó đổi thành "Đã mở phong
+    toả" sau khi modal đóng — đọc lại row text xác nhận thêm, không chỉ dựa vào response).
+
+    Bọc toàn bộ trong `asyncio.wait_for(..., timeout=UNFREEZE_APPROVE_TIMEOUT_S)` giống
+    `create_ticket()`."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_unfreeze_and_approve():
+        await _ensure_logged_in(page)
+
+        row = page.locator(".ant-table-row", has_text=str(request_id))
+        await row.wait_for(state="visible", timeout=10000)
+
+        unfreeze_btn = row.get_by_role("button", name="Mở phong toả", exact=True)
+        await unfreeze_btn.click(timeout=5000)
+        await page.wait_for_timeout(800)
+
+        reason_field = page.locator("#unfreezeTicketForm_updateUnfreezeReason")
+        await reason_field.fill(reason)
+
+        save_btn = page.get_by_role("button", name="Lưu", exact=True)
+        async with page.expect_response(
+            lambda r: r.url.endswith("/update-unfreeze:update") and r.request.method == "POST",
+            timeout=15000,
+        ) as unfreeze_resp_info:
+            await save_btn.click()
+        unfreeze_resp = await unfreeze_resp_info.value
+        unfreeze_raw = await unfreeze_resp.json()
+        if not unfreeze_resp.ok:
+            raise BrowserFreezeError(
+                f"API mở phong tỏa trả lỗi: HTTP {unfreeze_resp.status}: {unfreeze_raw}"
+            )
+        unfreeze_body = unfreeze_raw.get("data", unfreeze_raw)
+        if unfreeze_body.get("return_code") != 1:
+            raise BrowserFreezeError(
+                f"API mở phong tỏa trả return_code khác 1: {unfreeze_body}"
+            )
+
+        await page.wait_for_timeout(1000)
+
+        xu_ly_btn = row.get_by_role("button", name="Xử lý", exact=True)
+        await xu_ly_btn.wait_for(state="visible", timeout=10000)
+        await xu_ly_btn.click(timeout=5000)
+        await page.wait_for_timeout(800)
+
+        confirm_field = page.locator("#confirmUnfreezeTicketForm_confirmUnfreezeReason")
+        await confirm_field.fill(reason)
+
+        agree_btn = page.get_by_role("button", name="Đồng ý", exact=True)
+        async with page.expect_response(
+            lambda r: r.url.endswith("/unfreeze:update") and r.request.method == "POST",
+            timeout=15000,
+        ) as approve_resp_info:
+            await agree_btn.click()
+        approve_resp = await approve_resp_info.value
+        approve_raw = await approve_resp.json()
+        if not approve_resp.ok:
+            raise BrowserFreezeError(
+                f"API duyệt mở phong tỏa trả lỗi: HTTP {approve_resp.status}: {approve_raw}"
+            )
+        approve_body = approve_raw.get("data", approve_raw)
+        if approve_body.get("return_code") != 1:
+            raise BrowserFreezeError(
+                f"API duyệt mở phong tỏa trả return_code khác 1: {approve_body}"
+            )
+
+        await page.wait_for_timeout(1000)
+
+        await _session.save_state()
+
+        return {
+            "request_id": request_id,
+            "unfreeze_response": unfreeze_body,
+            "approve_response": approve_body,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="freeze-unfreeze_and_approve",
+            debug_path=Path(__file__).resolve().parent / "_debug_freeze_unfreeze_trace.zip",
+        ):
+            return await asyncio.wait_for(
+                _do_unfreeze_and_approve(), timeout=UNFREEZE_APPROVE_TIMEOUT_S
+            )
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_freeze.png"), full_page=True)
+            (debug_dir / "_debug_freeze.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserFreezeError(
+            f"Timeout sau {UNFREEZE_APPROVE_TIMEOUT_S}s khi mở/duyệt phong tỏa — cửa sổ Chromium "
+            "có thể đang bị che/mất focus khiến action bị treo. Kiểm tra cửa sổ trực tiếp."
+        ) from e
+    except BrowserFreezeError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_freeze.png"), full_page=True)
+            (debug_dir / "_debug_freeze.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserFreezeError(f"Lỗi khi mở/duyệt phong tỏa qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()

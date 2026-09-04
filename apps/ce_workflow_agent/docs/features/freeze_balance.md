@@ -104,7 +104,6 @@ CS Agent tạo ticket phong tỏa (CXM Tool)
 ## Quy trình test/check qua CXM Tool
 
 QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>**
-PRD: **<https://support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>**
 
 ### A. Tạo ticket phong tỏa (đơn lẻ)
 
@@ -128,6 +127,21 @@ khỏi UserID). Phát hiện thật: 3 dropdown **Loại yêu cầu / Nguồn ti
 không phân biệt được field nào "nên" mang nghĩa gì. Test thật thành công: request_id
 `26073022541809350000`, amount 1.000đ, response `error_dto: null`.
 
+**Mở phong tỏa & Duyệt mở phong tỏa — verify qua browser automation thật (2026-09-04)** — xem
+`browser_freeze.py::unfreeze_and_approve()`, chạy qua TC-03 ở tab Regression test. Xác nhận: bấm
+"Mở phong toả" (nút riêng từng dòng trong bảng) → điền Lý do → Lưu → nút dòng đó TỰ ĐỘNG đổi
+thành "Xử lý" (không cần reload trang) → bấm "Xử lý" → modal xác nhận "Yêu cầu mở phong toả này
+cần bạn phê duyệt! Nhập mô tả xử lý" → điền Mô tả → Đồng ý. **Toàn bộ 2 bước dùng CÙNG 1 tài
+khoản CS, không cần đổi role** — khác hẳn Money Recovery's approve/reject đa cấp (xem
+[[money_recovery]]). Phát hiện thật quan trọng: bấm "Đồng ý" ở bước duyệt CÓ 1 network response
+riêng bắt được (`.../freeze-balance/unfreeze:update`), khác response của bước Lưu
+(`.../freeze-balance/update-unfreeze:update`) — 2 URL chỉ khác nhau đúng 1 tiền tố "update-", lọc
+chung theo substring "unfreeze" sẽ không phân biệt được. Cả 2 response dùng chung 1 envelope
+`return_code`/`return_message`/`data`, KHÁC hẳn `error_dto`/`blockade_dto` của bước tạo ticket ở
+trên. Test thật thành công (request_id `26090410215701140000`): bước Lưu và bước Đồng ý đều trả
+`return_code: 1`, `return_message: SUCCESS`; cột "Trạng thái" đổi thành "Đã mở phong toả" sau khi
+modal đóng.
+
 ### B. Tạo ticket phong tỏa hàng loạt (bulk)
 
 1. Download **template Excel** mẫu từ CXM Tool.
@@ -138,6 +152,9 @@ không phân biệt được field nào "nên" mang nghĩa gì. Test thật thà
 5. Sau khi xử lý xong → popup kết quả tạo yêu cầu hiển thị, đồng thời gửi **file kết quả qua email** (theo format file gốc + cột kết quả: thành công/thất bại + mã lỗi kèm tên service).
 
 ### C. Mở phong tỏa & Duyệt mở phong tỏa
+
+**Đã tự động hoá (TC-03, xem mục A phía trên)** — checklist thủ công dưới đây vẫn áp dụng đầy đủ
+cho phần chưa tự động hoá (mở phong tỏa hàng loạt, các case validate lỗi).
 
 1. Từ ticket đã phong tỏa → chọn **Mở phong tỏa** (case by case) hoặc **Mở phong tỏa hàng loạt** (upload file).
 2. Sau khi submit → ticket chuyển status **"Chờ mở phong tỏa"**, mở thêm modal **Duyệt mở phong tỏa**.
