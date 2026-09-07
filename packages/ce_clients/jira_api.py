@@ -90,6 +90,36 @@ def transition_issue(key, transition_id):
                  body={"transition": {"id": transition_id}})
 
 
+WORKSTREAM_FIELD = "customfield_12104"  # xác nhận thật qua createmeta PCPOP/Bug, 2026-09-07
+
+
+def create_issue(project_key, summary, description="", issue_type="Bug",
+                  priority=None, assignee=None, workstream="User Operation"):
+    fields = {
+        "project": {"key": project_key},
+        "summary": summary,
+        "issuetype": {"name": issue_type},
+    }
+    if description:
+        fields["description"] = description
+    if priority:
+        fields["priority"] = {"name": priority}
+    if assignee:
+        fields["assignee"] = {"name": assignee}
+    if workstream:
+        fields[WORKSTREAM_FIELD] = {"value": workstream}
+    result = _call("POST", "/rest/api/2/issue", body={"fields": fields})
+    return result.get("key")
+
+
+def link_issues(from_key, to_key, link_type="Relates"):
+    _call("POST", "/rest/api/2/issueLink", body={
+        "type": {"name": link_type},
+        "inwardIssue": {"key": from_key},
+        "outwardIssue": {"key": to_key},
+    })
+
+
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 def ok(data):
@@ -136,6 +166,24 @@ def cmd_transition(args):
         err(str(e))
 
 
+def cmd_create_issue(args):
+    try:
+        key = create_issue(args.project, args.summary, description=args.description,
+                            issue_type=args.issue_type, priority=args.priority,
+                            assignee=args.assignee, workstream=args.workstream)
+        ok({"key": key})
+    except JiraError as e:
+        err(str(e))
+
+
+def cmd_link_issues(args):
+    try:
+        link_issues(args.from_key, args.to_key, link_type=args.link_type)
+        ok({"linked": True})
+    except JiraError as e:
+        err(str(e))
+
+
 def main():
     if not JIRA_API_TOKEN:
         err("JIRA_API_TOKEN chưa được set. Thêm vào file .env.")
@@ -164,6 +212,20 @@ def main():
     sp.add_argument("--key", required=True)
     sp.add_argument("--transition-id", required=True)
 
+    sp = sub.add_parser("create-issue")
+    sp.add_argument("--project", required=True)
+    sp.add_argument("--summary", required=True)
+    sp.add_argument("--description", default="")
+    sp.add_argument("--issue-type", default="Bug")
+    sp.add_argument("--priority", default=None)
+    sp.add_argument("--assignee", default=None)
+    sp.add_argument("--workstream", default="User Operation")
+
+    sp = sub.add_parser("link-issues")
+    sp.add_argument("--from-key", required=True)
+    sp.add_argument("--to-key", required=True)
+    sp.add_argument("--link-type", default="Relates")
+
     args = p.parse_args()
 
     {
@@ -172,6 +234,8 @@ def main():
         "add-comment": cmd_add_comment,
         "get-transitions": cmd_get_transitions,
         "transition": cmd_transition,
+        "create-issue": cmd_create_issue,
+        "link-issues": cmd_link_issues,
     }[args.cmd](args)
 
 
