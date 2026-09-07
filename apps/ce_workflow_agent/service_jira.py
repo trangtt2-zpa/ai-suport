@@ -108,3 +108,19 @@ def add_comment(key, body):
         return jra.add_comment(key, body)
     except jra.JiraError as e:
         raise JiraError(str(e)) from None
+
+
+def report_bug(story_key, summary, description, priority=None, assignee=None):
+    project_key = story_key.split("-")[0]
+    try:
+        bug_key = jra.create_issue(
+            project_key, summary, description=description,
+            issue_type="Bug", priority=priority, assignee=assignee,
+        )
+    except jra.JiraError as e:
+        raise JiraError(str(e)) from None
+    try:
+        jra.link_issues(bug_key, story_key, link_type="Relates")
+    except jra.JiraError as e:
+        return bug_key, f"Đã tạo bug {bug_key} nhưng link tới {story_key} thất bại: {e}"
+    return bug_key, None
