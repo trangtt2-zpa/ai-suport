@@ -705,6 +705,23 @@ async def jira_add_comment(request: Request, key: str, body: str = Form(...),
     return RedirectResponse(url=f"/jira/{key}", status_code=302)
 
 
+@app.post("/jira/{key}/report-bug")
+async def jira_report_bug(request: Request, key: str,
+                          summary: str = Form(...), description: str = Form(...),
+                          priority: str = Form("P3 (Medium)"), assignee: str = Form(""),
+                          user: str = Depends(require_login)):
+    try:
+        bug_key, warning = jsvc.report_bug(key, summary, description,
+                                           priority=priority, assignee=assignee or None)
+        if warning:
+            flash(request, warning, "error")
+        else:
+            flash(request, f"Đã tạo bug {bug_key} và link tới {key}")
+    except jsvc.JiraError as e:
+        flash(request, f"Lỗi tạo bug: {e}", "error")
+    return RedirectResponse(url=f"/jira/{key}", status_code=302)
+
+
 # ── Hỏi CE (Domain Knowledge Assistant) ───────────────────────────────────
 
 def _title_used(title, used_labels):
