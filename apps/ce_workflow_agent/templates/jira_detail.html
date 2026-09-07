@@ -50,6 +50,29 @@
     </div>
     <button class="btn" type="submit">Comment</button>
   </form>
+
+  <h3>Report Bug</h3>
+  <form method="post" action="/jira/{{ issue.key }}/report-bug">
+    <div class="form-row">
+      <input type="text" name="summary" required placeholder="Tóm tắt lỗi">
+    </div>
+    <div class="form-row">
+      <textarea name="description" required
+                placeholder="Mô tả: bước tái hiện, kết quả mong đợi vs thực tế"
+                style="min-height:120px"></textarea>
+    </div>
+    <div class="form-row">
+      <select name="priority">
+        <option value="P1 (Highest)">P1 (Highest)</option>
+        <option value="P2 (High)">P2 (High)</option>
+        <option value="P3 (Medium)" selected>P3 (Medium)</option>
+        <option value="P4 (Low)">P4 (Low)</option>
+        <option value="P5 (Lowest)">P5 (Lowest)</option>
+      </select>
+      <input type="text" name="assignee" placeholder="Assignee (bỏ trống = Unassigned)">
+    </div>
+    <button class="btn" type="submit">Tạo Bug &amp; Link tới {{ issue.key }}</button>
+  </form>
 </div>
 {% else %}
 <div class="card">
