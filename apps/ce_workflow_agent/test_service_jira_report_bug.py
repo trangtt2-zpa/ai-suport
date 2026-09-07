@@ -29,6 +29,15 @@ class ReportBugTest(unittest.TestCase):
         self.assertIn("PCPOP-123", warning)
         self.assertIn("boom", warning)
 
+    def test_report_bug_link_network_failure_returns_warning_not_raise(self):
+        with patch.object(jsvc.jra, "create_issue", return_value="PCPOP-999"), \
+             patch.object(jsvc.jra, "link_issues", side_effect=Exception("connection refused")):
+            bug_key, warning = jsvc.report_bug("PCPOP-123", "S", "D")
+        self.assertEqual(bug_key, "PCPOP-999")
+        self.assertIn("PCPOP-999", warning)
+        self.assertIn("PCPOP-123", warning)
+        self.assertIn("connection refused", warning)
+
     def test_report_bug_create_failure_raises_and_skips_link(self):
         with patch.object(jsvc.jra, "create_issue", side_effect=jsvc.jra.JiraError("HTTP 400: bad")) as create, \
              patch.object(jsvc.jra, "link_issues") as link:

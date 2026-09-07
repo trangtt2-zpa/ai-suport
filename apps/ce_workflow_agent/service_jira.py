@@ -121,6 +121,6 @@ def report_bug(story_key, summary, description, priority=None, assignee=None):
         raise JiraError(str(e)) from None
     try:
         jra.link_issues(bug_key, story_key, link_type="Relates")
-    except jra.JiraError as e:
+    except Exception as e:
         return bug_key, f"Đã tạo bug {bug_key} nhưng link tới {story_key} thất bại: {e}"
     return bug_key, None
