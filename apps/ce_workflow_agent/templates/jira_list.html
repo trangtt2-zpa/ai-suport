@@ -50,7 +50,10 @@
                data-loading-link data-loading-container-id="jira-results-workspace"
                data-loading-message="Đang phân tích rủi ro cho {{ it.key }}…"
                data-cancel-label="Hủy phân tích">Phân tích rủi ro</a></td>
-        <td><button type="button" class="btn secondary small" onclick="openReportBug('{{ it.key }}')">Tạo bug</button></td>
+        <td><button type="button" class="btn secondary small"
+                    data-key="{{ it.key }}" data-assignee-username="{{ it.assignee_username }}"
+                    data-assignee="{{ it.assignee }}"
+                    onclick="openReportBug(this)">Tạo bug</button></td>
       </tr>
       {% else %}
       <tr><td colspan="8" class="muted">Không tìm thấy ticket nào.</td></tr>
@@ -89,24 +92,29 @@
             data-loading-container-id="jira-results-workspace"
             data-loading-message="Đang tạo bug trên Jira…">
         <input type="hidden" name="next" id="report-bug-next">
+        <input type="hidden" name="priority" value="P3 (Medium)">
+        <input type="hidden" name="assignee" id="report-bug-assignee">
         <div class="form-row">
           <input type="text" name="summary" required placeholder="Tóm tắt lỗi">
         </div>
         <div class="form-row">
-          <textarea name="description" required
-                    placeholder="Mô tả: bước tái hiện, kết quả mong đợi vs thực tế"
-                    style="min-height:120px"></textarea>
+          <textarea name="description" required style="min-height:220px">&lt;detail for the bug&gt;
+
+Test Environment
+- Environment:
+
+Steps to Observe:
+...
+...
+...
+Actual result:
+&lt;Replace your actual data here&gt;
+&lt;Replace your actual data here&gt;
+Expected result:
+&lt;Replace your actual data here&gt;
+&lt;Replace your actual data here&gt;</textarea>
         </div>
-        <div class="form-row">
-          <select name="priority">
-            <option value="P1 (Highest)">P1 (Highest)</option>
-            <option value="P2 (High)">P2 (High)</option>
-            <option value="P3 (Medium)" selected>P3 (Medium)</option>
-            <option value="P4 (Low)">P4 (Low)</option>
-            <option value="P5 (Lowest)">P5 (Lowest)</option>
-          </select>
-          <input type="text" name="assignee" placeholder="Assignee (bỏ trống = Unassigned)">
-        </div>
+        <p class="muted" style="font-size:13px; margin:4px 0 12px">Priority: P3 (Medium) · Assignee: <span id="report-bug-assignee-display"></span></p>
         <button class="btn" type="submit">Tạo Bug</button>
       </form>
     </div>
@@ -114,14 +122,21 @@
 </dialog>
 
 <script>
-  function openReportBug(key) {
+  function openReportBug(button) {
+    var key = button.dataset.key;
+    var assigneeUsername = button.dataset.assigneeUsername;
+    var assigneeDisplay = button.dataset.assignee;
     var form = document.getElementById('report-bug-form');
     var keyLabel = document.getElementById('report-bug-key');
     var nextField = document.getElementById('report-bug-next');
+    var assigneeField = document.getElementById('report-bug-assignee');
+    var assigneeDisplayEl = document.getElementById('report-bug-assignee-display');
     form.reset();
     form.action = '/jira/' + encodeURIComponent(key) + '/report-bug';
     keyLabel.textContent = key;
     nextField.value = window.location.pathname + window.location.search;
+    assigneeField.value = assigneeUsername;
+    assigneeDisplayEl.textContent = assigneeDisplay;
     window.CEDialog.open('report-bug-dialog');
   }
 
