@@ -28,7 +28,7 @@
 <div id="jira-results-workspace" class="card" data-loading-container>
   <h2>Kết quả ({{ result.total }})</h2>
   <table>
-    <thead><tr><th>Type</th><th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>QC PIC</th><th>Quality flow</th></tr></thead>
+    <thead><tr><th>Type</th><th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>QC PIC</th><th>Quality flow</th><th>Tạo bug</th></tr></thead>
     <tbody>
       {% for it in result.issues %}
       <tr>
@@ -50,9 +50,10 @@
                data-loading-link data-loading-container-id="jira-results-workspace"
                data-loading-message="Đang phân tích rủi ro cho {{ it.key }}…"
                data-cancel-label="Hủy phân tích">Phân tích rủi ro</a></td>
+        <td><button type="button" class="btn secondary small" onclick="openReportBug('{{ it.key }}')">Tạo bug</button></td>
       </tr>
       {% else %}
-      <tr><td colspan="7" class="muted">Không tìm thấy ticket nào.</td></tr>
+      <tr><td colspan="8" class="muted">Không tìm thấy ticket nào.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -75,4 +76,58 @@
   </div>
   {% endif %}
 </div>
+
+<dialog class="report-bug-dialog" id="report-bug-dialog" aria-labelledby="report-bug-title">
+  <div class="report-bug-shell">
+    <header class="report-bug-header">
+      <h2 id="report-bug-title">Tạo Bug &amp; Link tới <span id="report-bug-key"></span></h2>
+      <button class="report-bug-close" type="button"
+              onclick="window.CEDialog.close('report-bug-dialog')" aria-label="Đóng">×</button>
+    </header>
+    <div class="report-bug-body">
+      <form method="post" id="report-bug-form">
+        <input type="hidden" name="next" id="report-bug-next">
+        <div class="form-row">
+          <input type="text" name="summary" required placeholder="Tóm tắt lỗi">
+        </div>
+        <div class="form-row">
+          <textarea name="description" required
+                    placeholder="Mô tả: bước tái hiện, kết quả mong đợi vs thực tế"
+                    style="min-height:120px"></textarea>
+        </div>
+        <div class="form-row">
+          <select name="priority">
+            <option value="P1 (Highest)">P1 (Highest)</option>
+            <option value="P2 (High)">P2 (High)</option>
+            <option value="P3 (Medium)" selected>P3 (Medium)</option>
+            <option value="P4 (Low)">P4 (Low)</option>
+            <option value="P5 (Lowest)">P5 (Lowest)</option>
+          </select>
+          <input type="text" name="assignee" placeholder="Assignee (bỏ trống = Unassigned)">
+        </div>
+        <button class="btn" type="submit">Tạo Bug</button>
+      </form>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  function openReportBug(key) {
+    var form = document.getElementById('report-bug-form');
+    var keyLabel = document.getElementById('report-bug-key');
+    var nextField = document.getElementById('report-bug-next');
+    form.reset();
+    form.action = '/jira/' + encodeURIComponent(key) + '/report-bug';
+    keyLabel.textContent = key;
+    nextField.value = window.location.pathname + window.location.search;
+    window.CEDialog.open('report-bug-dialog');
+  }
+
+  var reportBugDialog = document.getElementById('report-bug-dialog');
+  if (reportBugDialog) {
+    reportBugDialog.addEventListener('click', function (event) {
+      if (event.target === reportBugDialog) window.CEDialog.close('report-bug-dialog');
+    });
+  }
+</script>
 {% endblock %}

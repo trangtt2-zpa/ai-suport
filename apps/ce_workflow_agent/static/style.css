@@ -1511,6 +1511,61 @@ code { background: var(--sunken); color: var(--brand-dark); padding: 1px 6px; bo
   color: var(--muted);
   line-height: 1.55;
 }
+.report-bug-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(88vh, 900px);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 28px 80px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+}
+.report-bug-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(3px);
+}
+.report-bug-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88vh, 900px);
+}
+.report-bug-header {
+  position: relative;
+  padding: 22px 64px 18px 24px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(135deg, var(--brand-soft), var(--card));
+}
+.report-bug-header h2 {
+  margin: 3px 0 6px;
+  font-size: 20px;
+}
+.report-bug-close {
+  position: absolute;
+  top: 15px;
+  right: 18px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+.report-bug-close:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.report-bug-body {
+  padding: 22px 24px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .qtm-guide-quick {
   padding: 18px 20px;
   border: 1px solid rgba(91, 75, 196, 0.22);
@@ -2403,6 +2458,8 @@ code { background: var(--sunken); color: var(--brand-dark); padding: 1px 6px; bo
   .qtm-guide-priorities { grid-template-columns: 1fr 1fr; }
   .qtm-guide-header { padding: 18px 54px 15px 18px; }
   .qtm-guide-body { padding: 18px; }
+  .report-bug-header { padding: 18px 54px 15px 18px; }
+  .report-bug-body { padding: 18px; }
   .qtm-results-workspace { min-height: 320px; padding: 12px; }
   .qtm-results-empty { min-height: 294px; }
   .ai-results-workspace { min-height: 320px; padding: 12px; }
