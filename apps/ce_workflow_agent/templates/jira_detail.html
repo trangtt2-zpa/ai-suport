@@ -57,25 +57,25 @@
       <input type="text" name="summary" required placeholder="Tóm tắt lỗi">
     </div>
     <div class="form-row">
-      <textarea name="description" required style="min-height:220px">&lt;detail for the bug&gt;
-
-Test Environment
-- Environment:
+      <textarea name="description" required style="min-height:220px">Test Environment: Sandbox_QC
 
 Steps to Observe:
-...
-...
-...
+1.
+2.
+3.
+
 Actual result:
-&lt;Replace your actual data here&gt;
-&lt;Replace your actual data here&gt;
+
+
 Expected result:
-&lt;Replace your actual data here&gt;
-&lt;Replace your actual data here&gt;</textarea>
+</textarea>
     </div>
     <input type="hidden" name="priority" value="P3 (Medium)">
     <input type="hidden" name="assignee" value="{{ issue.assignee_username }}">
-    <p class="muted" style="font-size:13px; margin:4px 0 12px">Priority: P3 (Medium) · Assignee: {{ issue.assignee }}</p>
+    <input type="hidden" name="severity" value="Medium">
+    <input type="hidden" name="environments" value="Sandbox_QC">
+    <input type="hidden" name="epic_link" value="{{ issue.epic_link }}">
+    <p class="muted" style="font-size:13px; margin:4px 0 12px">Priority: P3 (Medium) · Severity: Medium · Environment: Sandbox_QC · Assignee: {{ issue.assignee }}</p>
     <button class="btn" type="submit">Tạo Bug &amp; Link tới {{ issue.key }}</button>
   </form>
 </div>

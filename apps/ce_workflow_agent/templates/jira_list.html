@@ -52,7 +52,7 @@
                data-cancel-label="Hủy phân tích">Phân tích rủi ro</a></td>
         <td><button type="button" class="btn secondary small"
                     data-key="{{ it.key }}" data-assignee-username="{{ it.assignee_username }}"
-                    data-assignee="{{ it.assignee }}"
+                    data-assignee="{{ it.assignee }}" data-epic-link="{{ it.epic_link }}"
                     onclick="openReportBug(this)">Tạo bug</button></td>
       </tr>
       {% else %}
@@ -94,27 +94,27 @@
         <input type="hidden" name="next" id="report-bug-next">
         <input type="hidden" name="priority" value="P3 (Medium)">
         <input type="hidden" name="assignee" id="report-bug-assignee">
+        <input type="hidden" name="severity" value="Medium">
+        <input type="hidden" name="environments" value="Sandbox_QC">
+        <input type="hidden" name="epic_link" id="report-bug-epic-link">
         <div class="form-row">
           <input type="text" name="summary" required placeholder="Tóm tắt lỗi">
         </div>
         <div class="form-row">
-          <textarea name="description" required style="min-height:220px">&lt;detail for the bug&gt;
-
-Test Environment
-- Environment:
+          <textarea name="description" required style="min-height:220px">Test Environment: Sandbox_QC
 
 Steps to Observe:
-...
-...
-...
+1.
+2.
+3.
+
 Actual result:
-&lt;Replace your actual data here&gt;
-&lt;Replace your actual data here&gt;
+
+
 Expected result:
-&lt;Replace your actual data here&gt;
-&lt;Replace your actual data here&gt;</textarea>
+</textarea>
         </div>
-        <p class="muted" style="font-size:13px; margin:4px 0 12px">Priority: P3 (Medium) · Assignee: <span id="report-bug-assignee-display"></span></p>
+        <p class="muted" style="font-size:13px; margin:4px 0 12px">Priority: P3 (Medium) · Severity: Medium · Environment: Sandbox_QC · Assignee: <span id="report-bug-assignee-display"></span></p>
         <button class="btn" type="submit">Tạo Bug</button>
       </form>
     </div>
@@ -126,17 +126,20 @@ Expected result:
     var key = button.dataset.key;
     var assigneeUsername = button.dataset.assigneeUsername;
     var assigneeDisplay = button.dataset.assignee;
+    var epicLink = button.dataset.epicLink;
     var form = document.getElementById('report-bug-form');
     var keyLabel = document.getElementById('report-bug-key');
     var nextField = document.getElementById('report-bug-next');
     var assigneeField = document.getElementById('report-bug-assignee');
     var assigneeDisplayEl = document.getElementById('report-bug-assignee-display');
+    var epicLinkField = document.getElementById('report-bug-epic-link');
     form.reset();
     form.action = '/jira/' + encodeURIComponent(key) + '/report-bug';
     keyLabel.textContent = key;
     nextField.value = window.location.pathname + window.location.search;
     assigneeField.value = assigneeUsername;
     assigneeDisplayEl.textContent = assigneeDisplay;
+    epicLinkField.value = epicLink;
     window.CEDialog.open('report-bug-dialog');
   }
 
