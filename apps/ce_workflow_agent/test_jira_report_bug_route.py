@@ -23,7 +23,7 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(webapp.jsvc, "report_bug", return_value=("PCPOP-999", None)) as report_bug:
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="Tóm tắt", description="Mô tả",
-                priority="P3 (Medium)", assignee="", user="qe",
+                priority="P3 (Medium)", assignee="", next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
@@ -41,7 +41,7 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
                            return_value=("PCPOP-999", "Đã tạo bug PCPOP-999 nhưng link thất bại")):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
-                priority="P3 (Medium)", assignee="", user="qe",
+                priority="P3 (Medium)", assignee="", next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         flashes = request.session["_flashes"]
@@ -52,12 +52,57 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(webapp.jsvc, "report_bug", side_effect=webapp.jsvc.JiraError("HTTP 400: bad")):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
-                priority="P3 (Medium)", assignee="", user="qe",
+                priority="P3 (Medium)", assignee="", next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
         flashes = request.session["_flashes"]
         self.assertEqual(flashes[0]["category"], "error")
+
+    async def test_valid_next_redirects_there(self):
+        request = _RequestStub()
+        with patch.object(webapp.jsvc, "report_bug", return_value=("PCPOP-999", None)):
+            response = await webapp.jira_report_bug(
+                request, key="PCPOP-123", summary="S", description="D",
+                priority="P3 (Medium)", assignee="",
+                next="/jira?jql=project%3DPCPOP&page=2", user="qe",
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], "/jira?jql=project%3DPCPOP&page=2")
+
+    async def test_invalid_next_falls_back_to_detail_page(self):
+        request = _RequestStub()
+        with patch.object(webapp.jsvc, "report_bug", return_value=("PCPOP-999", None)):
+            response = await webapp.jira_report_bug(
+                request, key="PCPOP-123", summary="S", description="D",
+                priority="P3 (Medium)", assignee="",
+                next="//evil.com/steal", user="qe",
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
+
+    async def test_next_without_leading_slash_falls_back(self):
+        request = _RequestStub()
+        with patch.object(webapp.jsvc, "report_bug", return_value=("PCPOP-999", None)):
+            response = await webapp.jira_report_bug(
+                request, key="PCPOP-123", summary="S", description="D",
+                priority="P3 (Medium)", assignee="",
+                next="evil.com", user="qe",
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
+
+    def test_safe_next_accepts_relative_path(self):
+        self.assertEqual(webapp._safe_next("/jira?jql=x", "/fallback"), "/jira?jql=x")
+
+    def test_safe_next_rejects_protocol_relative(self):
+        self.assertEqual(webapp._safe_next("//evil.com", "/fallback"), "/fallback")
+
+    def test_safe_next_rejects_missing_leading_slash(self):
+        self.assertEqual(webapp._safe_next("evil.com", "/fallback"), "/fallback")
+
+    def test_safe_next_empty_uses_fallback(self):
+        self.assertEqual(webapp._safe_next("", "/fallback"), "/fallback")
 
 
 if __name__ == "__main__":

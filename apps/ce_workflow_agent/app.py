@@ -705,10 +705,17 @@ async def jira_add_comment(request: Request, key: str, body: str = Form(...),
     return RedirectResponse(url=f"/jira/{key}", status_code=302)
 
 
+def _safe_next(next_url, fallback):
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return next_url
+    return fallback
+
+
 @app.post("/jira/{key}/report-bug")
 async def jira_report_bug(request: Request, key: str,
                           summary: str = Form(...), description: str = Form(...),
                           priority: str = Form("P3 (Medium)"), assignee: str = Form(""),
+                          next: str = Form(""),
                           user: str = Depends(require_login)):
     try:
         bug_key, warning = jsvc.report_bug(key, summary, description,
@@ -719,7 +726,7 @@ async def jira_report_bug(request: Request, key: str,
             flash(request, f"Đã tạo bug {bug_key} và link tới {key}")
     except jsvc.JiraError as e:
         flash(request, f"Lỗi tạo bug: {e}", "error")
-    return RedirectResponse(url=f"/jira/{key}", status_code=302)
+    return RedirectResponse(url=_safe_next(next, f"/jira/{key}"), status_code=302)
 
 
 # ── Hỏi CE (Domain Knowledge Assistant) ───────────────────────────────────
