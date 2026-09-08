@@ -85,7 +85,9 @@
               onclick="window.CEDialog.close('report-bug-dialog')" aria-label="Đóng">×</button>
     </header>
     <div class="report-bug-body">
-      <form method="post" id="report-bug-form">
+      <form method="post" id="report-bug-form"
+            data-loading-container-id="jira-results-workspace"
+            data-loading-message="Đang tạo bug trên Jira…">
         <input type="hidden" name="next" id="report-bug-next">
         <div class="form-row">
           <input type="text" name="summary" required placeholder="Tóm tắt lỗi">
@@ -127,6 +129,13 @@
   if (reportBugDialog) {
     reportBugDialog.addEventListener('click', function (event) {
       if (event.target === reportBugDialog) window.CEDialog.close('report-bug-dialog');
+    });
+  }
+
+  var reportBugForm = document.getElementById('report-bug-form');
+  if (reportBugForm) {
+    reportBugForm.addEventListener('submit', function () {
+      window.CEDialog.close('report-bug-dialog');
     });
   }
 </script>
