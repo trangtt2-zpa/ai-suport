@@ -108,12 +108,12 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
-                severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
+                severity="Critical", environments="Production", epic_link="PCPOP-100000",
                 next="", user="qe",
             )
         report_bug.assert_called_once_with(
             "PCPOP-123", "S", "D", priority="P3 (Medium)", assignee=None,
-            severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
+            severity="Critical", environments="Production", epic_link="PCPOP-100000",
         )
 
     def test_safe_next_accepts_relative_path(self):
