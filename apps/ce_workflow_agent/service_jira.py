@@ -17,6 +17,10 @@ def _person(p, empty="Unassigned"):
     return (p or {}).get("displayName") or (p or {}).get("name") or empty
 
 
+def _username(p):
+    return (p or {}).get("name") or ""
+
+
 def _normalize_issue(raw):
     f = raw.get("fields", {})
     comments = []
@@ -35,6 +39,7 @@ def _normalize_issue(raw):
         "priority": (f.get("priority") or {}).get("name", ""),
         "issue_type": (f.get("issuetype") or {}).get("name", ""),
         "assignee": _person(f.get("assignee")),
+        "assignee_username": _username(f.get("assignee")),
         "reporter": _person(f.get("reporter")),
         "created": f.get("created", ""),
         "updated": f.get("updated", ""),
@@ -95,6 +100,7 @@ def search(jql, max_results=50, start_at=0):
             "priority": (f.get("priority") or {}).get("name", ""),
             "issue_type": issue_type,
             "assignee": _person(f.get("assignee")),
+            "assignee_username": _username(f.get("assignee")),
             "qc_pic": _person(f.get(QC_PIC_FIELD), empty="—"),
             "url": f"{JIRA_URL}/browse/{it.get('key')}",
             "missing_format": missing_format,
