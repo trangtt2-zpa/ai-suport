@@ -91,10 +91,14 @@ def transition_issue(key, transition_id):
 
 
 WORKSTREAM_FIELD = "customfield_12104"  # xác nhận thật qua createmeta PCPOP/Bug, 2026-09-07
+SEVERITY_FIELD = "customfield_11102"  # xác nhận thật qua createmeta PCPOP/Bug, 2026-09-08
+ENVIRONMENTS_FIELD = "customfield_13800"  # "Bug in Environments", xác nhận thật 2026-09-08
+EPIC_LINK_FIELD = "customfield_10101"  # "Epic Link", xác nhận thật 2026-09-08
 
 
 def create_issue(project_key, summary, description="", issue_type="Bug",
-                  priority=None, assignee=None, workstream="User Operation"):
+                  priority=None, assignee=None, workstream="User Operation",
+                  severity=None, environments=None, epic_link=None):
     fields = {
         "project": {"key": project_key},
         "summary": summary,
@@ -108,6 +112,12 @@ def create_issue(project_key, summary, description="", issue_type="Bug",
         fields["assignee"] = {"name": assignee}
     if workstream:
         fields[WORKSTREAM_FIELD] = {"value": workstream}
+    if severity:
+        fields[SEVERITY_FIELD] = {"value": severity}
+    if environments:
+        fields[ENVIRONMENTS_FIELD] = [{"value": environments}]
+    if epic_link:
+        fields[EPIC_LINK_FIELD] = epic_link
     result = _call("POST", "/rest/api/2/issue", body={"fields": fields})
     return result.get("key")
 
@@ -170,7 +180,9 @@ def cmd_create_issue(args):
     try:
         key = create_issue(args.project, args.summary, description=args.description,
                             issue_type=args.issue_type, priority=args.priority,
-                            assignee=args.assignee, workstream=args.workstream)
+                            assignee=args.assignee, workstream=args.workstream,
+                            severity=args.severity, environments=args.environments,
+                            epic_link=args.epic_link)
         ok({"key": key})
     except JiraError as e:
         err(str(e))
@@ -220,6 +232,9 @@ def main():
     sp.add_argument("--priority", default=None)
     sp.add_argument("--assignee", default=None)
     sp.add_argument("--workstream", default="User Operation")
+    sp.add_argument("--severity", default=None)
+    sp.add_argument("--environments", default=None)
+    sp.add_argument("--epic-link", default=None)
 
     sp = sub.add_parser("link-issues")
     sp.add_argument("--from-key", required=True)
