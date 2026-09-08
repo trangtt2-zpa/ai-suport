@@ -23,12 +23,15 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(webapp.jsvc, "report_bug", return_value=("PCPOP-999", None)) as report_bug:
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="Tóm tắt", description="Mô tả",
-                priority="P3 (Medium)", assignee="", next="", user="qe",
+                priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="",
+                next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
         report_bug.assert_called_once_with(
             "PCPOP-123", "Tóm tắt", "Mô tả", priority="P3 (Medium)", assignee=None,
+            severity="Medium", environments="Sandbox_QC", epic_link=None,
         )
         flashes = request.session["_flashes"]
         self.assertEqual(len(flashes), 1)
@@ -41,7 +44,9 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
                            return_value=("PCPOP-999", "Đã tạo bug PCPOP-999 nhưng link thất bại")):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
-                priority="P3 (Medium)", assignee="", next="", user="qe",
+                priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="",
+                next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         flashes = request.session["_flashes"]
@@ -52,7 +57,9 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(webapp.jsvc, "report_bug", side_effect=webapp.jsvc.JiraError("HTTP 400: bad")):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
-                priority="P3 (Medium)", assignee="", next="", user="qe",
+                priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="",
+                next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
@@ -65,6 +72,7 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="",
                 next="/jira?jql=project%3DPCPOP&page=2", user="qe",
             )
         self.assertEqual(response.status_code, 302)
@@ -76,6 +84,7 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="",
                 next="//evil.com/steal", user="qe",
             )
         self.assertEqual(response.status_code, 302)
@@ -87,10 +96,25 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="",
                 next="evil.com", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
+
+    async def test_extra_fields_forwarded_to_report_bug(self):
+        request = _RequestStub()
+        with patch.object(webapp.jsvc, "report_bug", return_value=("PCPOP-999", None)) as report_bug:
+            await webapp.jira_report_bug(
+                request, key="PCPOP-123", summary="S", description="D",
+                priority="P3 (Medium)", assignee="",
+                severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
+                next="", user="qe",
+            )
+        report_bug.assert_called_once_with(
+            "PCPOP-123", "S", "D", priority="P3 (Medium)", assignee=None,
+            severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
+        )
 
     def test_safe_next_accepts_relative_path(self):
         self.assertEqual(webapp._safe_next("/jira?jql=x", "/fallback"), "/jira?jql=x")
