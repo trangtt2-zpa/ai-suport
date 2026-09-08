@@ -11,12 +11,14 @@ class ReportBugTest(unittest.TestCase):
             bug_key, warning = jsvc.report_bug(
                 "PCPOP-123", "Tóm tắt lỗi", "Mô tả chi tiết",
                 priority="P3 (Medium)", assignee="trangtt2",
+                severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
             )
         self.assertEqual(bug_key, "PCPOP-999")
         self.assertIsNone(warning)
         create.assert_called_once_with(
             "PCPOP", "Tóm tắt lỗi", description="Mô tả chi tiết",
             issue_type="Bug", priority="P3 (Medium)", assignee="trangtt2",
+            severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
         )
         link.assert_called_once_with("PCPOP-999", "PCPOP-123", link_type="Relates")
 

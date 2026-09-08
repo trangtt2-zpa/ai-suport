@@ -40,6 +40,7 @@ def _normalize_issue(raw):
         "issue_type": (f.get("issuetype") or {}).get("name", ""),
         "assignee": _person(f.get("assignee")),
         "assignee_username": _username(f.get("assignee")),
+        "epic_link": f.get("customfield_10101") or "",
         "reporter": _person(f.get("reporter")),
         "created": f.get("created", ""),
         "updated": f.get("updated", ""),
@@ -52,7 +53,7 @@ def get_issue(key):
     try:
         raw = jra.get_issue(
             key,
-            fields="summary,description,status,priority,issuetype,assignee,reporter,created,updated,comment",
+            fields="summary,description,status,priority,issuetype,assignee,reporter,created,updated,comment,customfield_10101",
         )
     except jra.JiraError as e:
         raise JiraError(str(e)) from None
@@ -80,7 +81,7 @@ def search(jql, max_results=50, start_at=0):
     try:
         raw = jra.search(
             jql, max_results=max_results, start_at=start_at,
-            fields=f"summary,status,assignee,priority,issuetype,updated,description,comment,{QC_PIC_FIELD}",
+            fields=f"summary,status,assignee,priority,issuetype,updated,description,comment,{QC_PIC_FIELD},customfield_10101",
         )
     except jra.JiraError as e:
         raise JiraError(str(e)) from None
@@ -101,6 +102,7 @@ def search(jql, max_results=50, start_at=0):
             "issue_type": issue_type,
             "assignee": _person(f.get("assignee")),
             "assignee_username": _username(f.get("assignee")),
+            "epic_link": f.get("customfield_10101") or "",
             "qc_pic": _person(f.get(QC_PIC_FIELD), empty="—"),
             "url": f"{JIRA_URL}/browse/{it.get('key')}",
             "missing_format": missing_format,
@@ -116,12 +118,14 @@ def add_comment(key, body):
         raise JiraError(str(e)) from None
 
 
-def report_bug(story_key, summary, description, priority=None, assignee=None):
+def report_bug(story_key, summary, description, priority=None, assignee=None,
+                severity=None, environments=None, epic_link=None):
     project_key = story_key.split("-")[0]
     try:
         bug_key = jra.create_issue(
             project_key, summary, description=description,
             issue_type="Bug", priority=priority, assignee=assignee,
+            severity=severity, environments=environments, epic_link=epic_link,
         )
     except jra.JiraError as e:
         raise JiraError(str(e)) from None
