@@ -1,0 +1,141 @@
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+APP_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(APP_DIR))
+os.environ.setdefault("WEB_PASSWORD", "test-password")
+os.environ.setdefault("OUTAPP_TICKET_TEST_USER_ID", "250505000000976")
+os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
+
+import app as webapp  # noqa: E402
+
+
+class FreezeBalanceOverrideConfigTest(unittest.TestCase):
+    def test_tc01_has_expected_fields(self):
+        fields = webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS["TC-01"]
+        self.assertEqual({f["key"] for f in fields}, {"user_id", "amount", "days", "option_index"})
+
+    def test_tc02_has_only_user_id_and_amount_tc02(self):
+        fields = webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS["TC-02"]
+        self.assertEqual({f["key"] for f in fields}, {"user_id", "amount_tc02"})
+
+    def test_tc02_amount_key_does_not_collide_with_tc01(self):
+        tc01_keys = {f["key"] for f in webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS["TC-01"]}
+        tc02_keys = {f["key"] for f in webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS["TC-02"]}
+        self.assertNotIn("amount", tc02_keys)
+        self.assertNotIn("amount_tc02", tc01_keys)
+
+    def test_defaults_match_live_bfsvc_constants(self):
+        fields = {f["key"]: f for f in webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS["TC-01"]}
+        self.assertEqual(fields["amount"]["default"](), webapp.bfsvc.DEFAULT_AMOUNT)
+        self.assertEqual(fields["days"]["default"](), webapp.bfsvc.DEFAULT_FREEZE_DAYS)
+        self.assertEqual(fields["option_index"]["default"](), webapp.bfsvc.DEFAULT_OPTION_INDEX)
+        tc02_fields = {f["key"]: f for f in webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS["TC-02"]}
+        self.assertEqual(tc02_fields["amount_tc02"]["default"](), webapp.FREEZE_TC_CONFIG["TC-02"]["amount"])
+
+    def test_only_tc01_tc02_have_schema_entries(self):
+        self.assertEqual(set(webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS.keys()), {"TC-01", "TC-02"})
+
+
+class MoneyRecoveryOverrideConfigTest(unittest.TestCase):
+    def test_tc01_has_expected_fields(self):
+        fields = webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-01"]
+        self.assertEqual({f["key"] for f in fields}, {"user_id", "type_index", "department", "amount"})
+
+    def test_tc02_has_only_trans_id(self):
+        fields = webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-02"]
+        self.assertEqual({f["key"] for f in fields}, {"trans_id"})
+
+    def test_no_attachment_path_field_anywhere(self):
+        for tc_id, fields in webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS.items():
+            keys = {f["key"] for f in fields}
+            self.assertNotIn("attachment_path", keys, f"{tc_id} must not expose attachment_path as overridable")
+
+    def test_defaults_match_live_brsvc_constants(self):
+        fields = {f["key"]: f for f in webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-01"]}
+        self.assertEqual(fields["type_index"]["default"](), webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
+        self.assertEqual(fields["department"]["default"](), webapp.brsvc.DEFAULT_DEPARTMENT)
+        self.assertEqual(fields["amount"]["default"](), webapp.brsvc.DEFAULT_AMOUNT)
+        tc02_fields = {f["key"]: f for f in webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-02"]}
+        self.assertEqual(tc02_fields["trans_id"]["default"](), webapp.MONEY_RECOVERY_TC_CONFIG["TC-02"]["trans_id"])
+
+    def test_only_tc01_tc02_have_schema_entries(self):
+        self.assertEqual(set(webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS.keys()), {"TC-01", "TC-02"})
+
+
+class OverrideFieldsBySlugDispatchTest(unittest.TestCase):
+    def test_dispatch_dict_has_both_new_slugs(self):
+        self.assertIs(webapp.TC_OVERRIDE_FIELDS_BY_SLUG["freeze-balance"], webapp.FREEZE_BALANCE_TC_OVERRIDE_FIELDS)
+        self.assertIs(webapp.TC_OVERRIDE_FIELDS_BY_SLUG["money-recovery"], webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS)
+
+    def test_outapp_ticket_still_not_present(self):
+        self.assertNotIn("outapp-ticket", webapp.TC_OVERRIDE_FIELDS_BY_SLUG)
+
+
+class MoneyRecoveryRegressionCasesHaveTransIdKeyTest(unittest.TestCase):
+    def test_tc02_test_data_carries_trans_id_key(self):
+        cases = {tc["id"]: tc for tc in webapp.REGRESSION_CASES["money-recovery"]}
+        keys = {e.get("key") for e in cases["TC-02"]["test_data"] if e.get("key")}
+        self.assertIn("trans_id", keys)
+
+
+class DisplayResolutionTest(unittest.TestCase):
+    """Confirms the already-generic resolver-then-override composition in
+    _grouped_regression_cases() (built for tpe-transaction) works correctly for these 2 new
+    slugs with no further code changes — verifies both the override-wins-for-its-own-key case
+    and the resolver-still-live-for-non-override-keys case (money-recovery's attachment_path)."""
+
+    def test_freeze_balance_tc01_amount_override_reflected(self):
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-01", "amount"): "5000"},
+        ):
+            cases = webapp._grouped_regression_cases("freeze-balance")
+        tc01 = next(tc for tc in cases if tc["id"] == "TC-01")
+        amount_entry = next(e for e in tc01["test_data"] if e.get("key") == "amount")
+        self.assertEqual(amount_entry["value"], "5000")
+
+    def test_freeze_balance_tc02_amount_tc02_override_does_not_leak_into_tc01(self):
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-02", "amount_tc02"): "777777777777"},
+        ):
+            cases = webapp._grouped_regression_cases("freeze-balance")
+        tc01 = next(tc for tc in cases if tc["id"] == "TC-01")
+        tc02 = next(tc for tc in cases if tc["id"] == "TC-02")
+        tc01_amount = next(e for e in tc01["test_data"] if e.get("key") == "amount")
+        tc02_amount = next(e for e in tc02["test_data"] if e.get("key") == "amount_tc02")
+        self.assertEqual(tc01_amount["value"], webapp.bfsvc.DEFAULT_AMOUNT)
+        self.assertEqual(tc02_amount["value"], "777777777777")
+
+    def test_money_recovery_tc01_attachment_path_stays_resolver_live_not_override(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}):
+            cases = webapp._grouped_regression_cases("money-recovery")
+        tc01 = next(tc for tc in cases if tc["id"] == "TC-01")
+        attachment_entry = next(e for e in tc01["test_data"] if e.get("key") == "attachment_path")
+        self.assertEqual(attachment_entry["value"], str(webapp.brsvc.ATTACHMENT_PATH))
+
+    def test_money_recovery_tc02_trans_id_override_reflected(self):
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-02", "trans_id"): "999888777"},
+        ):
+            cases = webapp._grouped_regression_cases("money-recovery")
+        tc02 = next(tc for tc in cases if tc["id"] == "TC-02")
+        trans_id_entry = next(e for e in tc02["test_data"] if e.get("key") == "trans_id")
+        self.assertEqual(trans_id_entry["value"], "999888777")
+
+    def test_freeze_balance_tc03_unaffected_no_override_schema(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}) as list_overrides:
+            webapp._grouped_regression_cases("freeze-balance")
+        # TC-03/04/05 have no override schema entries, so list_overrides is still called once
+        # for the whole slug (not per-TC) — this just confirms the call happened without error
+        # and no TC-03-specific override lookup path was invented.
+        list_overrides.assert_called_once_with("freeze-balance")
+
+
+if __name__ == "__main__":
+    unittest.main()

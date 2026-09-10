@@ -46,8 +46,11 @@ class OverrideFieldsBySlugDispatchTest(unittest.TestCase):
         self.assertIs(webapp.TC_OVERRIDE_FIELDS_BY_SLUG["tpe-transaction"], webapp.TPE_TC_OVERRIDE_FIELDS)
 
     def test_other_slugs_not_present(self):
-        for slug in ["outapp-ticket", "freeze-balance", "money-recovery"]:
-            self.assertNotIn(slug, webapp.TC_OVERRIDE_FIELDS_BY_SLUG)
+        # freeze-balance and money-recovery ARE now in the dispatch (added Task 1);
+        # only outapp-ticket should remain absent
+        self.assertNotIn("outapp-ticket", webapp.TC_OVERRIDE_FIELDS_BY_SLUG)
+        self.assertIn("freeze-balance", webapp.TC_OVERRIDE_FIELDS_BY_SLUG)
+        self.assertIn("money-recovery", webapp.TC_OVERRIDE_FIELDS_BY_SLUG)
 
 
 class TpeRegressionCasesHaveSearchValueKeyTest(unittest.TestCase):
@@ -223,7 +226,9 @@ class BuildTestDataOverrideRowsTest(unittest.TestCase):
         self.assertTrue(tc02_row["is_overridden"])
 
     def test_slug_not_in_dispatch_returns_empty_list(self):
-        self.assertEqual(webapp._build_test_data_override_rows("freeze-balance"), [])
+        # outapp-ticket is still not in the dispatch (only user-query, tpe-transaction,
+        # freeze-balance, money-recovery are registered)
+        self.assertEqual(webapp._build_test_data_override_rows("outapp-ticket"), [])
 
     def test_user_query_rows_unchanged_after_extraction(self):
         with patch.object(webapp.tdovsvc, "list_overrides", return_value={}), \

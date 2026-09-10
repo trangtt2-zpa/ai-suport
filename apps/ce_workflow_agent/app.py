@@ -1748,9 +1748,49 @@ TPE_TC_CONFIG = {
     "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
 }
 
+# Field schema for freeze-balance's TC-01/TC-02 (single-create cases only — TC-03/04/05 are
+# bulk/unfreeze/filter branches with no per-TC config dict, out of scope for override, see
+# docs/superpowers/specs/2026-09-10-freeze-money-recovery-test-data-override-design.md).
+FREEZE_BALANCE_TC_OVERRIDE_FIELDS = {
+    "TC-01": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "amount", "label": "Số tiền đóng băng", "default": lambda: bfsvc.DEFAULT_AMOUNT},
+        {"key": "days", "label": "Đóng băng trong (ngày)", "default": lambda: bfsvc.DEFAULT_FREEZE_DAYS},
+        {"key": "option_index", "label": "Loại yêu cầu / Nguồn tiếp nhận / Lý do",
+         "default": lambda: bfsvc.DEFAULT_OPTION_INDEX},
+    ],
+    # "amount_tc02" is a SEPARATE key from TC-01's "amount" — TC-01 tests a valid amount, TC-02
+    # tests a deliberately over-limit amount; sharing one key would let editing one TC's value
+    # silently change the other TC's scenario.
+    "TC-02": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        {"key": "amount_tc02", "label": "Số tiền đóng băng (vượt hạn mức)",
+         "default": lambda: FREEZE_TC_CONFIG["TC-02"]["amount"]},
+    ],
+}
+
+# Field schema for money-recovery's TC-01/TC-02 (single-create cases only — TC-03/04 are
+# bulk/filter branches, out of scope). "attachment_path" is deliberately NOT overridable here —
+# brsvc.create_request() has no kwarg to thread a custom file path through, it stays resolver-
+# only (read-only live display via _MONEY_RECOVERY_TESTDATA_RESOLVERS).
+MONEY_RECOVERY_TC_OVERRIDE_FIELDS = {
+    "TC-01": [
+        {"key": "user_id", "label": "UserId cần thu hồi", "default": lambda: _require_test_user_id()},
+        {"key": "type_index", "label": "Loại yêu cầu", "default": lambda: brsvc.DEFAULT_REQUEST_TYPE_INDEX},
+        {"key": "department", "label": "Bộ phận tạo yêu cầu", "default": lambda: brsvc.DEFAULT_DEPARTMENT},
+        {"key": "amount", "label": "Số tiền thu hồi", "default": lambda: brsvc.DEFAULT_AMOUNT},
+    ],
+    "TC-02": [
+        {"key": "trans_id", "label": "TransID",
+         "default": lambda: MONEY_RECOVERY_TC_CONFIG["TC-02"]["trans_id"]},
+    ],
+}
+
 TC_OVERRIDE_FIELDS_BY_SLUG = {
     "user-query": USER_QUERY_TC_OVERRIDE_FIELDS,
     "tpe-transaction": TPE_TC_OVERRIDE_FIELDS,
+    "freeze-balance": FREEZE_BALANCE_TC_OVERRIDE_FIELDS,
+    "money-recovery": MONEY_RECOVERY_TC_OVERRIDE_FIELDS,
 }
 
 # Checklist tham chiếu điều kiện user/data cần cho từng case test — cho TẤT CẢ feature thuộc
@@ -3308,7 +3348,7 @@ REGRESSION_CASES = {
             "pre_condition": "Không cần điều kiện đặc biệt — verify hành vi UI thuần, không phụ "
                               "thuộc TransID có thật tồn tại hay không",
             "test_data": [
-                {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI, không cần giao dịch thật)"},
+                {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI, không cần giao dịch thật)", "key": "trans_id"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền tay — để quan sát tool tự điền gì (nếu có)"},
             ],
             # Verify thật 2026-07-31 — PHÁT HIỆN QUAN TRỌNG khác doc gốc: field TransID trong
