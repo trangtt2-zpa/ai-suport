@@ -1671,6 +1671,41 @@ USER_QUERY_TC_OVERRIDE_FIELDS = {
     ],
 }
 
+# Field schema mirroring USER_QUERY_TC_OVERRIDE_FIELDS above, for tpe-transaction (pilot feature
+# for generalizing the override-and-run mechanism beyond user-query — see
+# docs/superpowers/specs/2026-09-10-generalize-test-data-override-design.md). "info_type" ("Loại
+# thông tin") is deliberately NOT overridable here — it's fixed per TC by design (it's what makes
+# TC-02 test TransID search vs TC-05 testing Phone number search), not operator-editable data.
+TPE_TC_OVERRIDE_FIELDS = {
+    "TC-01": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
+    "TC-02": [
+        {"key": "search_value", "label": "TransID",
+         "default": lambda: TPE_TC_CONFIG["TC-02"]["search_value"]},
+    ],
+    "TC-03": [
+        {"key": "search_value", "label": "AppUser",
+         "default": lambda: TPE_TC_CONFIG["TC-03"]["search_value"]},
+    ],
+    "TC-04": [
+        {"key": "search_value", "label": "AppTransID",
+         "default": lambda: TPE_TC_CONFIG["TC-04"]["search_value"]},
+    ],
+    "TC-05": [
+        {"key": "search_value", "label": "Phone number",
+         "default": lambda: TPE_TC_CONFIG["TC-05"]["search_value"]},
+    ],
+    "TC-06": [
+        {"key": "search_value", "label": "RefTransID",
+         "default": lambda: TPE_TC_CONFIG["TC-06"]["search_value"]},
+    ],
+    "TC-09": [
+        {"key": "search_value", "label": "Description",
+         "default": lambda: TPE_TC_CONFIG["TC-09"]["search_value"]},
+    ],
+}
+
 
 def _resolve_override_values(tc_id: str) -> dict:
     """Current value (override if saved, else default) for every overridable field of `tc_id`.
@@ -1709,6 +1744,11 @@ TPE_TC_CONFIG = {
     "TC-05": {"info_type": "Phone number", "search_value": "0332154460"},
     "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662"},
     "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
+}
+
+TC_OVERRIDE_FIELDS_BY_SLUG = {
+    "user-query": USER_QUERY_TC_OVERRIDE_FIELDS,
+    "tpe-transaction": TPE_TC_OVERRIDE_FIELDS,
 }
 
 # Checklist tham chiếu điều kiện user/data cần cho từng case test — cho TẤT CẢ feature thuộc
@@ -4724,7 +4764,7 @@ REGRESSION_CASES = {
             "pre_condition": "Cần biết trước 1 Mã giao dịch (TransID) thật — lấy từ cột 'Mã "
                               "giao dịch' của dòng đầu kết quả TC-01",
             "test_data": [
-                {"label": "TransID", "value": "260730000001405 (lấy từ cột \"Mã giao dịch\" của TC-01)"},
+                {"label": "TransID", "value": "260730000001405 (lấy từ cột \"Mã giao dịch\" của TC-01)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "TransID (khác UserID ở TC-01)"},
                 {"label": "UserId (để đối chiếu)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env) — không phải giá trị search, chỉ dùng ở bước verify_row để xác nhận đúng giao dịch", "key": "user_id"},
             ],
@@ -4761,7 +4801,7 @@ REGRESSION_CASES = {
                               "nhất — KHÔNG cần là SĐT của OUTAPP_TICKET_TEST_USER_ID, tra theo "
                               "SĐT ra đúng account thật sở hữu số đó.",
             "test_data": [
-                {"label": "Phone number", "value": "0332154460"},
+                {"label": "Phone number", "value": "0332154460", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "Phone number"},
             ],
             # Verify thật 2026-08-18: SĐT 0332154460 thuộc 1 account THẬT KHÁC
@@ -4795,7 +4835,7 @@ REGRESSION_CASES = {
             "pre_condition": "Cần biết trước 1 giá trị 'Mã đơn hàng' thật — lấy từ cột 'Mã đơn "
                               "hàng' của 1 dòng kết quả TC-05",
             "test_data": [
-                {"label": "AppTransID", "value": "260818_123020_1787025705980 (lấy từ cột \"Mã đơn hàng\" của TC-05)"},
+                {"label": "AppTransID", "value": "260818_123020_1787025705980 (lấy từ cột \"Mã đơn hàng\" của TC-05)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "AppTransID"},
             ],
             # Verify thật 2026-08-18: dropdown ghi "AppTransID" nhưng bảng kết quả KHÔNG có cột
@@ -4821,7 +4861,7 @@ REGRESSION_CASES = {
             "pre_condition": "Cần biết trước nội dung 'Ghi chú' thật của 1 giao dịch — lấy từ "
                               "cột 'Ghi chú' của 1 dòng kết quả TC-05",
             "test_data": [
-                {"label": "Description", "value": "Rút sổ kỳ hạn (lấy từ cột \"Ghi chú\" của TC-05)"},
+                {"label": "Description", "value": "Rút sổ kỳ hạn (lấy từ cột \"Ghi chú\" của TC-05)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "Description"},
             ],
             # Verify thật 2026-08-18: "Description" khớp đúng cột "Ghi chú" của bảng kết quả.
@@ -4845,7 +4885,7 @@ REGRESSION_CASES = {
             "pre_condition": "Cần biết trước 1 giá trị 'App User' thật — lấy từ cột 'App User' "
                               "của 1 dòng kết quả TC-04/TC-05",
             "test_data": [
-                {"label": "AppUser", "value": "demo (lấy từ cột \"App User\" của TC-04)"},
+                {"label": "AppUser", "value": "demo (lấy từ cột \"App User\" của TC-04)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "AppUser"},
             ],
             # Verify thật 2026-08-18: search hoạt động đúng NHƯNG "demo" là giá trị App User DÙNG
@@ -4880,7 +4920,7 @@ REGRESSION_CASES = {
                               "của 1 dòng kết quả TC-05 (bấm 'Detail' để xem chi tiết nếu cột "
                               "không hiện thẳng giá trị).",
             "test_data": [
-                {"label": "RefTransID", "value": "260907000000662 (lấy từ cột \"RefTransID\" của TC-05)"},
+                {"label": "RefTransID", "value": "260907000000662 (lấy từ cột \"RefTransID\" của TC-05)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "RefTransID"},
             ],
             "test_steps": _tpe_scaffold_test_steps("RefTransID"),
