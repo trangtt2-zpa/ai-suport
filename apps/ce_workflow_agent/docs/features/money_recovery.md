@@ -293,6 +293,13 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 - Rollback khi recall fail — đảm bảo không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
 - Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
 - Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
+- Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản"/TPE) cho
+  chọn TC-01 hoặc TC-02 (dropdown) để đổi UserId/Loại yêu cầu/Bộ phận/Số tiền thu hồi (TC-01) hoặc
+  TransID (TC-02) mà tab Regression sẽ dùng khi bấm Run, không cần sửa code. Giá trị mặc định
+  (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…" để quay về bất cứ lúc
+  nào. "Chứng từ đính kèm" KHÔNG có trong tab này — chưa có cách truyền đường dẫn file tuỳ chỉnh
+  vào automation, vẫn chỉ hiển thị giá trị hiện tại (read-only). Không áp dụng cho TC-03/04
+  (bulk/filter) — các TC này vẫn dùng giá trị mặc định cứng như trước.
 
 
 # Regression test

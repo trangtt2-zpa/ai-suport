@@ -190,6 +190,14 @@ không rỗng.
 - Ticket bulk có dòng lỗi (sai format số tiền, UID không tồn tại...) không được làm crash toàn bộ batch — chỉ dòng đó fail, các dòng khác vẫn xử lý.
 - ZMS gửi đúng thời điểm đã chọn (khi phong tỏa / khi mở phong tỏa), không gửi trùng/gửi thiếu.
 - Trạng thái ticket chuyển đúng thứ tự: Chờ phong tỏa → Đã phong tỏa → (nếu có) Chờ mở phong tỏa → Đã mở phong tỏa / Từ chối.
+- Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản"/TPE) cho
+  chọn TC-01 hoặc TC-02 (dropdown) để đổi UserId/Số tiền đóng băng/Số ngày/Loại yêu cầu (TC-01)
+  hoặc UserId/Số tiền vượt hạn mức (TC-02) mà tab Regression sẽ dùng khi bấm Run, không cần sửa
+  code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…"
+  để quay về bất cứ lúc nào. TC-01 dùng field `amount` riêng, TC-02 dùng field `amount_tc02`
+  riêng — không chung 1 field, vì đây là 2 kịch bản khác nhau (số tiền hợp lệ vs. vượt hạn mức).
+  Không áp dụng cho TC-03/04/05 (mở phong toả/bulk/filter) — các TC này vẫn dùng giá trị mặc
+  định cứng như trước.
 
 # Regression test
 

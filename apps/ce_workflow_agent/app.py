@@ -5412,7 +5412,7 @@ def _distinct_regression_groups(cases: list) -> list:
 def _build_test_data_override_rows(slug: str) -> list:
     """Row data for the Update Data tab's override panel (Data Test tab) for `slug` — one row
     per overridable field of every TC in TC_OVERRIDE_FIELDS_BY_SLUG[slug]. Returns [] for a slug
-    with no override schema (e.g. freeze-balance), same as today's behavior for every non-
+    with no override schema (e.g. outapp-ticket), same as today's behavior for every non-
     user-query slug before this feature existed."""
     fields_by_tc = TC_OVERRIDE_FIELDS_BY_SLUG.get(slug)
     if not fields_by_tc:
