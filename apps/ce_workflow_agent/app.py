@@ -5263,11 +5263,11 @@ OUTAPP_TICKET_GROUP_KEYS = {
 }
 
 
-def _with_current_test_data(tc: dict, overrides: dict) -> dict:
+def _with_current_test_data(slug: str, tc: dict, overrides: dict) -> dict:
     """Returns a NEW tc dict whose test_data entries reflect the current override-or-default
-    value for every field the Data Test tab can edit — never mutates the original REGRESSION_CASES
-    entry, since that's shared, module-level state read by every request."""
-    fields = USER_QUERY_TC_OVERRIDE_FIELDS.get(tc["id"])
+    value for every field the Data Test tab can edit under `slug` — never mutates the original
+    REGRESSION_CASES entry, since that's shared, module-level state read by every request."""
+    fields = TC_OVERRIDE_FIELDS_BY_SLUG.get(slug, {}).get(tc["id"])
     if not fields:
         return tc
     default_by_key = {f["key"]: f["default"] for f in fields}
@@ -5323,6 +5323,15 @@ def _grouped_regression_cases(slug: str) -> list:
         resolvers = _TESTDATA_RESOLVERS_BY_SLUG.get(slug)
         if resolvers:
             cases = [_with_real_test_data_values(tc, resolvers) for tc in cases]
+        if slug in TC_OVERRIDE_FIELDS_BY_SLUG:
+            # Resolvers run first, overrides second — overrides only ever touch keys that
+            # slug's TC_OVERRIDE_FIELDS_BY_SLUG entry owns (e.g. tpe-transaction's TC-01
+            # "user_id"), so running them after resolvers lets an override win for its own
+            # key without clobbering resolver-only display keys like TC-01's "info_type" or
+            # TC-02's informational "user_id" (see docstring note at _with_current_test_data
+            # call sites above for why the reverse order would silently discard overrides).
+            overrides = tdovsvc.list_overrides(slug)
+            cases = [_with_current_test_data(slug, tc, overrides) for tc in cases]
         return [{**tc, "staleness": _regression_case_staleness(tc)} for tc in cases]
 
     def _sort_key(indexed_tc):
@@ -5336,7 +5345,7 @@ def _grouped_regression_cases(slug: str) -> list:
     result = []
     for _, tc in ordered:
         if slug == "user-query":
-            tc = _with_current_test_data(tc, overrides)
+            tc = _with_current_test_data(slug, tc, overrides)
         elif slug in _TESTDATA_RESOLVERS_BY_SLUG:
             tc = _with_real_test_data_values(tc, _TESTDATA_RESOLVERS_BY_SLUG[slug])
         group = tc_groups.get(tc["id"])
