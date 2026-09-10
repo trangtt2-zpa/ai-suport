@@ -155,5 +155,44 @@ class TpeSaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["value"], "260730000001405")
 
 
+class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
+    async def test_tc02_run_uses_overridden_search_value(self):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None):
+            self.assertEqual(search_value, "099999999999")
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            if tc_id == "TC-02" and field_key == "search_value":
+                return "099999999999"
+            return default
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
+            await webapp.tpe_transaction_regression_run("TC-02", user="qe")
+
+    async def test_tc02_run_falls_back_to_default_when_no_override(self):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None):
+            self.assertEqual(search_value, "260730000001405")
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.tpe_transaction_regression_run("TC-02", user="qe")
+
+    async def test_tc01_run_uses_overridden_user_id(self):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None):
+            self.assertEqual(user_id, "999999999999999")
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            if tc_id == "TC-01" and field_key == "user_id":
+                return "999999999999999"
+            return default
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
+            await webapp.tpe_transaction_regression_run("TC-01", user="qe")
+
+
 if __name__ == "__main__":
     unittest.main()

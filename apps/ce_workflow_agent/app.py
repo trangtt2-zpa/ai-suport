@@ -7029,10 +7029,16 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
     cfg = TPE_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
-    test_user_id = _require_test_user_id()
+    values = _resolve_override_values("tpe-transaction", tc_id)
+    # TC-01's search_value falls back to user_id inside search_transactions() when None is
+    # passed — cfg["search_value"] is None for TC-01 by design (see TPE_TC_CONFIG), so
+    # values.get("search_value", cfg["search_value"]) naturally yields None there, unaffected
+    # by the override (TC-01 has no "search_value" override field, only "user_id" — Task 1).
+    test_user_id = values.get("user_id") or _require_test_user_id()
+    search_value = values.get("search_value", cfg["search_value"])
     try:
         result = await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
-                                                     search_value=cfg["search_value"])
+                                                     search_value=search_value)
     except btpesvc.BrowserTpeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
