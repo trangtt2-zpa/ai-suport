@@ -187,13 +187,17 @@ cho từng trường hợp, tương tự cách user-query xử lý TC-01..06 fal
   `/features/user-query/test-data-override/save|reset` — đổi sang dùng biến `SLUG` đã có sẵn ở
   top-level script (đã fix bug `const`→`var` cho biến này trước đó trong cùng file):
   `fetch('/features/' + SLUG + '/test-data-override/save', ...)`.
-- `_grouped_regression_cases()`: đổi `if slug == "user-query":` thành
-  `if slug in TC_OVERRIDE_FIELDS_BY_SLUG:` cho nhánh gọi `_with_current_test_data(slug, tc, overrides)`
-  — **thay thế** nhánh `elif slug in _TESTDATA_RESOLVERS_BY_SLUG:` hiện tại cho riêng
-  `tpe-transaction` (vì override đã bao gồm cả việc hiển thị giá trị hiện tại, không cần chạy
-  song song cả 2 cơ chế cho cùng 1 slug — `_TESTDATA_RESOLVERS_BY_SLUG["tpe-transaction"]` sẽ bị
-  xoá khỏi dict đó, `_TPE_TESTDATA_RESOLVERS` không cần xoá vì không dùng ở đâu khác nhưng để
-  tránh dead code nên xoá luôn).
+- `_grouped_regression_cases()`: **đính chính so với bản nháp ban đầu của mục này** — `tpe-transaction`
+  đi qua nhánh `else:` (không group) chứ không qua vòng lặp grouped-path (vòng đó chỉ chạy cho
+  `user-query`/`outapp-ticket`), nên nhánh `elif slug in _TESTDATA_RESOLVERS_BY_SLUG:` bên trong
+  vòng lặp đó thực ra KHÔNG bao giờ chạy cho `tpe-transaction` — sửa nhầm chỗ đó sẽ không có tác
+  dụng gì. Chỗ cần sửa thật là nhánh `else:` (đầu hàm) — sau khi áp dụng
+  `_TESTDATA_RESOLVERS_BY_SLUG` (giữ nguyên, không xoá) như hiện tại, áp dụng thêm
+  `_with_current_test_data(slug, tc, overrides)` cho `slug in TC_OVERRIDE_FIELDS_BY_SLUG`, **theo
+  đúng thứ tự resolver trước, override sau** — override chỉ đụng đúng key nó sở hữu (VD TC-01's
+  `user_id`) nên không đè lên field hiển thị-only mà resolver phụ trách (VD TC-01's `info_type`,
+  TC-02's `user_id` tham chiếu). Đảo thứ tự (override trước, resolver sau) sẽ khiến resolver ghi
+  đè mất override vừa lưu — xem chi tiết trong plan implementation.
 
 ## Error handling
 
