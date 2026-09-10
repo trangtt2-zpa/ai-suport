@@ -194,5 +194,60 @@ class FreezeBalanceRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
             await webapp.freeze_balance_regression_run("TC-03", user="qe")
 
 
+class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
+    async def test_tc01_run_uses_overridden_amount_department_type_index(self):
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None):
+            self.assertEqual(user_id, "250505000000976")
+            self.assertEqual(amount, "9999")
+            self.assertEqual(department, "QC")
+            self.assertEqual(request_type_index, 5)
+            self.assertIsNone(trans_id)
+            return {"response": {"id": "9999"}}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            overrides = {("TC-01", "amount"): "9999", ("TC-01", "department"): "QC", ("TC-01", "type_index"): 5}
+            return overrides.get((tc_id, field_key), default)
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
+            await webapp.money_recovery_regression_run("TC-01", user="qe")
+
+    async def test_tc01_run_falls_back_to_defaults_when_no_override(self):
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None):
+            self.assertEqual(amount, webapp.brsvc.DEFAULT_AMOUNT)
+            self.assertEqual(department, webapp.brsvc.DEFAULT_DEPARTMENT)
+            self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
+            return {"response": {"id": "1000"}}
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.money_recovery_regression_run("TC-01", user="qe")
+
+    async def test_tc02_run_uses_overridden_trans_id(self):
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None):
+            self.assertEqual(trans_id, "555444333")
+            return {"response": {"id": "9973"}, "trans_id_field_disabled": True}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            if tc_id == "TC-02" and field_key == "trans_id":
+                return "555444333"
+            return default
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
+            await webapp.money_recovery_regression_run("TC-02", user="qe")
+
+    async def test_tc03_bulk_branch_unaffected_by_override_wiring(self):
+        async def fake_create_bulk(rows):
+            self.assertEqual(rows[0]["Số tiền thu hồi"], webapp.brsvc.DEFAULT_AMOUNT)
+            return {"bulk_id": "b1", "template_columns": ["x"], "upload_response": {}}
+
+        with patch.object(webapp.brsvc, "create_bulk", side_effect=fake_create_bulk):
+            await webapp.money_recovery_regression_run("TC-03", user="qe")
+
+
 if __name__ == "__main__":
     unittest.main()

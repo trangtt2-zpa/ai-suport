@@ -6542,8 +6542,17 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
     cfg = MONEY_RECOVERY_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+    values = _resolve_override_values("money-recovery", tc_id)
+    test_user_id = values.get("user_id") or _require_test_user_id()
     try:
-        result = await brsvc.create_request(test_user_id, trans_id=cfg["trans_id"], description=cfg["description"])
+        result = await brsvc.create_request(
+            test_user_id,
+            trans_id=values.get("trans_id", cfg["trans_id"]),
+            description=cfg["description"],
+            amount=values.get("amount", brsvc.DEFAULT_AMOUNT),
+            department=values.get("department", brsvc.DEFAULT_DEPARTMENT),
+            request_type_index=values.get("type_index", brsvc.DEFAULT_REQUEST_TYPE_INDEX),
+        )
     except brsvc.BrowserRecoveryError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
