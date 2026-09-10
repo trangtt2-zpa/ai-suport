@@ -194,5 +194,44 @@ class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
             await webapp.tpe_transaction_regression_run("TC-01", user="qe")
 
 
+class BuildTestDataOverrideRowsTest(unittest.TestCase):
+    def test_tpe_rows_built_for_every_configured_tc(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}), \
+             patch.object(webapp.tdovsvc, "list_history", return_value=[]):
+            rows = webapp._build_test_data_override_rows("tpe-transaction")
+        tc_ids = {row["tc_id"] for row in rows}
+        self.assertEqual(tc_ids, set(webapp.TPE_TC_OVERRIDE_FIELDS.keys()))
+
+    def test_tpe_row_uses_regression_case_summary_as_label(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}), \
+             patch.object(webapp.tdovsvc, "list_history", return_value=[]):
+            rows = webapp._build_test_data_override_rows("tpe-transaction")
+        tc02_row = next(r for r in rows if r["tc_id"] == "TC-02" and r["field_key"] == "search_value")
+        expected_summary = next(
+            tc["summary"] for tc in webapp.REGRESSION_CASES["tpe-transaction"] if tc["id"] == "TC-02"
+        )
+        self.assertEqual(tc02_row["tc_label"], expected_summary)
+
+    def test_tpe_row_reflects_override(self):
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-02", "search_value"): "099999999999"},
+        ), patch.object(webapp.tdovsvc, "list_history", return_value=[]):
+            rows = webapp._build_test_data_override_rows("tpe-transaction")
+        tc02_row = next(r for r in rows if r["tc_id"] == "TC-02" and r["field_key"] == "search_value")
+        self.assertEqual(tc02_row["current_value"], "099999999999")
+        self.assertTrue(tc02_row["is_overridden"])
+
+    def test_slug_not_in_dispatch_returns_empty_list(self):
+        self.assertEqual(webapp._build_test_data_override_rows("freeze-balance"), [])
+
+    def test_user_query_rows_unchanged_after_extraction(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}), \
+             patch.object(webapp.tdovsvc, "list_history", return_value=[]):
+            rows = webapp._build_test_data_override_rows("user-query")
+        tc_ids = {row["tc_id"] for row in rows}
+        self.assertEqual(tc_ids, set(webapp.USER_QUERY_TC_OVERRIDE_FIELDS.keys()))
+
+
 if __name__ == "__main__":
     unittest.main()

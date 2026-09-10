@@ -5369,6 +5369,45 @@ def _distinct_regression_groups(cases: list) -> list:
     return seen
 
 
+def _build_test_data_override_rows(slug: str) -> list:
+    """Row data for the Update Data tab's override panel (Data Test tab) for `slug` — one row
+    per overridable field of every TC in TC_OVERRIDE_FIELDS_BY_SLUG[slug]. Returns [] for a slug
+    with no override schema (e.g. freeze-balance), same as today's behavior for every non-
+    user-query slug before this feature existed."""
+    fields_by_tc = TC_OVERRIDE_FIELDS_BY_SLUG.get(slug)
+    if not fields_by_tc:
+        return []
+    current_overrides = tdovsvc.list_overrides(slug)
+    # Nhãn cho dropdown "Testcase" ở tab Data Test — tái dùng summary đã có trong
+    # REGRESSION_CASES thay vì viết lại, để không lệch với tên hiển thị ở tab Regression.
+    tc_labels = {tc["id"]: tc["summary"] for tc in REGRESSION_CASES.get(slug, [])}
+    rows = []
+    for tc_id, fields in fields_by_tc.items():
+        for field in fields:
+            override_key = (tc_id, field["key"])
+            is_overridden = override_key in current_overrides
+            try:
+                # Wrapped in try/except (not skipped when overridden) so "default_value" always
+                # holds the REAL code-level default, never the override itself — needed since
+                # the history dropdown shows an explicit "(mặc định)" option sourced from this
+                # field.
+                default_value = field["default"]()
+            except HTTPException:
+                default_value = "(chưa cấu hình OUTAPP_TICKET_TEST_USER_ID)"
+            current_value = current_overrides.get(override_key, default_value)
+            history = [
+                value for value in tdovsvc.list_history(slug, tc_id, field["key"])
+                if value != default_value
+            ]
+            rows.append({
+                "tc_id": tc_id, "tc_label": tc_labels.get(tc_id, tc_id),
+                "field_key": field["key"], "label": field["label"],
+                "current_value": current_value, "default_value": default_value,
+                "is_overridden": is_overridden, "history": history,
+            })
+    return rows
+
+
 @app.get("/features/{slug}")
 async def feature_detail(request: Request, slug: str, user: str = Depends(require_login)):
     feature = MAIN_FEATURES.get(slug)
@@ -5411,35 +5450,7 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         if staleness and request.session.get("dismissed_staleness", {}).get(slug):
             staleness = None
         grouped_regression_cases = _grouped_regression_cases(slug)
-        test_data_override_rows = []
-        if slug == "user-query":
-            current_overrides = tdovsvc.list_overrides("user-query")
-            # Nhãn cho dropdown "Testcase" ở tab Data Test — tái dùng summary đã có trong
-            # REGRESSION_CASES thay vì viết lại, để không lệch với tên hiển thị ở tab Regression.
-            tc_labels = {tc["id"]: tc["summary"] for tc in REGRESSION_CASES["user-query"]}
-            for tc_id, fields in USER_QUERY_TC_OVERRIDE_FIELDS.items():
-                for field in fields:
-                    override_key = (tc_id, field["key"])
-                    is_overridden = override_key in current_overrides
-                    try:
-                        # Wrapped in try/except (not skipped when overridden) so "default_value"
-                        # always holds the REAL code-level default, never the override itself —
-                        # needed now that the history dropdown below shows an explicit "(mặc
-                        # định)" option sourced from this field.
-                        default_value = field["default"]()
-                    except HTTPException:
-                        default_value = "(chưa cấu hình OUTAPP_TICKET_TEST_USER_ID)"
-                    current_value = current_overrides.get(override_key, default_value)
-                    history = [
-                        value for value in tdovsvc.list_history("user-query", tc_id, field["key"])
-                        if value != default_value
-                    ]
-                    test_data_override_rows.append({
-                        "tc_id": tc_id, "tc_label": tc_labels.get(tc_id, tc_id),
-                        "field_key": field["key"], "label": field["label"],
-                        "current_value": current_value, "default_value": default_value,
-                        "is_overridden": is_overridden, "history": history,
-                    })
+        test_data_override_rows = _build_test_data_override_rows(slug)
         return render(request, "feature_detail.html", section="kb", slug=slug, feature=feature,
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,
                       regression_html=regression_html, sources_html=sources_html,
@@ -5449,6 +5460,7 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                       test_data_factory=test_data_factory,
                       test_data_packs=test_data_packs,
                       test_data_override_rows=test_data_override_rows,
+                      tc_override_slugs=set(TC_OVERRIDE_FIELDS_BY_SLUG),
                       grpc_created_user_id=(
                           request.session.get("user_query_grpc_user_id") if slug == "user-query" else None
                       ),
@@ -5477,6 +5489,7 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                   test_data_factory=test_data_factory,
                   test_data_packs=test_data_packs,
                   selected_test_data_pack=selected_test_data_pack,
+                  tc_override_slugs=set(TC_OVERRIDE_FIELDS_BY_SLUG),
                   initial_tab=initial_tab)
 
 
