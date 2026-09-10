@@ -123,5 +123,37 @@ class TpeRegressionTabTestDataReflectsOverrideTest(unittest.TestCase):
         self.assertNotEqual(still_original_value, "099999999999")
 
 
+class TpeSaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
+    async def test_save_route_persists_for_tpe_slug(self):
+        with patch.object(webapp.tdovsvc, "set_override") as set_override:
+            response = await webapp.test_data_override_save(
+                "tpe-transaction", tc_id="TC-02", field_key="search_value", value="099999999999", user="qe",
+            )
+        set_override.assert_called_once_with(
+            "tpe-transaction", "TC-02", "search_value", "099999999999", "qe",
+        )
+        self.assertEqual(response["value"], "099999999999")
+
+    async def test_save_route_rejects_field_not_in_tpe_schema(self):
+        with self.assertRaises(webapp.HTTPException):
+            await webapp.test_data_override_save(
+                "tpe-transaction", tc_id="TC-02", field_key="not_a_real_field", value="x", user="qe",
+            )
+
+    async def test_save_route_rejects_unknown_slug(self):
+        with self.assertRaises(webapp.HTTPException):
+            await webapp.test_data_override_save(
+                "no-such-slug", tc_id="TC-02", field_key="search_value", value="x", user="qe",
+            )
+
+    async def test_reset_route_resets_for_tpe_slug(self):
+        with patch.object(webapp.tdovsvc, "reset_to_default") as reset_to_default:
+            response = await webapp.test_data_override_reset(
+                "tpe-transaction", tc_id="TC-02", field_key="search_value", user="qe",
+            )
+        reset_to_default.assert_called_once_with("tpe-transaction", "TC-02", "search_value")
+        self.assertEqual(response["value"], "260730000001405")
+
+
 if __name__ == "__main__":
     unittest.main()

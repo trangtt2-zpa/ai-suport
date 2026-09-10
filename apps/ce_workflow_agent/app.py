@@ -5958,32 +5958,32 @@ async def feature_verify_test_data_pack(
     )
 
 
-@app.post("/features/user-query/test-data-override/save")
-async def user_query_test_data_override_save(
-    request: Request, tc_id: str = Form(...), field_key: str = Form(...),
+@app.post("/features/{slug}/test-data-override/save")
+async def test_data_override_save(
+    slug: str, tc_id: str = Form(...), field_key: str = Form(...),
     value: str = Form(...), user: str = Depends(require_login),
 ):
-    fields = USER_QUERY_TC_OVERRIDE_FIELDS.get(tc_id, [])
+    fields = TC_OVERRIDE_FIELDS_BY_SLUG.get(slug, {}).get(tc_id, [])
     if field_key not in {f["key"] for f in fields}:
         raise HTTPException(status_code=400, detail=f"Field '{field_key}' không hợp lệ cho {tc_id}.")
     try:
-        tdovsvc.set_override("user-query", tc_id, field_key, value, user)
+        tdovsvc.set_override(slug, tc_id, field_key, value, user)
     except tdovsvc.TestDataOverrideError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return {"value": tdovsvc.get_current_value("user-query", tc_id, field_key, value)}
+    return {"value": tdovsvc.get_current_value(slug, tc_id, field_key, value)}
 
 
-@app.post("/features/user-query/test-data-override/reset")
-async def user_query_test_data_override_reset(
-    request: Request, tc_id: str = Form(...), field_key: str = Form(...),
+@app.post("/features/{slug}/test-data-override/reset")
+async def test_data_override_reset(
+    slug: str, tc_id: str = Form(...), field_key: str = Form(...),
     user: str = Depends(require_login),
 ):
-    fields = USER_QUERY_TC_OVERRIDE_FIELDS.get(tc_id, [])
+    fields = TC_OVERRIDE_FIELDS_BY_SLUG.get(slug, {}).get(tc_id, [])
     field = next((f for f in fields if f["key"] == field_key), None)
     if field is None:
         raise HTTPException(status_code=400, detail=f"Field '{field_key}' không hợp lệ cho {tc_id}.")
     try:
-        tdovsvc.reset_to_default("user-query", tc_id, field_key)
+        tdovsvc.reset_to_default(slug, tc_id, field_key)
     except tdovsvc.TestDataOverrideError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"value": field["default"]()}

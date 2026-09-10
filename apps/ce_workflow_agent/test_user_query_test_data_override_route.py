@@ -85,10 +85,9 @@ class RegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
 
 class SaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
     async def test_save_route_persists_and_returns_current_value(self):
-        request = type("Req", (), {"session": {}})()
         with patch.object(webapp.tdovsvc, "set_override") as set_override:
-            response = await webapp.user_query_test_data_override_save(
-                request, tc_id="TC-02", field_key="search_value", value="099999999999", user="qe",
+            response = await webapp.test_data_override_save(
+                "user-query", tc_id="TC-02", field_key="search_value", value="099999999999", user="qe",
             )
         set_override.assert_called_once_with(
             "user-query", "TC-02", "search_value", "099999999999", "qe",
@@ -96,30 +95,27 @@ class SaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["value"], "099999999999")
 
     async def test_save_route_rejects_field_not_in_schema(self):
-        request = type("Req", (), {"session": {}})()
         with self.assertRaises(webapp.HTTPException):
-            await webapp.user_query_test_data_override_save(
-                request, tc_id="TC-02", field_key="not_a_real_field", value="x", user="qe",
+            await webapp.test_data_override_save(
+                "user-query", tc_id="TC-02", field_key="not_a_real_field", value="x", user="qe",
             )
 
     async def test_save_route_propagates_service_error_as_400(self):
-        request = type("Req", (), {"session": {}})()
         with patch.object(
             webapp.tdovsvc, "set_override",
             side_effect=webapp.tdovsvc.TestDataOverrideError("Giá trị không được để trống"),
         ):
             with self.assertRaises(webapp.HTTPException) as ctx:
-                await webapp.user_query_test_data_override_save(
-                    request, tc_id="TC-02", field_key="search_value", value="   ", user="qe",
+                await webapp.test_data_override_save(
+                    "user-query", tc_id="TC-02", field_key="search_value", value="   ", user="qe",
                 )
         self.assertEqual(ctx.exception.status_code, 400)
 
     async def test_reset_route_resets_and_returns_default(self):
-        request = type("Req", (), {"session": {}})()
         with patch.object(webapp.tdovsvc, "reset_to_default") as reset_to_default, \
              patch.object(webapp, "_require_test_user_id", return_value="250505000000976"):
-            response = await webapp.user_query_test_data_override_reset(
-                request, tc_id="TC-02", field_key="search_value", user="qe",
+            response = await webapp.test_data_override_reset(
+                "user-query", tc_id="TC-02", field_key="search_value", user="qe",
             )
         reset_to_default.assert_called_once_with("user-query", "TC-02", "search_value")
         self.assertEqual(response["value"], "040300018544")
