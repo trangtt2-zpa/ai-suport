@@ -16,7 +16,7 @@ import app as webapp  # noqa: E402
 class ResolveOverrideValuesTest(unittest.TestCase):
     def test_returns_defaults_when_nothing_overridden(self):
         with patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
-            values = webapp._resolve_override_values("TC-02")
+            values = webapp._resolve_override_values("user-query", "TC-02")
         self.assertEqual(values["user_id"], "250505000000976")
         self.assertEqual(values["search_value"], "040300018544")
 
@@ -27,23 +27,33 @@ class ResolveOverrideValuesTest(unittest.TestCase):
             return default
 
         with patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
-            values = webapp._resolve_override_values("TC-02")
+            values = webapp._resolve_override_values("user-query", "TC-02")
         self.assertEqual(values["search_value"], "099999999999")
         self.assertEqual(values["user_id"], "250505000000976")
 
     def test_tc03_has_only_search_value_field_not_user_id(self):
         with patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
-            values = webapp._resolve_override_values("TC-03")
+            values = webapp._resolve_override_values("user-query", "TC-03")
         self.assertEqual(set(values.keys()), {"search_value"})
         self.assertEqual(values["search_value"], "999999999999999")
 
     def test_tc12_has_only_file_path_field(self):
         with patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
-            values = webapp._resolve_override_values("TC-12")
+            values = webapp._resolve_override_values("user-query", "TC-12")
         self.assertEqual(set(values.keys()), {"file_path"})
 
     def test_unknown_tc_returns_empty_dict(self):
-        self.assertEqual(webapp._resolve_override_values("TC-99"), {})
+        self.assertEqual(webapp._resolve_override_values("user-query", "TC-99"), {})
+
+    def test_slug_isolation_tpe_tc02_not_confused_with_user_query_tc02(self):
+        with patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            uq_values = webapp._resolve_override_values("user-query", "TC-02")
+            tpe_values = webapp._resolve_override_values("tpe-transaction", "TC-02")
+        self.assertEqual(set(uq_values.keys()), {"user_id", "search_value"})
+        self.assertEqual(set(tpe_values.keys()), {"search_value"})
+
+    def test_unknown_slug_returns_empty_dict(self):
+        self.assertEqual(webapp._resolve_override_values("no-such-slug", "TC-02"), {})
 
     def test_all_14_scoped_tcs_have_a_schema_entry(self):
         for tc_id in ["TC-01", "TC-02", "TC-03", "TC-04", "TC-05", "TC-06", "TC-07", "TC-08",

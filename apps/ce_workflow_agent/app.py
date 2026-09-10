@@ -1707,15 +1707,17 @@ TPE_TC_OVERRIDE_FIELDS = {
 }
 
 
-def _resolve_override_values(tc_id: str) -> dict:
-    """Current value (override if saved, else default) for every overridable field of `tc_id`.
-    Single source both the Run route and the Data Test tab / Regression tab display resolve
-    through, so none of them can drift from what the others show/use."""
+def _resolve_override_values(slug: str, tc_id: str) -> dict:
+    """Current value (override if saved, else default) for every overridable field of `tc_id`
+    under `slug`. Single source both the Run route and the Data Test tab / Regression tab display
+    resolve through, so none of them can drift from what the others show/use. `slug` must be a
+    key in TC_OVERRIDE_FIELDS_BY_SLUG (defined below, after TPE_TC_CONFIG) — an unknown slug or
+    tc_id simply yields no overridable fields, same as today's unknown-tc_id behavior."""
     return {
         field["key"]: tdovsvc.get_current_value(
-            "user-query", tc_id, field["key"], field["default"](),
+            slug, tc_id, field["key"], field["default"](),
         )
-        for field in USER_QUERY_TC_OVERRIDE_FIELDS.get(tc_id, [])
+        for field in TC_OVERRIDE_FIELDS_BY_SLUG.get(slug, {}).get(tc_id, [])
     }
 
 
@@ -6645,7 +6647,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     test_user_id = _require_test_user_id()
 
     if tc_id == "TC-07":
-        values = _resolve_override_values("TC-07")
+        values = _resolve_override_values("user-query", "TC-07")
         try:
             await buqsvc.create_account_request(
                 values["user_id"], "Khóa tài khoản", USER_QUERY_LOCK_DESCRIPTION,
@@ -6685,7 +6687,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         }
 
     if tc_id == "TC-08":
-        values = _resolve_override_values("TC-08")
+        values = _resolve_override_values("user-query", "TC-08")
         try:
             marked = await buqsvc.set_fraud_status(values["user_id"], True, values["fraud_comment"])
         except buqsvc.BrowserUserQueryError as e:
@@ -6718,7 +6720,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         }
 
     if tc_id == "TC-09":
-        values = _resolve_override_values("TC-09")
+        values = _resolve_override_values("user-query", "TC-09")
         try:
             toggled = await buqsvc.toggle_mmf_lock(values["user_id"], values["toggle_reason"])
         except buqsvc.BrowserUserQueryError as e:
@@ -6757,7 +6759,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-10":
         try:
-            result = await buqsvc.open_device_activity_log(_resolve_override_values("TC-10")["user_id"])
+            result = await buqsvc.open_device_activity_log(_resolve_override_values("user-query", "TC-10")["user_id"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         # Cả 2 step hardcode "pass" vì open_device_activity_log() đã raise BrowserUserQueryError
@@ -6782,7 +6784,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
         try:
             result = await buqsvc.search_request_list(
                 request_type="Mở khóa tài khoản",
-                search_value=_resolve_override_values("TC-11")["user_id"], status="DONE",
+                search_value=_resolve_override_values("user-query", "TC-11")["user_id"], status="DONE",
                 verify_export=True,
             )
         except buqsvc.BrowserUserQueryError as e:
@@ -6815,7 +6817,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-12":
         try:
-            rows = await buqsvc.bulk_toggle_account_via_file(_resolve_override_values("TC-12")["file_path"])
+            rows = await buqsvc.bulk_toggle_account_via_file(_resolve_override_values("user-query", "TC-12")["file_path"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         # "passed" = automation hoàn tất, MỌI dòng có status rõ ràng (đảm bảo sẵn bởi
@@ -6826,7 +6828,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-13":
         try:
-            result = await buqsvc.bulk_toggle_mmf_via_file(_resolve_override_values("TC-13")["file_path"])
+            result = await buqsvc.bulk_toggle_mmf_via_file(_resolve_override_values("user-query", "TC-13")["file_path"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {"passed": result["submitted"], **result}
@@ -6890,7 +6892,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
 
     if tc_id == "TC-20":
         try:
-            result = await buqsvc.view_tap2pay_card_history(_resolve_override_values("TC-20")["user_id"])
+            result = await buqsvc.view_tap2pay_card_history(_resolve_override_values("user-query", "TC-20")["user_id"])
         except buqsvc.BrowserUserQueryError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {
@@ -6969,7 +6971,7 @@ async def user_query_regression_run(request: Request, tc_id: str, user: str = De
     cfg = USER_QUERY_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
-    values = _resolve_override_values(tc_id)
+    values = _resolve_override_values("user-query", tc_id)
     lookup_user_id = values.get("user_id", test_user_id)
     lookup_search_value = values.get("search_value", cfg["search_value"])
     try:
