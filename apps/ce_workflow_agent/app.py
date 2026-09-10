@@ -1697,20 +1697,17 @@ def _resolve_override_values(tc_id: str) -> dict:
 #   - AppUser     ← cột "App User"       (giá trị "demo" — CHUNG cho rất nhiều giao dịch merchant
 #     demo của NHIỀU account khác nhau, tra ra 20 dòng chứ không chỉ 1, xem ghi chú ở TC-03)
 #   - Description ← cột "Ghi chú"
-# TC-06/07/08 (RefTransID/Phone (Cổng)/Email (Cổng)) CHƯA tìm được giá trị thật: cột "RefTransId"
-# chỉ hiện nút "Detail" mở modal Embed data (appid/productcode/apptransid) — không phải
-# bundle_trans_id như docs mô tả cho giao dịch Multi-Bill thật (giao dịch của SĐT test này không
-# phải Bundle); "Phone (Cổng)"/"Email (Cổng)" không khớp cột nào hiện có trong bảng kết quả — để
-# None (placeholder) cho tới khi có 1 giao dịch Multi-Bill/qua cổng thanh toán thật để verify.
+#   - RefTransID  ← cột "RefTransID"     (TC-06 — đính chính 2026-09-10: ghi chú cũ nói giao dịch
+#     này KHÔNG có RefTransID hợp lệ là SAI, đã xác nhận lại CÓ, giá trị thật "260907000000662")
+# TC-07/08 (Phone (Cổng)/Email (Cổng)) đã bỏ (2026-09-10, không cần dùng — không khớp cột nào có
+# trong bảng kết quả, chưa có hướng dẫn tìm giá trị).
 TPE_TC_CONFIG = {
     "TC-01": {"info_type": "UserID", "search_value": None},
     "TC-02": {"info_type": "TransID", "search_value": "260730000001405"},
     "TC-03": {"info_type": "AppUser", "search_value": "demo"},
     "TC-04": {"info_type": "AppTransID", "search_value": "260818_123020_1787025705980"},
     "TC-05": {"info_type": "Phone number", "search_value": "0332154460"},
-    "TC-06": {"info_type": "RefTransID", "search_value": None},
-    "TC-07": {"info_type": "Phone (Cổng)", "search_value": None},
-    "TC-08": {"info_type": "Email (Cổng)", "search_value": None},
+    "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662"},
     "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
 }
 
@@ -2302,21 +2299,9 @@ def _outapp_scaffold_test_steps(cfg):
     ]
 
 
-def _tpe_scaffold_test_data(info_type):
-    """test_data cho TC-03..09 của TPE — CHƯA có giá trị tra cứu thật riêng cho từng loại (khác
-    TransID ở TC-02, lấy được từ cột "Mã giao dịch" của kết quả TC-01), xem TPE_TC_CONFIG."""
-    return [
-        {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)"},
-        {"label": "Loại thông tin", "value": f"{info_type} (1 trong 9 option thật, xem TC-01/02) — "
-                  "CHƯA có giá trị tra cứu thật, cần lấy từ 1 giao dịch có sẵn của user test "
-                  "(đối chiếu cột tương ứng trong bảng kết quả, giống cách TC-02 lấy TransID từ "
-                  "cột 'Mã giao dịch' của TC-01) rồi cập nhật TPE_TC_CONFIG"},
-    ]
-
-
 def _tpe_scaffold_test_steps(info_type):
-    """test_steps cho TC-03..09 — cùng flow tra cứu đã biết ở TC-01/02, nhưng để "pending" (không
-    có "actual") vì search_value chưa xác định thật, xem _tpe_scaffold_test_data()."""
+    """test_steps cho TC-06 (RefTransID, chưa verify thật) — cùng flow tra cứu đã biết ở
+    TC-01/02, nhưng để "pending" (không có "actual") vì search_value chưa xác định thật."""
     return [
         {
             "step": f"Chọn Loại thông tin = '{info_type}', điền giá trị tra cứu tương ứng, bấm 'Tìm kiếm'",
@@ -3402,6 +3387,369 @@ REGRESSION_CASES = {
             ],
             "automated": "single",
         },
+        # TC-16 → TC-25: checklist thủ công, mỗi case tương ứng 1 giá trị RecallType (xem bảng
+        # enum ở docs/features/money_recovery.md, mục Tổng quan). CHƯA tự động hoá — quyết định
+        # chủ động (2026-09-10): 10 case chỉ khác nhau field "Loại yêu cầu", tự động hoá cả 10
+        # không đáng chi phí so với TC-01 đã tự động hoá sẵn phần chọn "Loại yêu cầu" theo index.
+        # Mapping index dropdown thật (0-based) = RecallType enum value − 1 — suy ra từ đúng 1
+        # điểm dữ liệu đã xác nhận thật ở TC-01 (index 3 = "Xử lý giao dịch lỗi do nội bộ" =
+        # RecallType 4 = RT_FROM_INTERNAL). Text UI thật của 9 index còn lại CHƯA xác nhận — value
+        # dưới đây dùng ý nghĩa enum ngắn làm best-effort, QC cần đối chiếu đúng ý nghĩa khi chọn
+        # trên dropdown thật, không chỉ dựa vào số.
+        {
+            "id": "TC-16",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 1 - Giao dịch lỗi do Merchant",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "1 - Giao dịch lỗi do Merchant (index dropdown 0 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do Merchant'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '1 - Giao dịch lỗi do Merchant', chọn Bộ phận tạo "
+                            "yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 1",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-17",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 2 - Giao dịch lỗi do user chuyển nhầm",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "2 - Giao dịch lỗi do user chuyển nhầm (index dropdown 1 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do user chuyển nhầm'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '2 - Giao dịch lỗi do user chuyển nhầm', chọn Bộ "
+                            "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 2",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-18",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 3 - Tất toán tài khoản",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "3 - Tất toán tài khoản (index dropdown 2 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Tất toán tài khoản'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '3 - Tất toán tài khoản', chọn Bộ phận tạo yêu "
+                            "cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 3",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-19",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 4 - Giao dịch lỗi nội bộ",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "4 - Giao dịch lỗi nội bộ (index dropdown 3 — đã xác nhận thật là 'Xử lý giao dịch lỗi do nội bộ', xem TC-01)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi nội bộ'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '4 - Giao dịch lỗi nội bộ' (UI thật: 'Xử lý giao "
+                            "dịch lỗi do nội bộ'), chọn Bộ phận tạo yêu cầu, nhập UserID cần thu "
+                            "hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 4",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-20",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 5 - Giao dịch gian lận",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "5 - Giao dịch gian lận (index dropdown 4 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch gian lận'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '5 - Giao dịch gian lận', chọn Bộ phận tạo yêu "
+                            "cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 5. Liên hệ "
+                                "TC-15 — verify thêm fraud log lên Risk Platform (Helios) + note Freshdesk",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-21",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 6 - Yêu cầu từ cơ quan thẩm quyền",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "6 - Yêu cầu từ cơ quan thẩm quyền (index dropdown 5 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Yêu cầu từ cơ quan thẩm quyền'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '6 - Yêu cầu từ cơ quan thẩm quyền', chọn Bộ "
+                            "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 6",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-22",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 7 - Giao dịch lỗi do Bank",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "7 - Giao dịch lỗi do Bank (index dropdown 6 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do Bank'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '7 - Giao dịch lỗi do Bank', chọn Bộ phận tạo "
+                            "yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 7",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-23",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 8 - Tất toán số dư ví cũ sang ví mới",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "8 - Tất toán số dư ví cũ sang ví mới (index dropdown 7 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Tất toán số dư ví cũ sang ví mới'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '8 - Tất toán số dư ví cũ sang ví mới', chọn Bộ "
+                            "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 8",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-24",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 9 - Người dùng chuyển nhầm",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "9 - Người dùng chuyển nhầm (index dropdown 8 — text UI thật chưa xác nhận; LƯU Ý: khác RecallType=2 'Giao dịch lỗi do user chuyển nhầm' ở TC-17 dù ý nghĩa gần giống — dễ chọn nhầm)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Người dùng chuyển nhầm' (RecallType 9, không phải 2)"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '9 - Người dùng chuyển nhầm' (chú ý phân biệt với "
+                            "option của TC-17), chọn Bộ phận tạo yêu cầu, nhập UserID cần thu hồi "
+                            "+ Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 9 (không "
+                                "phải 2)",
+                    "status": "pending",
+                },
+            ],
+        },
+        {
+            "id": "TC-25",
+            "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 10 - Yêu cầu khác",
+            "highlight": "yêu cầu thu hồi",
+            "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
+                              "TẠO yêu cầu",
+            "test_data": [
+                {"label": "Loại yêu cầu", "value": "10 - Yêu cầu khác (index dropdown 9 — text UI thật chưa xác nhận)"},
+                {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
+                {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Yêu cầu khác'"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
+                    "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
+                    "status": "pending",
+                },
+                {
+                    "step": "Chọn Loại yêu cầu = '10 - Yêu cầu khác', chọn Bộ phận tạo yêu cầu, "
+                            "nhập UserID cần thu hồi + Số tiền thu hồi",
+                    "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
+                    "status": "pending",
+                },
+                {
+                    "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
+                    "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
+                                "current_approve_by = CREATOR, RecallType lưu đúng = 10",
+                    "status": "pending",
+                },
+            ],
+        },
     ],
     "user-query": [
         {
@@ -4378,6 +4726,7 @@ REGRESSION_CASES = {
             "test_data": [
                 {"label": "TransID", "value": "260730000001405 (lấy từ cột \"Mã giao dịch\" của TC-01)"},
                 {"label": "Loại thông tin", "value": "TransID (khác UserID ở TC-01)"},
+                {"label": "UserId (để đối chiếu)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env) — không phải giá trị search, chỉ dùng ở bước verify_row để xác nhận đúng giao dịch", "key": "user_id"},
             ],
             # Verify thật 2026-07-31: header cột thứ 3 của bảng kết quả tên thật là "Mã giao
             # dịch" (không phải "TransID" như label option dropdown) — value đúng là cùng
@@ -4393,10 +4742,10 @@ REGRESSION_CASES = {
                     "key": "search",
                 },
                 {
-                    "step": "Kiểm tra cột userID của giao dịch tìm được khớp "
-                            "OUTAPP_TICKET_TEST_USER_ID",
-                    "expected": "userID == OUTAPP_TICKET_TEST_USER_ID, xác nhận search theo "
-                                "field khác vẫn ra đúng user/giao dịch ở TC-01",
+                    "step": "Kiểm tra cột userID của giao dịch tìm được khớp UserId (để đối "
+                            "chiếu) đã ghi ở mục Test Data phía trên",
+                    "expected": "userID của dòng kết quả == UserId (để đối chiếu), xác nhận "
+                                "search theo field khác vẫn ra đúng user/giao dịch ở TC-01",
                     "actual": "Khớp đúng 250505000000976, cùng dữ liệu giao dịch với TC-01",
                     "status": "pass",
                     "key": "verify_row",
@@ -4519,27 +4868,27 @@ REGRESSION_CASES = {
             ],
             "automated": "single",
         },
-        # TC-06/07/08: 3 "Loại thông tin" còn lại CHƯA tìm được giá trị thật để verify (xem ghi
-        # chú ở TPE_TC_CONFIG) — RefTransID cần 1 giao dịch Multi-Bill/Bundle thật (giao dịch của
-        # SĐT test 0332154460 dùng ở TC-05 không phải Bundle, bấm "Detail" chỉ ra Embed data
-        # thường chứ không phải bundle_trans_id); Phone (Cổng)/Email (Cổng) không khớp cột nào
-        # có trong bảng kết quả đã thấy. Khung sườn dùng CHUNG search_transactions() đã verify,
-        # nhưng để "pending" cho tới khi có giao dịch phù hợp để verify thật.
-        *[
-            {
-                "id": tc_id,
-                "summary": f"Tra cứu giao dịch theo {TPE_TC_CONFIG[tc_id]['info_type']} "
-                           "(1 trong 9 Loại thông tin của dropdown thật, xem TC-01/02)",
-                "highlight": TPE_TC_CONFIG[tc_id]["info_type"],
-                "pre_condition": "CHƯA verify thật — cần 1 giá trị tra cứu thật (đúng định dạng "
-                                  f"{TPE_TC_CONFIG[tc_id]['info_type']!r}) lấy từ 1 giao dịch có "
-                                  "sẵn của user test trước khi chạy live, xem TPE_TC_CONFIG.",
-                "test_data": _tpe_scaffold_test_data(TPE_TC_CONFIG[tc_id]["info_type"]),
-                "test_steps": _tpe_scaffold_test_steps(TPE_TC_CONFIG[tc_id]["info_type"]),
-                "automated": "single",
-            }
-            for tc_id in ["TC-06", "TC-07", "TC-08"]
-        ],
+        {
+            "id": "TC-06",
+            "summary": "Tra cứu giao dịch theo RefTransID (khớp cột 'RefTransID' của TC-05)",
+            "highlight": "RefTransID",
+            # Đính chính 2026-09-10: ghi chú trước đó nói giao dịch TC-05 (SĐT 0332154460) không
+            # có RefTransID hợp lệ — SAI, đã xác nhận lại giao dịch này CÓ RefTransID hợp lệ.
+            # Cùng nguồn dữ liệu với TC-03/04/09 (đối chiếu cột tương ứng trong bảng kết quả
+            # TC-05, giống cách TC-02 lấy TransID từ TC-01) — không cần chạy TC-01 nữa.
+            "pre_condition": "Cần biết trước 1 giá trị RefTransID thật — lấy từ cột 'RefTransID' "
+                              "của 1 dòng kết quả TC-05 (bấm 'Detail' để xem chi tiết nếu cột "
+                              "không hiện thẳng giá trị).",
+            "test_data": [
+                {"label": "RefTransID", "value": "260907000000662 (lấy từ cột \"RefTransID\" của TC-05)"},
+                {"label": "Loại thông tin", "value": "RefTransID"},
+            ],
+            "test_steps": _tpe_scaffold_test_steps("RefTransID"),
+            "automated": "single",
+        },
+        # TC-07/08 (Phone (Cổng)/Email (Cổng)) đã bị bỏ (2026-09-10, quyết định chủ động) — không
+        # khớp cột nào có trong bảng kết quả đã thấy, chưa tìm được hướng dẫn lấy giá trị thật
+        # như TC-06, không cần dùng.
     ],
     # Inapp (submit-ticket/chatbot/livechat) — CHƯA có automation thật (chưa setup Appium/mobile
     # driver), nên các TC dưới đây CHỈ là placeholder giữ đúng format hiển thị của CSTool

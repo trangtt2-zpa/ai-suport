@@ -96,8 +96,14 @@
   <textarea id="checklist-edit" style="display:none; min-height:280px">{{ checklist_raw }}</textarea>
   <p class="muted" id="checklist-status" style="margin:6px 0 0; min-height:16px"></p>
   <script>
-    let checklistText = {{ checklist_raw | tojson }};
-    const checklistKey = {{ issue.key | tojson }};
+    // "var" bắt buộc (không phải "const"/"let") — trang điều hướng qua document.write() của
+    // base.html, không reload thật; "const"/"let" top-level sẽ bị coi là redeclare ở lần chạy
+    // script thứ 2 trong cùng tab, ném lỗi khiến các dòng gán còn lại không chạy. Rủi ro thật nếu
+    // để "const"/"let" ở đây: checklistKey stale → "Đăng comment lên Jira" gửi nhầm vào ticket cũ
+    // dù trang đang hiển thị ticket khác (phát hiện qua rà soát code sau khi fix cùng lỗi ở
+    // feature_detail.html, chưa quan sát thấy xảy ra thật trên production).
+    var checklistText = {{ checklist_raw | tojson }};
+    var checklistKey = {{ issue.key | tojson }};
 
     function copyChecklist() {
       const editing = document.getElementById('checklist-edit').style.display !== 'none';

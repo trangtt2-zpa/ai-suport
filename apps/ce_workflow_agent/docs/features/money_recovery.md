@@ -302,6 +302,7 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
 
 - **Tạo yêu cầu thu hồi đơn lẻ** (TC-01, TC-02 — đã tự động hoá): field bắt buộc/autofill (UserID nhận tiền, Diễn giải theo TransID) không đổi hành vi, ticket vẫn sinh đúng ở status `INIT`.
+- **Tạo yêu cầu thu hồi đơn lẻ theo từng Loại yêu cầu** (TC-16 → TC-25 — checklist thủ công, chưa tự động hoá): mỗi TC ứng với 1 giá trị `RecallType` (1-10, xem bảng enum ở mục Tổng quan) — verify ticket sinh đúng `RecallType` tương ứng, không lẫn giữa các loại có ý nghĩa gần giống nhau (đặc biệt TC-17 `RT_FROM_USER`=2 và TC-24 `RT_FROM_USER_MISTAKE`=9, dễ chọn nhầm trên dropdown thật).
 - **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
 - **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.
 - **Rollback khi recall fail**: kết quả ≠ `SUCCESS` vẫn tự động phong tỏa lại lệnh gỡ phong tỏa trước đó, không để user vừa mất tiền vừa không có phong tỏa bảo vệ.

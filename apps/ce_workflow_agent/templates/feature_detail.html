@@ -532,7 +532,7 @@
   // nghĩa rõ tập key literal mà TỪNG NÚT có thể ghi (bao gồm cả key cũ dùng khi KHÔNG có
   // data.steps — vd mode=api — lẫn key mới sau khi TC-01/02/03 tách step độc lập), rồi chỉ set
   // đúng nhóm dòng thuộc nút đó.
-  const OUTAPP_STEP_KEYS = {
+  var OUTAPP_STEP_KEYS = {
     create: ['create', 'login', 'navigate', 'fill', 'submit_api', 'open_hash_link'],
     submit: ['submit', 'submit_1', 'submit_2', 'submit_final'],
     approve: ['approve', 'verify', 'final'],

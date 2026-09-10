@@ -75,7 +75,6 @@ Ngoài ra còn 8 endpoint `GET .../bank-connector/{bank-code,bank-connector-code
 
 QC: <https://qc-support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
 STG: <https://stg-support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
-PRD: <https://support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
 
 ### A. Tra cứu giao dịch cơ bản
 
@@ -96,6 +95,29 @@ Freeze Balance/Money Recovery. Hành động ĐỌC thuần, không có side eff
 trả về đúng bảng kết quả, nhưng cột tương ứng trong bảng có tên hiển thị **"Mã giao dịch"**
 (không phải nhãn "TransID" như trên dropdown chọn `InfoType`) — verify TransID lấy từ cột này
 của kết quả TC-01, tra lại đúng ra 1 dòng khớp cùng giao dịch.
+
+**Verify thật thêm 4 loại (2026-08-18, TC-03/04/05/09)** — chiến lược: tra theo **Phone number**
+trước (SĐT `0332154460`, KHÔNG phải SĐT của `OUTAPP_TICKET_TEST_USER_ID` — ra đúng 1 account
+THẬT khác, userID `220413788002541`), rồi lấy các cột của chính giao dịch đó làm giá trị tra
+cứu cho các Loại thông tin còn lại (đối chiếu ngược, giống cách TC-02 lấy TransID từ TC-01):
+
+- **AppTransID** ↔ cột **"Mã đơn hàng"** (bảng kết quả KHÔNG có cột riêng tên "AppTransID") — tra
+  lại đúng ra 1 dòng khớp.
+- **Description** ↔ cột **"Ghi chú"** — tra lại đúng ra 1 dòng khớp.
+- **AppUser** ↔ cột **"App User"** — search hoạt động đúng, nhưng giá trị `"demo"` lấy từ cột
+  này là giá trị **DÙNG CHUNG** cho rất nhiều giao dịch merchant demo của **nhiều account khác
+  nhau** (trả về 20 dòng thay vì 1) — không phải bug, chỉ là giá trị mẫu này không định danh
+  duy nhất 1 giao dịch cụ thể.
+
+**RefTransID có giá trị thật (2026-09-10)**: `260907000000662`, lấy từ cột "RefTransID" của giao
+dịch TC-05 — đính chính: ghi chú trước đó nói giao dịch SĐT test (TC-05) không có RefTransID hợp
+lệ là **SAI**, đã xác nhận lại giao dịch này CÓ RefTransID hợp lệ. Cùng nguồn dữ liệu với
+AppTransID/AppUser/Description (đối chiếu cột tương ứng của giao dịch TC-05, giống cách TC-02
+lấy TransID từ TC-01).
+
+**Phone (Cổng)/Email (Cổng) đã bỏ khỏi checklist tự động** (2026-09-10, không cần dùng) — 2 loại
+thông tin này không khớp cột nào có sẵn trong bảng kết quả đã thấy, chưa tìm được cách lấy giá
+trị test. Vẫn là 2 option thật trên dropdown "Loại thông tin", QC có thể tự test tay nếu cần.
 
 ### B. Kiểm tra giao dịch Multi-Bill (guideline có sẵn)
 
