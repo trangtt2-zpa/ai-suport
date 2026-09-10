@@ -120,11 +120,17 @@ class SaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
         reset_to_default.assert_called_once_with("user-query", "TC-02", "search_value")
         self.assertEqual(response["value"], "040300018544")
 
-    def test_datatest_tab_template_has_override_block_and_routes(self):
+    def test_datatest_tab_template_has_override_block_and_generic_routes(self):
         template_text = (APP_DIR / "templates" / "feature_detail.html").read_text(encoding="utf-8")
         self.assertIn("test-data-override", template_text)
-        self.assertIn("/features/user-query/test-data-override/save", template_text)
-        self.assertIn("/features/user-query/test-data-override/reset", template_text)
+        self.assertIn("/features/' + SLUG + '/test-data-override/save", template_text)
+        self.assertIn("/features/' + SLUG + '/test-data-override/reset", template_text)
+        self.assertNotIn("/features/user-query/test-data-override/save", template_text)
+        self.assertNotIn("/features/user-query/test-data-override/reset", template_text)
+
+    def test_datatest_tab_template_gates_on_tc_override_slugs_not_hardcoded_slug(self):
+        template_text = (APP_DIR / "templates" / "feature_detail.html").read_text(encoding="utf-8")
+        self.assertIn("slug in tc_override_slugs", template_text)
 
 
 class RegressionTabTestDataReflectsOverrideTest(unittest.TestCase):

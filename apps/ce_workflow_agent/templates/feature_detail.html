@@ -45,7 +45,7 @@
     <div>
       <div class="qtm-section-label">Test Data Factory</div>
       <h2>Update Data</h2>
-      {% if slug == 'user-query' %}
+      {% if slug in tc_override_slugs %}
       <p class="muted">Chọn testcase để xem/sửa giá trị đang dùng (mặc định hoặc đã đổi) — nút "Run" ở tab Regression sẽ dùng đúng giá trị này.</p>
       {% else %}
       <p class="muted">Chọn scenario để tạo một data pack có tham số, cách chuẩn bị và checklist xác minh dùng riêng cho feature này.</p>
@@ -55,7 +55,7 @@
   </div>
 
   <div class="test-data-factory-grid">
-    {% if slug == 'user-query' %}
+    {% if slug in tc_override_slugs %}
     <div class="test-data-form">
       <div class="form-row">
         <label for="tdov-tc-picker">Testcase</label>
@@ -124,7 +124,7 @@
     {% endif %}
 
     <div class="test-data-output" id="datatest-results-workspace" data-loading-container>
-      {% if slug == 'user-query' %}
+      {% if slug in tc_override_slugs %}
         {% if test_data_override_rows %}
         {% for tc_id, rows in test_data_override_rows | groupby('tc_id') %}
         <div class="tdov-panel" id="tdov-panel-{{ tc_id }}" style="{{ '' if loop.first else 'display:none' }}">
@@ -218,7 +218,7 @@
     </div>
   </div>
 
-  {% if slug != 'user-query' and test_data_packs %}
+  {% if slug not in tc_override_slugs and test_data_packs %}
   <details class="test-data-history">
     <summary>Lịch sử data pack ({{ test_data_packs | length }})</summary>
     <div class="test-data-history-list">
@@ -720,7 +720,7 @@
   async function submitOverrideValue(tcId, fieldKey, value, disableEl) {
     if (disableEl) disableEl.disabled = true;
     try {
-      const res = await fetch('/features/user-query/test-data-override/save', {
+      const res = await fetch('/features/' + SLUG + '/test-data-override/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'tc_id=' + encodeURIComponent(tcId) + '&field_key=' + encodeURIComponent(fieldKey)
@@ -765,7 +765,7 @@
   async function resetOverride(tcId, fieldKey, disableEl) {
     if (disableEl) disableEl.disabled = true;
     try {
-      const res = await fetch('/features/user-query/test-data-override/reset', {
+      const res = await fetch('/features/' + SLUG + '/test-data-override/reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'tc_id=' + encodeURIComponent(tcId) + '&field_key=' + encodeURIComponent(fieldKey),
