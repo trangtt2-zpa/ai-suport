@@ -6429,8 +6429,15 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
     cfg = FREEZE_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+    values = _resolve_override_values("freeze-balance", tc_id)
+    test_user_id = values.get("user_id") or _require_test_user_id()
+    amount = values.get("amount") or values.get("amount_tc02") or cfg["amount"]
     try:
-        result = await bfsvc.create_ticket(test_user_id, amount=cfg["amount"])
+        result = await bfsvc.create_ticket(
+            test_user_id, amount=amount,
+            freeze_days=values.get("days", bfsvc.DEFAULT_FREEZE_DAYS),
+            option_index=values.get("option_index", bfsvc.DEFAULT_OPTION_INDEX),
+        )
     except bfsvc.BrowserFreezeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

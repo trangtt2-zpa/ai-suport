@@ -137,5 +137,62 @@ class DisplayResolutionTest(unittest.TestCase):
         list_overrides.assert_called_once_with("freeze-balance")
 
 
+class FreezeBalanceRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
+    async def test_tc01_run_uses_overridden_amount_days_option_index(self):
+        async def fake_create_ticket(user_id, amount=None, freeze_days=None, option_index=None, description=None):
+            self.assertEqual(user_id, "250505000000976")
+            self.assertEqual(amount, "5000")
+            self.assertEqual(freeze_days, "60")
+            self.assertEqual(option_index, 2)
+            return {"response": {}, "zas_id": "z1", "blockade_type": "Chỉ phong toả số dư ví"}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            overrides = {("TC-01", "amount"): "5000", ("TC-01", "days"): "60", ("TC-01", "option_index"): 2}
+            return overrides.get((tc_id, field_key), default)
+
+        with patch.object(webapp.bfsvc, "create_ticket", side_effect=fake_create_ticket), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
+            await webapp.freeze_balance_regression_run("TC-01", user="qe")
+
+    async def test_tc01_run_falls_back_to_defaults_when_no_override(self):
+        async def fake_create_ticket(user_id, amount=None, freeze_days=None, option_index=None, description=None):
+            self.assertEqual(amount, webapp.bfsvc.DEFAULT_AMOUNT)
+            self.assertEqual(freeze_days, webapp.bfsvc.DEFAULT_FREEZE_DAYS)
+            self.assertEqual(option_index, webapp.bfsvc.DEFAULT_OPTION_INDEX)
+            return {"response": {}, "zas_id": "z1", "blockade_type": "Chỉ phong toả số dư ví"}
+
+        with patch.object(webapp.bfsvc, "create_ticket", side_effect=fake_create_ticket), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.freeze_balance_regression_run("TC-01", user="qe")
+
+    async def test_tc02_run_uses_overridden_amount_tc02_not_tc01_amount(self):
+        async def fake_create_ticket(user_id, amount=None, freeze_days=None, option_index=None, description=None):
+            self.assertEqual(amount, "888888888888")
+            return {"response": {}, "blockade_type": "Phong toả âm"}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            if tc_id == "TC-02" and field_key == "amount_tc02":
+                return "888888888888"
+            return default
+
+        with patch.object(webapp.bfsvc, "create_ticket", side_effect=fake_create_ticket), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
+            await webapp.freeze_balance_regression_run("TC-02", user="qe")
+
+    async def test_tc03_bulk_branch_unaffected_by_override_wiring(self):
+        # TC-03 is FREEZE_UNFREEZE_TC_CONFIG's key, out of this plan's scope — confirm it still
+        # calls bfsvc.create_ticket with the plain hardcoded cfg["amount"], no _resolve_override_values.
+        async def fake_create_ticket(user_id, amount=None):
+            self.assertEqual(amount, webapp.FREEZE_UNFREEZE_TC_CONFIG["TC-03"]["amount"])
+            return {"response": {"blockade_dto": {"request_id": "r1"}}}
+
+        async def fake_unfreeze_and_approve(request_id):
+            return {"unfreeze_response": {"return_code": 1}, "approve_response": {"return_code": 1}}
+
+        with patch.object(webapp.bfsvc, "create_ticket", side_effect=fake_create_ticket), \
+             patch.object(webapp.bfsvc, "unfreeze_and_approve", side_effect=fake_unfreeze_and_approve):
+            await webapp.freeze_balance_regression_run("TC-03", user="qe")
+
+
 if __name__ == "__main__":
     unittest.main()
