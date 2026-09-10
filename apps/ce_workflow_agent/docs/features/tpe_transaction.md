@@ -155,6 +155,7 @@ trị test. Vẫn là 2 option thật trên dropdown "Loại thông tin", QC có
 - Đảm bảo endpoint public (chat assistant) **chỉ trả về thông tin cần thiết** cho use case chatbot, không leak toàn bộ chi tiết giao dịch nhạy cảm (rủi ro bảo mật vì đây là endpoint không auth).
 - Giao dịch Bundle/Multi-Bill dễ gây nhầm lẫn khi CS chưa phân biệt được GD chính vs GD con — test cả 2 chiều tra cứu (từ Bundle ra sub-transactions, và ngược lại từ sub-transaction ra Bundle gốc).
 - Đối chiếu dữ liệu giữa TPE Trans Log (`pe-trans`) và Transaction History (TiDB, domain User) khi cả 2 cùng hiển thị 1 giao dịch — kiểm tra tính nhất quán nếu CS/QC có truy cập cả 2 nguồn.
+- Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản") cho chọn 1 testcase (dropdown) để đổi UserId (TC-01) hoặc giá trị tra cứu (TC-02/03/04/05/06/09) mà tab Regression sẽ dùng khi bấm Run, không cần sửa code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…" liệt kê các giá trị đã từng lưu + option "(mặc định)" để quay về bất cứ lúc nào. "Loại thông tin" (InfoType) không nằm trong tab này — giá trị đó cố định theo từng TC (là thứ xác định TC đó test gì), không phải data vận hành có thể đổi.
 
 # Regression test
 
