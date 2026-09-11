@@ -116,11 +116,16 @@ Base path: `/out-app-ticket-core` (Session cookie trừ khi ghi chú `None`)
 ## Quy trình test/check qua CS Tool
 
 QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
-PRD: **<https://support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
 
 ### A. Thanh lý số dư (Liquidate Balance)
 
-1. Dùng 1 account đã có sẵn trên ZaloPay cần thanh lý số dư.
+Tách thành 3 test case theo phương án (TC-05 = về Bank, TC-08 = về Ví mới, TC-09 = Từ bỏ số dư —
+xem `OUTAPP_TC_CONFIG`/`REGRESSION_CASES` trong `app.py`), vì mỗi phương án có kết quả cuối khác
+nhau dù cùng chung request type "Thanh lý số dư" và cùng bị chặn ở cùng 1 chỗ (xem verify bên
+dưới).
+
+1. Dùng 1 account đã có sẵn trên ZaloPay cần thanh lý số dư — **điều kiện Confluence**: eKYC ghi
+   ngày sinh **DƯỚI 16 TUỔI** + ví Zalopay có **balance > 0**.
 2. Vào tool CS → **Tạo link** với yêu cầu **Thanh lý số dư** với userid trên.
 3. Copy link → **Submit chứng từ** theo yêu cầu.
 4. Chọn 1 trong 3 option thanh lý: **Thanh lý về Bank**, **về Ví**, hoặc **Từ bỏ số dư ví** → Ticket chuyển status **"Chờ xử lý"**.
@@ -130,6 +135,24 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/out_app_ticket>**
 6. Case **Thanh lý về Bank** → Chấp nhận sẽ thực hiện **IBFT trực tiếp về Bank**, đợi ~10s để hệ thống update status giao dịch.
 7. Case **Thanh lý về Ví mới / Từ bỏ số dư** → tool tự tạo 1 link **Thu hồi**, kèm hyperlink tới ticket Thu hồi → click link và thực hiện tiếp process Thu hồi.
 8. Sau khi thanh lý thành công → Ticket update status về **"Hoàn thành"**.
+
+**Verify thật 2026-08-14 (OUTAPP_TICKET_TEST_USER_ID dùng chung) — CHƯA HOÀN TẤT, bị chặn SỚM
+HƠN cả bước 4 (chọn phương án)**: sau khi nộp đủ 2 ảnh "Xác minh nguồn gốc số dư Ví" + 2 CCCD +
+1 chân dung, hệ thống gọi API `check-low-balance` và `check-map-bank` — nếu account không đạt
+điều kiện (đúng trường hợp account dùng chung, KHÔNG khớp "eKYC dưới 16 tuổi + balance > 0" ở
+bước 1), toàn bộ form **RESET VỀ TẬN MÀN "Xác minh nguồn gốc số dư Ví" đầu tiên**, kèm lỗi ẩn
+"Vui lòng nhập đầy đủ hình ảnh" dưới từng ô (không phải alert rõ ràng, dễ nhầm là do ảnh test
+lỗi). Vòng lặp reset này khiến ban đầu tưởng nhầm là bug automation/DOM lạ — thực chất là đúng
+hành vi hệ thống khi account không đạt điều kiện nghiệp vụ đã ghi ở Confluence từ trước. Cần
+account test riêng, eKYC dưới 16 tuổi + có balance thật, để verify tiếp được bước 4-8 (bao gồm
+tìm đúng UI chọn 3 phương án Bank/Ví/Từ bỏ, mà automation hiện tại vẫn CHƯA xử lý tới).
+
+**"Đóng tài khoản" (CLOSE_ACCOUNT) dùng CHUNG sub-flow này**: verify thật 2026-08-14 xác nhận
+mở hash link của 1 ticket "Đóng tài khoản" cho ra ĐÚNG CÙNG màn hình "Xác minh nguồn gốc số dư
+Ví" y hệt trên (không phải luồng riêng) — cũng tách thành 3 test case theo phương án (TC-06 =
+về Bank, TC-10 = về Ví mới, TC-11 = Từ bỏ số dư). Nghi cùng điều kiện + cùng bị chặn ở
+check-low-balance/check-map-bank như trên, nhưng CHƯA verify hết tới cuối (chưa thử account đủ
+điều kiện) để xác nhận chắc chắn 100%.
 
 ### B. Xác minh chính chủ
 
@@ -158,6 +181,65 @@ submit chứng từ (3.1 xác minh nguồn gốc số dư, 3.2 CCCD + chân dung
 thuận**/dialog **Đồng ý** — ticket lên đúng "Hoàn thành". Chưa verify riêng phần gửi ZMS (không
 có quyền truy cập SMS thật của SĐT test) — xem `browser_outapp.py` để biết chi tiết implementation.
 
+**Điều kiện "user có bank liên kết" (TC-12, verify 2026-08-18)**: Confluence không ghi rõ điều
+kiện KYC/bank cho "Xác minh chính chủ" (khác Thanh lý số dư/Đóng tài khoản, vốn có điều kiện
+eKYC/balance rõ ràng). Tra profile `OUTAPP_TICKET_TEST_USER_ID` (dùng chung mọi TC) qua "Thông
+tin tài khoản" (read-only) cho thấy mục **"KYC Condition: Đang liên kết ngân hàng"** = **Có** —
+nghĩa là TC-01 (chạy cùng account, chọn nguồn "Lịch sử giao dịch ngân hàng") trên thực tế đã
+verify đúng path này cho 1 user THẬT SỰ có bank liên kết, dù trước đây không xác nhận rõ. Tách
+TC-12 để track riêng precondition này trong regression suite — dùng CHUNG flow/config với TC-01
+(xem `OUTAPP_TC_CONFIG["TC-12"]`), chưa tự chạy ①②③ riêng để tránh tạo thêm 1 ticket thật trùng
+lặp không cần thiết.
+
+**PCPOP-119250 — rule đếm ảnh chứng từ bank theo số lượng bank liên kết (TC-13/14, verify thật
+2026-08-18)**: ticket yêu cầu đổi UI "Xác minh chính chủ" — user có **≤3 bank liên kết** cần
+cung cấp tối thiểu **1** ảnh chứng từ bank, user có **>3 bank** cần tối thiểu **3** ảnh, cộng
+thêm 1 field mới "Thiết bị từng đăng nhập". Verify live nhiều lần cho thấy **3 phát hiện quan
+trọng khác hẳn suy đoán ban đầu từ mô tả ticket**:
+
+1. **Bước "Xác minh nguồn gốc số dư Ví" đã đổi hẳn cho riêng "Xác minh chính chủ"**: màn 3-option
+   cũ (Lịch sử giao dịch ngân hàng/Nhận tiền từ người khác/Nhận tiền từ khuyến mãi) **không còn
+   xuất hiện nữa** — thay bằng 1 câu hỏi Có/Không MỚI: "Bạn có thể cung cấp tất cả hình ảnh thẻ
+   ngân hàng/số tài khoản đang liên kết với tài khoản không". Chọn **"Có"** rồi bấm **"Tiếp tục"
+   một lần nữa** (KHÔNG lộ khung upload ngay trên cùng màn — phải rời màn câu hỏi trước) mới vào
+   đúng màn đếm ảnh theo rule. Radio này là component custom (không phải antd, khớp qua
+   `label[value="YES"/"NO"]`, không phải `.ant-radio`) — đã cập nhật
+   `browser_outapp.py::_select_bank_binding_evidence_choice()` để xử lý, tham số
+   `bank_binding_evidence_choice` của `submit_documents()` (mặc định "Có").
+2. **Số khung upload KHÔNG NHẤT QUÁN giữa các lần chạy**: verify với `OUTAPP_TICKET_TEST_USER_ID`
+   (xác nhận có **6 bank liên kết** qua mục "Thông tin liên kết", Thông tin tài khoản) — lần chạy
+   ĐẦU TIÊN ra đúng **3 khung** "Chọn hình" (khớp rule >3 bank), nhưng các lần chạy SAU đó (cùng
+   account, cách nhau vài phút, đã loại trừ do timing/hydration) chỉ ra **1 khung** — nghi
+   `check-map-bank` có cache/rate-limit trả nhầm giá trị mặc định thay vì đếm lại mỗi lần, **CẦN
+   dev team xác nhận lại**, chưa kết luận chắc chắn nguyên nhân.
+3. **Ảnh test hiện tại KHÔNG đủ để verify hết end-to-end**: khung upload ảnh bank ở đây validate
+   CHẶT hơn hẳn Trust Thẻ (mục F) — ảnh không phải thẻ ngân hàng thật (OCR fail) bị chặn CỨNG
+   ngay client-side ("Không thể trích xuất thông tin từ ảnh, vui lòng thử lại với ảnh khác"),
+   không cho bấm "Tiếp tục" qua — khác Trust Thẻ (OCR fail vẫn cho qua, chỉ `pan=null`). Field
+   mới "Thiết bị từng giao dịch hoặc đăng nhập" (placeholder thật: "Nhập thông tin thiết bị (VD:
+   Iphone 17, ...)") điền được ngay qua `extra_fields`, xác nhận lưu đúng giá trị trên form.
+
+Do (3), TC-13 (>3 bank) **CHƯA pass được end-to-end** với `BANK_TEST_IMAGE_PATH` hiện tại — cần
+1 ảnh trông giống thẻ ngân hàng thật hơn để verify tiếp các bước CCCD/chân dung/duyệt. TC-14
+(≤3 bank) còn "pending" vì chưa có account test nào xác nhận điều kiện ≤3 bank liên kết.
+
+**Rule Low balance (TC-15, mô tả từ người vận hành 2026-09-11, CHƯA verify thật)**: user đã eKYC
+và có tổng balance (ví + MMF) **< 200.000đ** được kỳ vọng **bỏ hẳn** màn "Xác minh nguồn gốc số
+dư Ví" (không câu hỏi Có/Không PCPOP-119250 ở trên, không 3-option nguồn cũ) — vào thẳng "Cung cấp
+đầy đủ hình ảnh" với **đúng 2 khung**: CCCD/VNEID + 1 ảnh chân dung, không có khung ảnh bank nào.
+Không cần sửa `browser_outapp.py`: `submit_documents()`/`_select_bank_binding_evidence_choice()`
+đã tự bỏ qua an toàn nếu bước tương ứng không xuất hiện trên form, và `_run_document_stages()` tự
+đếm đúng số khung thật thay vì giả định cố định — chỉ cần 1 account low-balance+eKYC thật để chạy
+live xác nhận. Precondition (tạo user mới → eKYC → nạp ví 2.000đ) phải chuẩn bị **thủ công**,
+ngoài phạm vi automation trong repo này (không thao tác được phía app khách hàng).
+
+Cũng đã sửa 1 bug liên quan trong `_run_document_stages()`: routing cũ coi HỄ trang có section
+"Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" là rẽ sang luồng 2-bước riêng của Trust Thẻ
+(`_run_trust_card_document_flow`) — sai với "Xác minh chính chủ" vì section này giờ đứng RIÊNG 1
+mình (không co-located cùng CCCD/chân dung như Trust Thẻ thật). Đã sửa để chỉ rẽ sang luồng Trust
+Thẻ khi CCCD_SECTION_LABEL cũng xuất hiện ĐỒNG THỜI, nếu không thì xử lý như 1 giai đoạn bình
+thường của vòng lặp chung (dùng được `extra_fields` để điền field Thiết bị mới).
+
 ### C. Reset PIN
 
 1. Dùng 1 account đã có trên Zalopay cần Reset PIN.
@@ -169,8 +251,13 @@ có quyền truy cập SMS thật của SĐT test) — xem `browser_outapp.py` �
 
 ### D. Mở khóa tài khoản (Unlock Account)
 
-1. Dùng 1 account đã có trên Zalopay, cần đang ở trạng thái **BỊ KHOÁ** để mở khoá — xem tab
-   **Data Test**, hiện chưa có hướng dẫn tự khoá 1 account test.
+1. Dùng 1 account đã có trên Zalopay, cần đang ở trạng thái **BỊ KHOÁ** để mở khoá. Từ
+   2026-08-11, bước automation ① tự động lo việc này: trước khi tạo ticket, nó tự tạo 1 "Yêu
+   cầu" **Khóa tài khoản** qua **TÀI KHOẢN → Thông tin** (tìm user → nút "Tạo yêu cầu" ở góc trên
+   phải kết quả → trang `ce_user_request2/create-request`, field `type`="Khóa tài khoản",
+   `desc`=mô tả bắt buộc, `detailDesc`=1 trong 10 lý do cụ thể) — xem
+   `browser_userquery.create_account_request()`. Deep-link thẳng vào URL trang tạo yêu cầu
+   (`?zalopay_id=...`) **không dùng được** (trang trắng, SPA cần state từ bước tìm kiếm trước đó).
 2. Vào tool CS → **Tạo Link** với yêu cầu **Mở khóa tài khoản**, kèm userid trên — modal + 4
    field giống mọi loại khác.
 3. Mở hash link → **Submit chứng từ**: CÙNG cấu trúc 2 bước như Xác minh chính chủ — **Xác minh
@@ -180,12 +267,31 @@ có quyền truy cập SMS thật của SĐT test) — xem `browser_outapp.py` �
 5. Khác Reset PIN/Xác minh chính chủ: bước Chấp thuận **GỌI API thật** xuống backend để unlock
    account — nếu account không thực sự bị khoá, backend trả lỗi (toast "Thất bại — Unlock
    account fail"), ticket **KHÔNG** chuyển sang "Hoàn thành" mà vẫn kẹt ở "Chờ xử lý".
+6. SAU bước 4 (bất kể pass/fail), automation tự tạo lại 1 "Yêu cầu" **Mở khóa tài khoản** qua
+   CHÍNH trang Thông tin tài khoản ở bước 1 — vì `OUTAPP_TICKET_TEST_USER_ID` dùng CHUNG cho mọi
+   TC khác (Freeze Balance, Money Recovery, TPE...), phải trả account về trạng thái hoạt động
+   bình thường ngay sau khi chạy xong TC-04, không để account này kẹt ở trạng thái bị khoá làm
+   fail các TC khác chạy sau.
 
-**Verify qua test thật (2026-07-30)**: ①② chạy đúng, cấu trúc giống Xác minh chính chủ (upload
-2+3 ảnh SUCCESS, ticket chuyển "Chờ xử lý"). ③ verify đúng cả 3 điều kiện trước duyệt, bình
-luận "Oke" lưu thành công, bấm Chấp thuận/Đồng ý không lỗi phía UI — nhưng backend từ chối
-"Unlock account fail" do account test dùng chung không ở trạng thái bị khoá thật. **Chưa verify
-được case account THẬT bị khoá** (chưa có test user phù hợp) — xem tab Data Test.
+**Verify qua test thật (2026-08-12, ticket 10891786530422999)**: toàn bộ ①②③ pass thật
+END-TO-END lần đầu tiên — tự khoá tài khoản thật ở ①, tạo ticket, submit 3 ảnh SUCCESS (số
+giai đoạn/ô KHÔNG cố định, tự dò theo form thật), ③ verify đúng cả 3 điều kiện, bình luận "Oke",
+Chấp thuận/Đồng ý thành công, ticket chuyển đúng "Hoàn thành" — KHÔNG còn lỗi "Unlock account
+fail" (lần chạy 2026-07-30 trước đó fail đúng chỗ này vì account chưa thật sự bị khoá, TRƯỚC khi
+có bước tự khoá ở ① tại 2026-08-11). Automation tự mở khoá lại thành công sau khi duyệt, không
+có cảnh báo `restore_warning`.
+
+**Kiến trúc "1 browser dùng chung" (2026-08-12)**: bước tự khoá (`browser_userquery.py`) và luồng
+Out-App Ticket (`browser_outapp.py`) trước đây mỗi module tự launch 1 Chromium RIÊNG — khiến 1
+lần chạy TC-04 mở ra 2 CỬA SỔ cùng lúc dù chỉ chạy 1 test case, dù cả 2 đã dùng chung 1 file
+session đăng nhập (`storage_state`). Theo yêu cầu người vận hành, gộp về dùng chung ĐÚNG 1 browser
+và 1 context qua `browser_shared_session.py` — mỗi module vẫn giữ 1 TAB riêng trong browser đó
+(không dùng chung tab, tránh 2 module điều hướng đụng nhau). idle-close (tự đóng sau 2 phút không
+hoạt động) cũng chuyển về dùng chung 1 timer duy nhất ở đây — nếu để mỗi module tự đóng riêng như
+trước, module A đóng cả browser trong lúc module B (dùng chung) đang thao tác dở sẽ làm gãy giữa
+chừng (gặp đúng lỗi này khi test thủ công: dừng quá 2 phút giữa bước ① và ② khiến ② báo lỗi
+"Target page, context or browser has been closed" — chạy lại liền mạch thì không sao, đây là
+hành vi idle-close ĐÚNG như thiết kế, không phải bug).
 
 ### E. Tái sử dụng số điện thoại (Phone Recycling)
 
@@ -212,15 +318,34 @@ nào (dễ nhầm là lỗi API).
 3. Mở hash link → **Submit chứng từ**: vào **Cung cấp đầy đủ các hình ảnh** gồm ít nhất 5 ô: 2
    mặt CCCD/VNEID, 1 chân dung, và mục riêng **"Hình ảnh thẻ/tài khoản ngân hàng đang liên kết"**
    (thêm ≥2 ô nữa) — nhiều ô hơn hẳn các loại khác.
-4. *(Chưa verify được bước 4-5 — xem ghi chú verify dưới.)*
+4. Bấm "Kiểm tra & Duyệt" → "Chấp thuận" → status chuyển "Hoàn thành".
 
-**Verify qua test thật (2026-07-30) — CHƯA HOÀN TẤT**: ① tạo ticket thành công, option "Trust
-Thẻ" khớp đúng dropdown. ② submit chứng từ **CHƯA verify được**: lần chạy thật bị treo (không
-có network response `upload-file` nào trả về, kể cả sau 40+ phút) và phải huỷ/restart server —
-nghi ngờ mục "Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" có cấu trúc DOM khác (nhiều ô
-hơn, hoặc cần thao tác khác trước khi ô upload thật xuất hiện) mà `_upload_stage()` trong
-`browser_outapp.py` chưa xử lý đúng. Cần điều tra lại DOM thật của mục này trước khi verify
-tiếp ③.
+**Verify qua test thật (2026-08-14) — HOÀN TẤT, PASS trọn vẹn (ticket 5961786698296761)**. Mục
+"Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" xử lý qua **luồng 2 BƯỚC RIÊNG BIỆT**, khác hẳn
+mọi loại yêu cầu khác (giải thích cho lần treo chưa verify được trước đó, 2026-07-30):
+
+- **Bước 1**: set 2 ảnh vào section thẻ ngân hàng → bấm "Tiếp tục" → gọi API
+  `.../api/outapp-ticket/extract-bank-card` (OCR đọc số thẻ) cho từng ảnh — trang KHÔNG chuyển
+  bước, ảnh vẫn giữ nguyên, nút "Tiếp tục" vẫn còn.
+- **Bước 2**: set tiếp 2 ảnh CCCD + 1 ảnh chân dung → bấm "Tiếp tục" LẦN 2 → gọi API
+  `upload-file` cho từng ảnh + `submit-document` cuối cùng → status chuyển "Chờ xử lý".
+
+**QUAN TRỌNG**: nếu set đủ cả 5 ô CÙNG LÚC rồi bấm "Tiếp tục" 1 LẦN (như cách làm đúng cho mọi
+loại khác) — 3 ảnh CCCD/chân dung bị **RESET về trống**, kèm lỗi ẩn "Vui lòng nhập đầy đủ hình
+ảnh" hiện dưới từng section (không phải alert rõ ràng, dễ bỏ sót). Đây là nguyên nhân thật của
+lần treo/fail trước đó — không phải do DOM khác cấu trúc, mà do gọi "Tiếp tục" sai thứ tự
+(nhầm tưởng model 1-bước như các loại khác).
+
+**Phát hiện thêm — không nhất quán giữa các lần chạy**: đôi khi sau bước 2, server gọi thêm API
+`check-bank-binding` (kiểm tra thẻ vừa OCR có khớp 1 tài khoản ngân hàng ĐÃ LIÊN KẾT thật của
+user hay không, trả `{"number_of_binding_bank": N}`) — nếu N=0 (account test không có thẻ liên
+kết), form bị reset và Trust Thẻ **không thể pass được** dù ảnh gì đi nữa (giới hạn DATA của
+account test). Nhưng có lần chạy KHÁC lại bỏ qua hẳn nhánh này, pass thẳng qua `upload-file` —
+nghi do ảnh test (`OUTAPP_TICKET_TEST_IMAGE_PATH`, không phải ảnh thẻ ngân hàng thật) khiến OCR
+cho kết quả không nhất quán giữa các lần (`extract-bank-card` cũng thường trả `pan: null` — không
+đọc được số thẻ từ ảnh test, nhưng bản thân điều đó KHÔNG chặn submit). Code
+(`browser_outapp.py::_run_trust_card_document_flow()`) đã xử lý đúng cả 2 nhánh, không raise lỗi
+sai khi gặp nhánh bị chặn — chỉ báo rõ nguyên nhân nghiệp vụ.
 
 ### Luồng chưa có test data chi tiết
 
@@ -244,6 +369,7 @@ Chạy lại khi có thay đổi ở `owl-out-app-ticket`, `owl-out-app-ticket-c
 
 - **Tạo ticket (link submit chứng từ) thành công cho từng loại trong 7 request type**: `RESET_PIN`, `PHONE_RECYCLING`, `ACCOUNT_REGISTER`, `LIQUIDATE_BALANCE`, `CLOSE_ACCOUNT`, `TRUST_CARD`, `IDENTITY_VERIFICATION` — mỗi loại tạo link qua CS Tool thành công, ticket khởi tạo đúng status **"Tạo mới"**, đúng metadata request type.
 - **User cung cấp chứng từ thành công cho từng loại trong 7 request type**: submit chứng từ qua hash link thành công cho cả 7 loại → ticket chuyển từ "Tạo mới" sang **"Chờ xử lý"**; riêng Thanh lý số dư sau đó CS chấp nhận sẽ chuyển tiếp sang "Chờ Thanh lý số dư", còn Reset PIN/Xác minh chính chủ đi thẳng lên "Hoàn thành" khi CS xử lý xong (không gọi API).
+- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank; Low balance (ví + MMF < 200.000đ, TC-15, chưa verify thật) chỉ cần 2 ảnh (CCCD + chân dung), không hiện màn xác minh nguồn gốc số dư.
 - **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý đúng cho cả 7 loại, không bị kẹt hoặc nhảy sai bước.
 - **Bàn giao sang Thu hồi tiền**: case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
 - **Race condition Thanh lý về Bank (IBFT)**: độ trễ ~10s chờ update status vẫn được xử lý đúng nếu CS thao tác lại hoặc user F5/thoát trang giữa chừng.

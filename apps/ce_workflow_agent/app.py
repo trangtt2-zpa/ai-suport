@@ -1536,6 +1536,28 @@ OUTAPP_TC_CONFIG = {
                           "nhận điều kiện này — OUTAPP_TICKET_TEST_USER_ID hiện có 6 bank) — theo "
                           "rule PCPOP-119250 phải hiện tối thiểu 1 khung upload ảnh bank.",
     },
+    "TC-15": {
+        # Rule Low balance (ví + MMF < 200.000đ) cho "Xác minh chính chủ" — mô tả từ người vận
+        # hành (2026-09-11), CHƯA thấy ghi trong Confluence lẫn chưa verify thật qua CS Tool.
+        # Kỳ vọng: user đã eKYC + tổng balance (ví + MMF) < 200.000đ → form "Submit chứng từ" BỎ
+        # HẲN màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/Không PCPOP-119250, không 3-option
+        # nguồn cũ) → vào thẳng "Cung cấp đầy đủ hình ảnh" với ĐÚNG 2 khung (CCCD/VNEID + 1 ảnh
+        # chân dung), khác TC-01/12/13/14 luôn có thêm bước xác minh nguồn gốc số dư (2 hoặc
+        # 1-3 ảnh bank). Không cần đổi code automation: submit_documents() đã tự bỏ qua
+        # _select_bank_binding_evidence_choice()/bank_source_label nếu không tìm thấy (xem
+        # docstring 2 hàm này), và _run_document_stages() tự đọc đúng số khung form thật hiển thị
+        # — chỉ cần 1 account low-balance thật để chạy live xác nhận đúng như mô tả.
+        "request_type_label": "Xác minh chính chủ",
+        "request_type_enum": "IDENTITY_VERIFICATION",
+        "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ nguyên mặc định — dự kiến sẽ tự bỏ qua (không tìm thấy) với user low-balance
+        "bank_binding_evidence_choice": "Có",  # không ảnh hưởng nếu câu hỏi này không xuất hiện (dự kiến)
+        "expected_final_status": "Hoàn thành",
+        "pre_condition": "1 account MỚI: tạo user → đi eKYC → nạp ví 2.000đ (để tổng ví + MMF "
+                          "chắc chắn < 200.000đ) — CHƯA có account test nào thoả điều kiện Low "
+                          "balance này, cần chuẩn bị THỦ CÔNG trước khi chạy TC (automation trong "
+                          "repo này KHÔNG tạo user/eKYC/nạp ví được, đó là luồng phía app khách "
+                          "hàng, ngoài phạm vi CS Tool).",
+    },
 }
 
 # Config riêng từng TC cho Freeze Balance — TC-01 amount nhỏ (dương, trong balance), TC-02
@@ -3091,6 +3113,65 @@ REGRESSION_CASES = {
                                 "'Chọn hình' bank (rule <=3 bank → tối thiểu 1 khung)",
                     "status": "pending",
                     "key": "submit",
+                },
+            ],
+            "automated": True,
+        },
+        {
+            "id": "TC-15",
+            "summary": "Xác minh chính chủ — user Low balance (ví + MMF < 200.000đ) đã eKYC chỉ "
+                       "cần submit 2 chứng từ (CCCD + chân dung)",
+            "highlight": "Low balance — 2 chứng từ",
+            "pre_condition": "1 account MỚI: tạo user → đi eKYC → nạp ví 2.000đ (đảm bảo tổng ví + "
+                              "MMF < 200.000đ) — chuẩn bị THỦ CÔNG trước khi chạy (automation ở "
+                              "đây không tạo user/eKYC/nạp ví được, đó là luồng phía app khách "
+                              "hàng, ngoài phạm vi CS Tool).",
+            # Rule mô tả từ người vận hành (2026-09-11) — CHƯA thấy ghi trong Confluence, CHƯA
+            # verify thật qua CS Tool (chưa có account low-balance+eKYC nào để chạy). Kỳ vọng:
+            # form "Submit chứng từ" BỎ HẲN màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/
+            # Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như TC-01/12) → vào thẳng
+            # "Cung cấp đầy đủ hình ảnh" với ĐÚNG 2 khung: CCCD/VNEID + 1 ảnh chân dung — không có
+            # khung ảnh bank nào. Dùng CHUNG code create_ticket()/submit_documents()/
+            # approve_ticket() đã verify ở TC-01 (xem OUTAPP_TC_CONFIG["TC-15"]) — không cần sửa
+            # automation, vì submit_documents() đã tự bỏ qua bước chọn nguồn/câu hỏi Có-Không nếu
+            # không tìm thấy trên form, và _run_document_stages() tự đếm đúng số khung form thật
+            # hiển thị thay vì giả định cố định.
+            "test_data": [
+                {"label": "UserId", "value": "CẦN tạo mới qua eKYC — điền sau khi có account test", "key": "user_id"},
+                {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
+                {"label": "Nguồn yêu cầu", "value": "Call"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+                {"label": "Ảnh chứng từ (2 ô: CCCD + chân dung)", "value": "~/Downloads/bank_test.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Đăng nhập CS Tool → 'Tạo Link' → điền modal (UserId, Loại yêu cầu = "
+                            "Xác minh chính chủ, Nguồn yêu cầu, SĐT nhận ZNS) → bấm 'Tạo'",
+                    "expected": "Ticket sinh ra đúng status 'Tạo mới'",
+                    "status": "pending",
+                    "key": "create",
+                },
+                {
+                    "step": "Mở hash link → verify màn 'Xác minh nguồn gốc số dư Ví' KHÔNG xuất "
+                            "hiện (không câu hỏi Có/Không, không 3-option nguồn) → vào thẳng "
+                            "'Cung cấp đầy đủ hình ảnh' → verify ĐÚNG 2 khung (CCCD + chân dung, "
+                            "không có khung ảnh bank) → upload 2 ảnh → 'Tiếp tục' (submit)",
+                    "expected": "Bỏ qua đúng bước xác minh nguồn gốc số dư, chỉ 2 khung ảnh hiện "
+                                "ra, cả 2 ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
+                    "status": "pending",
+                    "key": "submit",
+                },
+                {
+                    "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
+                    "expected": "Xử lý thành công, không báo lỗi",
+                    "status": "pending",
+                    "key": "verify",
+                },
+                {
+                    "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
+                    "expected": "Status 'Hoàn thành'",
+                    "status": "pending",
+                    "key": "final",
                 },
             ],
             "automated": True,
