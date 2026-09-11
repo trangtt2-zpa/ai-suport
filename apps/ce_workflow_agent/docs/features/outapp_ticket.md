@@ -237,12 +237,18 @@ này thực ra CÓ automation thật cho việc này, qua trang **`/data-test`**
 `UserEkycNfc` + HTTP `bookkeeping-proxy`, xem `service_grpc_user_life_cycle.py`/
 `service_grpc_user_ekyc_nfc.py`/`service_http_bookkeeping.py`). Đã tạo qua trang này: UserID
 `260911000000012` (SĐT `84317073730`) — `RegisterByPhone` + Set KYC (`SetIdentityProfile`, số
-giấy tờ `107241865224`) + Set NFC (`SetUserNFC`) đều THÀNH CÔNG THẬT. Bước cuối — nạp ví 2.000đ
-(`/data-test/push-money`) — **BỊ CHẶN**: `add-cash-bookkeeping` trả `returncode: -17,
-returnmessage: INVALID_CLIENT_SIGNATURE`, vì `BOOKKEEPING_HASH_KEY` trong `.env` vẫn là giá trị
-`sig` mẫu cũ (`c7fcc2...`), đúng lỗi lịch sử đã ghi trong docstring `service_http_bookkeeping.py`
-— CHƯA từng được thay bằng secret key thật. Cần secret key thật từ team quản lý bookkeeping-proxy
-trước khi nạp được.
+giấy tờ `107241865224`) + Set NFC (`SetUserNFC`) + nạp ví 2.000đ (`/data-test/push-money`) đều
+**THÀNH CÔNG THẬT** (response cuối: `returncode: 1, returnmessage: Successful`,
+`currentBalance: 2000` trên ledger ví `USER:260911000000012`) — account này giờ đủ điều kiện Low
+balance để chạy TC-15 thật.
+
+Bước nạp ví ban đầu bị chặn bởi **2 lỗi cùng lúc**, cả 2 đều đã sửa: (1) `BOOKKEEPING_HASH_KEY`
+trong `.env` vẫn là giá trị `sig` mẫu cũ (`c7fcc2...`) thay vì secret thật — người vận hành đã
+cập nhật; (2) bug trong `add_cash()`/`_compute_sig()`: ký nhầm bằng `data["appTransID"]` (có tiền
+tố `ceagent_`) thay vì `data["transID"]` (timestamp thô) — phát hiện được nhờ đối chiếu đúng
+script JS/k6 gốc do người vận hành cung cấp (biến local `appTransID` dùng để ký là timestamp thô,
+`data.appTransID` với tiền tố `k6_` chỉ dùng để log/hiển thị, không tham gia tính `sig`). Xem
+docstring `service_http_bookkeeping.py` mục "Bug tìm ra 2026-09-11" cho chi tiết đầy đủ.
 
 Ngoài ra, outapp-ticket **CHƯA có cơ chế override UserID theo từng TC** (khác freeze-balance/
 money-recovery/tpe-transaction) — mọi TC (TC-01..14) đều dùng chung `OUTAPP_TICKET_TEST_USER_ID`

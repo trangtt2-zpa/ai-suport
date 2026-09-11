@@ -1552,24 +1552,26 @@ OUTAPP_TC_CONFIG = {
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ nguyên mặc định — dự kiến sẽ tự bỏ qua (không tìm thấy) với user low-balance
         "bank_binding_evidence_choice": "Có",  # không ảnh hưởng nếu câu hỏi này không xuất hiện (dự kiến)
         "expected_final_status": "Hoàn thành",
-        # Chuẩn bị account THẬT qua trang /data-test (2026-09-11) — KHÔNG còn "ngoài phạm vi" như
-        # ghi trước đó, repo này CÓ automation thật (gRPC UserLifeCycle/UserEkycNfc + HTTP
-        # bookkeeping-proxy, xem service_grpc_user_life_cycle.py/service_grpc_user_ekyc_nfc.py/
+        # Chuẩn bị account THẬT qua trang /data-test (2026-09-11) — repo này CÓ automation thật
+        # (gRPC UserLifeCycle/UserEkycNfc + HTTP bookkeeping-proxy, xem
+        # service_grpc_user_life_cycle.py/service_grpc_user_ekyc_nfc.py/
         # service_http_bookkeeping.py). Đã tạo UserID 260911000000012 (SĐT 84317073730) qua
         # RegisterByPhone, Set KYC (SetIdentityProfile, số giấy tờ 107241865224), Set NFC
-        # (SetUserNFC) — CẢ 3 THÀNH CÔNG THẬT. Bước nạp ví 2.000đ (POST /data-test/push-money)
-        # BỊ CHẶN: add-cash-bookkeeping trả "returncode: -17, returnmessage: INVALID_CLIENT_
-        # SIGNATURE" — vì BOOKKEEPING_HASH_KEY trong .env vẫn là giá trị sig MẪU cũ
-        # ("c7fcc2..."), đúng lỗi lịch sử đã ghi trong docstring service_http_bookkeeping.py,
-        # CHƯA từng được thay bằng secret key thật. Người vận hành tự xin key thật từ team
-        # bookkeeping-proxy, cập nhật .env, rồi gọi lại push-money cho UserID này (amount=2000) —
-        # account chỉ đủ điều kiện Low balance SAU bước đó.
+        # (SetUserNFC), rồi nạp ví 2.000đ qua /data-test/push-money — CẢ 4 BƯỚC ĐÃ THÀNH CÔNG
+        # THẬT (response cuối: returncode=1, returnmessage=Successful, currentBalance=2000 trên
+        # ledger ví USER:260911000000012). Bước nạp ví ban đầu bị chặn bởi 2 lỗi cùng lúc: (1)
+        # BOOKKEEPING_HASH_KEY sai trong .env (đã sửa sang key thật), và (2) bug trong
+        # add_cash()/_compute_sig() ký nhầm bằng data["appTransID"] (có tiền tố "ceagent_") thay
+        # vì data["transID"] (timestamp thô) — đã sửa, xem docstring service_http_bookkeeping.py
+        # "Bug tìm ra 2026-09-11". Account này giờ đã ĐỦ điều kiện Low balance (ví 2.000đ, chưa có
+        # MMF) để chạy TC-15 thật.
         "pre_condition": "UserID 260911000000012 (SĐT 84317073730, số giấy tờ 107241865224) — đã "
-                          "tạo + Set KYC + Set NFC thật qua /data-test (2026-09-11). CÒN THIẾU: "
-                          "nạp ví 2.000đ — hiện bị chặn bởi BOOKKEEPING_HASH_KEY sai trong .env "
-                          "(xem ghi chú OUTAPP_TC_CONFIG['TC-15'] và service_http_bookkeeping.py). "
-                          "Cần nạp thành công (POST /data-test/push-money, amount=2000) trước khi "
-                          "account này đủ điều kiện Low balance để chạy TC.",
+                          "tạo + Set KYC + Set NFC + nạp ví 2.000đ THẬT qua /data-test "
+                          "(2026-09-11), đủ điều kiện Low balance (ví + MMF < 200.000đ). LƯU Ý: "
+                          "outapp-ticket chưa có cơ chế override UserID theo từng TC (khác "
+                          "freeze-balance/money-recovery/tpe-transaction) — cần TẠM ĐỔI "
+                          "OUTAPP_TICKET_TEST_USER_ID trong .env sang 260911000000012 trước khi "
+                          "bấm ①②③ chạy TC này, rồi đổi lại giá trị cũ sau khi xong.",
     },
 }
 
@@ -3136,23 +3138,22 @@ REGRESSION_CASES = {
                        "cần submit 2 chứng từ (CCCD + chân dung)",
             "highlight": "Low balance — 2 chứng từ",
             "pre_condition": "UserID 260911000000012 (SĐT 84317073730, số giấy tờ 107241865224) — "
-                              "đã tạo + Set KYC + Set NFC thật qua /data-test (2026-09-11). CÒN "
-                              "THIẾU: nạp ví 2.000đ, hiện bị chặn bởi BOOKKEEPING_HASH_KEY sai "
-                              "trong .env (xem OUTAPP_TC_CONFIG['TC-15']/service_http_bookkeeping.py). "
-                              "QUAN TRỌNG: outapp-ticket CHƯA có cơ chế override UserID theo từng "
-                              "TC (khác freeze-balance/money-recovery/tpe-transaction) — mọi TC "
-                              "đều dùng chung OUTAPP_TICKET_TEST_USER_ID trong .env "
+                              "đã tạo + Set KYC + Set NFC + nạp ví 2.000đ THẬT qua /data-test "
+                              "(2026-09-11), đủ điều kiện Low balance (ví + MMF < 200.000đ). LƯU "
+                              "Ý: outapp-ticket CHƯA có cơ chế override UserID theo từng TC (khác "
+                              "freeze-balance/money-recovery/tpe-transaction) — mọi TC đều dùng "
+                              "chung OUTAPP_TICKET_TEST_USER_ID trong .env "
                               "(_require_test_user_id()), nên để chạy TC-15 thật với đúng account "
                               "Low balance này, cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID sang "
                               "260911000000012 trước khi bấm ①②③, rồi đổi lại giá trị cũ sau khi "
                               "xong (vì TC-01..14 khác vẫn cần account dùng chung ban đầu).",
             # Rule mô tả từ người vận hành (2026-09-11) — CHƯA thấy ghi trong Confluence, CHƯA
-            # verify thật qua CS Tool (account low-balance vừa tạo còn thiếu bước nạp ví, xem
-            # pre_condition). Kỳ vọng: form "Submit chứng từ" BỎ HẲN màn "Xác minh nguồn gốc số dư
-            # Ví" (không câu hỏi Có/Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như
-            # TC-01/12) → vào thẳng "Cung cấp đầy đủ hình ảnh" với ĐÚNG 2 khung: CCCD/VNEID + 1
-            # ảnh chân dung — không có khung ảnh bank nào. Dùng CHUNG code create_ticket()/
-            # submit_documents()/approve_ticket() đã verify ở TC-01 (xem
+            # verify thật qua CS Tool (account low-balance đã sẵn sàng — xem pre_condition — nhưng
+            # chưa chạy ①②③ thật với account này). Kỳ vọng: form "Submit chứng từ" BỎ HẲN màn
+            # "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/Không PCPOP-119250 như TC-13/14,
+            # không 3-option nguồn cũ như TC-01/12) → vào thẳng "Cung cấp đầy đủ hình ảnh" với
+            # ĐÚNG 2 khung: CCCD/VNEID + 1 ảnh chân dung — không có khung ảnh bank nào. Dùng CHUNG
+            # code create_ticket()/submit_documents()/approve_ticket() đã verify ở TC-01 (xem
             # OUTAPP_TC_CONFIG["TC-15"]) — không cần sửa automation, vì submit_documents() đã tự
             # bỏ qua bước chọn nguồn/câu hỏi Có-Không nếu không tìm thấy trên form, và
             # _run_document_stages() tự đếm đúng số khung form thật hiển thị thay vì giả định cố

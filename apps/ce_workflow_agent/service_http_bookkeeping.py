@@ -27,10 +27,25 @@ output tính SẴN cho 1 request cụ thể trong quá khứ, không thể vừa
 1 phép hash — cần secret key THẬT (khác giá trị sig) để tính đúng cho request mới.
 
 Verify thật 2026-09-11 (gọi add_cash() qua route /data-test/push-money cho 1 user test mới tạo):
-`.env` hiện tại VẪN còn đúng giá trị sig mẫu cũ (`c7fcc2...`) — request trả về
-`{"returncode": -17, "returnmessage": "INVALID_CLIENT_SIGNATURE"}`, xác nhận lỗi lịch sử này CHƯA
-từng được sửa. Không tự đoán/thử giá trị khác — cần secret key thật từ team quản lý
-bookkeeping-proxy, người vận hành tự cập nhật `.env`."""
+`.env` lúc đó vẫn còn đúng giá trị sig mẫu cũ (`c7fcc2...`) — request trả về
+`{"returncode": -17, "returnmessage": "INVALID_CLIENT_SIGNATURE"}`. Sau khi đổi
+`BOOKKEEPING_HASH_KEY` sang giá trị khác (`def456`) vẫn CÙNG lỗi INVALID_CLIENT_SIGNATURE — hoá
+ra ngoài key sai, còn 1 bug thứ 2 ở công thức tính sig của hàm `add_cash()`.
+
+**Bug tìm ra 2026-09-11** (người vận hành cung cấp đúng script JS/k6 gốc để đối chiếu): biến local
+`appTransID` phía JS dùng để tính `sigInput` là giá trị **timestamp THÔ** (`generateAppTransId()`,
+KHÔNG có tiền tố) — CÙNG giá trị với field `data.transID`, KHÁC HẲN field `data.appTransID` (được
+gắn thêm tiền tố `k6_` NGAY SAU KHI đã tính xong sig, chỉ dùng để hiển thị/log, không tham gia
+sig):
+
+    const appTransID = generateAppTransId().substring(0, 16);   // timestamp thô, VD "1786608500984"
+    const sigInput = `${appTransID}|${amount}|${zaloPayId}|${reqdate}|${BOOKKEEPING_KEY}`;
+    // ...
+    appTransID: `k6_${appTransID}`   // field data.appTransID — CÓ tiền tố, KHÔNG dùng để ký
+
+`add_cash()` trước đây ký nhầm bằng `data["appTransID"]` (có tiền tố `ceagent_...`) thay vì
+`data["transID"]` (timestamp thô) — ĐÃ SỬA để dùng đúng `data["transID"]` khi tính sig. Chưa
+verify lại với secret key thật (còn phụ thuộc `BOOKKEEPING_HASH_KEY` đúng, xem ghi chú ở trên)."""
 
 import os
 import json
@@ -87,7 +102,9 @@ def add_cash(user_id, amount, pmc_id="38", trans_type="1"):
         "embedData": json.dumps({"type": "api", "automation": True}),
     }
     reqdate = now_ms
-    sig = _compute_sig(data["appTransID"], data["amount"], data["appUser"], reqdate)
+    # sig ký bằng transID (timestamp thô), KHÔNG phải appTransID (có tiền tố "ceagent_") — xem
+    # ghi chú "Bug tìm ra 2026-09-11" ở docstring module.
+    sig = _compute_sig(data["transID"], data["amount"], data["appUser"], reqdate)
     payload = {"data": data, "reqdate": reqdate, "clientid": BOOKKEEPING_CLIENT_ID, "sig": sig}
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
