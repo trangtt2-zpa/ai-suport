@@ -5022,6 +5022,9 @@ REGRESSION_CASES = {
             "id": "TC-10",
             "summary": "Xuất kết quả tra cứu ra PDF — verify data khớp giữa UI và file",
             "highlight": "PDF",
+            "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
+                              "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
+                              "'không tìm thấy giao dịch'",
             "test_data": [
                 {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
             ],
@@ -5032,6 +5035,9 @@ REGRESSION_CASES = {
             "id": "TC-11",
             "summary": "Xuất kết quả tra cứu ra Excel — verify data khớp giữa UI và file",
             "highlight": "Excel",
+            "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
+                              "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
+                              "'không tìm thấy giao dịch'",
             "test_data": [
                 {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
             ],
@@ -7167,7 +7173,14 @@ def _tpe_excel_export_steps(result):
     file_userid = _tpe_find_cell(result.get("file_headers") or [], result.get("file_first_row") or [], "userid")
     ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
     file_status = _tpe_find_cell(result.get("file_headers") or [], result.get("file_first_row") or [], "trạng thái")
-    row_match = (file_rows == ui_rows) and str(ui_userid) == str(file_userid) and str(ui_status) == str(file_status)
+    # ui_total_rows is a page-capped DOM count of the current results page, not necessarily the
+    # true total — the exported file, unpaginated, may legitimately contain more rows than the UI
+    # shows, so require "at least as many" rather than an exact match.
+    row_match = (
+        file_rows is not None and file_rows >= ui_rows
+        and ui_userid is not None and ui_status is not None
+        and str(ui_userid) == str(file_userid) and str(ui_status) == str(file_status)
+    )
     return {
         "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
         "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File Excel tải về {file_size} bytes"},

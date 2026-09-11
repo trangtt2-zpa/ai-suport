@@ -150,6 +150,13 @@ trị test. Vẫn là 2 option thật trên dropdown "Loại thông tin", QC có
 1. Gọi endpoint public `/chat-assistant/trans-log/{info_type}/{info_values}/search:read` (mô phỏng chatbot tra cứu hộ user).
 2. Verify trả đúng chi tiết giao dịch mà **không cần Bearer token** — đây là endpoint public duy nhất trong nhóm, cần test kỹ để đảm bảo **không lộ thông tin nhạy cảm** ngoài phạm vi cần thiết cho chatbot.
 
+### F. Xuất kết quả tra cứu ra PDF/Excel
+
+1. Tra cứu giao dịch theo UserID như mục A (chọn Loại thông tin = UserID, điền UserID, bấm "Tìm kiếm").
+2. Trên bảng kết quả, bấm nút **"Xuất PDF"** hoặc **"Xuất Excel"** để tải file kết quả tra cứu về.
+3. Mở file vừa tải, so sánh với bảng kết quả đang hiển thị trên UI: số dòng dữ liệu, cột UserID, và cột Trạng thái của dòng đầu tiên phải khớp nhau.
+4. Lưu ý: nếu tổng số giao dịch của account nhiều hơn số dòng hiển thị trên 1 trang UI, file xuất ra có thể có **nhiều dòng hơn** UI (file chứa toàn bộ kết quả, không phân trang) — đây là hành vi đúng, không phải lỗi.
+
 ### Case cần lưu ý khi test
 
 - Đảm bảo endpoint public (chat assistant) **chỉ trả về thông tin cần thiết** cho use case chatbot, không leak toàn bộ chi tiết giao dịch nhạy cảm (rủi ro bảo mật vì đây là endpoint không auth).

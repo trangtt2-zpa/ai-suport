@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch  # add alongside the existing imports at the top of the file
+from unittest.mock import patch
 
 APP_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP_DIR))
@@ -68,6 +68,30 @@ class TpeExcelExportStepsTest(unittest.TestCase):
         result = {
             "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "SUCCESS"],
             "file_total_rows": 5, "file_headers": ["UserID", "Trạng thái"], "file_first_row": ["u2", "SUCCESS"],
+            "export_file_size": 1234,
+        }
+        steps = webapp._tpe_excel_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "fail")
+
+    def test_file_row_count_greater_than_ui_page_count_passes_verify_match(self):
+        # ui_total_rows is a page-capped DOM count (e.g. 20 rows/page); the unpaginated export
+        # file legitimately has more rows for accounts with a large total — this must pass, not
+        # false-fail on exact equality.
+        result = {
+            "ui_total_rows": 20, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "SUCCESS"],
+            "file_total_rows": 47, "file_headers": ["UserID", "Trạng thái"], "file_first_row": ["u1", "SUCCESS"],
+            "export_file_size": 1234,
+        }
+        steps = webapp._tpe_excel_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "pass")
+
+    def test_missing_userid_and_status_columns_fails_verify_match(self):
+        # If neither UI nor file has a UserID/Trạng thái column, _tpe_find_cell() returns None on
+        # both sides — str(None) == str(None) must not be allowed to pass verify_match on
+        # row-count alone.
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["Something Else"], "ui_first_row": ["x"],
+            "file_total_rows": 5, "file_headers": ["Something Else"], "file_first_row": ["x"],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
