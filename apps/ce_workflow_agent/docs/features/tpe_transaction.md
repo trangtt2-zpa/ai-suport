@@ -202,62 +202,15 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
 - **Endpoint public cho chatbot** (`/chat-assistant/trans-log/{info_type}/{info_values}/search:read`): vẫn **không yêu cầu Bearer token** như thiết kế, nhưng verify không vô tình trả thêm field nhạy cảm mới khi có thay đổi ở response chung với endpoint có auth.
 - **Risk/Fraud**: gửi fraud log lên Helios + ghi note Freshdesk (`fraud-freshdesk:create`) vẫn hoạt động đúng; tra kết quả điều tra (`investigate:read`) vẫn trả đúng trạng thái.
 - **Đối chiếu với Transaction History** (domain User, TiDB): dữ liệu vẫn nhất quán giữa 2 nguồn khi cùng hiển thị 1 giao dịch — kiểm tra lại nếu có thay đổi ở tầng đồng bộ dữ liệu.
-- **Xuất file (TC-10/TC-11)**: TC-10 xuất PDF, TC-11 xuất Excel — verify số dòng và dữ liệu dòng
-  đầu (UserID, Trạng thái) khớp giữa UI và file đã xuất. So sánh Excel là exact-match (đọc cấu
-  trúc bảng thật qua openpyxl); so sánh PDF là substring-match (kiểm tra giá trị UI có xuất hiện
-  trong text trích từ PDF hay không, khoan dung hơn vì PDF có thể không phải bảng thật).
-
-  **Đính chính sau lần verify sống đầu tiên (2026-09-11)**: 2 phát hiện thật khác giả định ban
-  đầu. (1) Nút "Xuất PDF"/"Xuất Excel" nằm cạnh nút "Tìm kiếm", có icon + chữ, bị **disable** cho
-  tới khi có kết quả search — locator ban đầu `get_by_role("button", name=..., exact=True)`
-  timeout 30s (0 phần tử khớp) dù nút tồn tại (nghi do icon ảnh hưởng cách tính accessible name),
-  đã đổi sang `page.locator("button", has_text=...)` + chờ tường minh nút enabled trước khi
-  click. (2) Bấm "Xuất PDF" **KHÔNG tải file trực tiếp** — mở 1 TAB MỚI để preview PDF (khác hẳn
-  Excel, vẫn tải file bình thường) — đã sửa để chờ tab mới mở, lấy URL PDF từ tab đó, rồi tải lại
-  bằng request có cùng session thay vì chờ `expect_download()` (sẽ không bao giờ xảy ra với PDF).
-  **Đính chính lần 2 (2026-09-11)**: sau khi sửa 2 điểm trên, cả TC-10 lẫn TC-11 vẫn fail ở step
-  3 (verify_match) — nguyên nhân: bảng kết quả search vẫn đang load thêm dòng ngay sau khi dòng
-  đầu hiện ra (chờ cố định 500ms là chưa đủ), nên `total_rows`/dữ liệu dòng đầu đọc từ UI bị lệch
-  so với file export (phía server, luôn đầy đủ, không bị giới hạn UI) — người vận hành mô tả là
-  "loading hơi chậm, cần chờ chạy cho xong rồi mới đối chiếu". Đã sửa `_tpe_search_ui_data()` để
-  poll số dòng tới khi ổn định (2 lần đọc liên tiếp giống nhau) thay vì chờ cố định. Riêng PDF
-  còn thêm: file có thể vẫn đang được server sinh ra ngay khi tab preview vừa load xong — đã sửa
-  để thử tải lại tối đa 5 lần nếu response chưa phải PDF thật (kiểm tra magic bytes `%PDF`).
-
-  **Đính chính lần 3 (2026-09-11)**: sau khi sửa lần 2, số dòng và UserID đã khớp cho cả 2 TC,
-  nhưng verify_match vẫn fail — 2 vấn đề khác nhau. **TC-10 (PDF)**: UI hiển thị Trạng thái dạng
-  "1 - SUCCESS" (ghép code + label), nhưng PDF chỉ chứa "SUCCESS" (không có phần code) — so
-  khớp nguyên văn chuỗi ghép luôn fail dù ý nghĩa giống nhau. **TC-11 (Excel)**: header cột UserID
-  thật là "Mã Định Danh(UserID)" (không phải "UserID" trơn — vẫn khớp được vì có chứa "UserID"
-  dạng substring), nhưng file có NHIỀU dòng hơn UI (xem đính chính lần 1) nên **dòng đầu tiên
-  trong file KHÔNG chắc là cùng giao dịch với dòng đầu UI** — so sánh cứng theo vị trí dòng đầu
-  là sai cách tiếp cận. Đã sửa: (1) thêm `_tpe_status_label()` tách phần "label" khỏi chuỗi
-  "code - label" để so khớp khoan dung hơn (áp dụng cho cả PDF và Excel); (2)
-  `search_and_export_excel()` giờ trả về TOÀN BỘ các dòng data (`file_rows`, không chỉ dòng đầu),
-  `_tpe_excel_export_steps()` tự tìm đúng dòng có UserID khớp trong toàn bộ file thay vì giả định
-  dòng đầu.
-
-  **Đính chính lần 4 (2026-09-11)**: sau lần sửa 3, số dòng + UserID đã khớp cho cả 2 TC, nhưng
-  Trạng thái vẫn fail — hoá ra `_tpe_status_label()` (tách "SUCCESS" khỏi "1 - SUCCESS") vẫn
-  không đủ, vì file export **KHÔNG dùng lại label tiếng Anh "SUCCESS" của UI** — dùng hẳn cụm
-  tiếng Việt riêng ("Giao dịch thành công"/"Giao dịch thất bại"/"Mã lỗi khác", theo mô tả người
-  vận hành). Đã thêm `_TPE_STATUS_PDF_TRANSLATIONS` (map label tiếng Anh phổ biến →
-  cụm tiếng Việt tương ứng, dùng `_tpe_status_match_variants()` để so khớp với CẢ 2 dạng — label
-  gốc lẫn bản dịch) cho cả PDF và Excel. **GIẢ ĐỊNH dựa trên duy nhất 1 ví dụ quan sát được** —
-  có thể còn thiếu case khác (VD "PENDING"), cần bổ sung nếu gặp khi verify sống tiếp.
-
-  **Đính chính lần 5 (2026-09-11), người vận hành xác nhận thêm**: bảng PDF trích qua
-  `extract_table()` có **3 dòng đầu là header/text phụ** (VD chú thích liệt kê các giá trị
-  Trạng thái có thể có, "Giao dịch thành công / Giao dịch thất bại / Mã lỗi khác") — data thật
-  bắt đầu từ dòng thứ 4 trở đi. So khớp bằng substring trên TOÀN BỘ text PDF (cách cũ) có nguy cơ
-  khớp nhầm với đúng những cụm trong phần text phụ này dù không thuộc dòng giao dịch đang verify.
-  Đã sửa `search_and_export_pdf()` để bỏ 3 dòng đầu, trả về `file_rows` (data thật, dạng list các
-  dòng) — `_tpe_pdf_export_steps()` giờ ưu tiên so khớp THEO TỪNG DÒNG (tìm đúng dòng có UserID
-  khớp, giống hệt cách Excel đã làm), chỉ fallback về substring toàn text khi không trích được
-  bảng nào. **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi
-  chú trong `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`/
-  `_tpe_search_ui_data()` và `app.py`'s `_tpe_status_label()`/`_tpe_status_match_variants()`/
-  `_tpe_pdf_export_steps()`/`_tpe_excel_export_steps()`).
+- **Xuất file (TC-10/TC-11)**: TC-10 xuất PDF, TC-11 xuất Excel — tra cứu theo UserID rồi bấm nút
+  xuất tương ứng, chỉ verify search có kết quả và file xuất ra không rỗng (cùng mức verify đơn
+  giản đã dùng cho freeze-balance/money-recovery's export TC). Nút "Xuất PDF"/"Xuất Excel" nằm
+  cạnh nút "Tìm kiếm", bị disable cho tới khi có kết quả search. Bấm "Xuất PDF" mở 1 tab mới để
+  preview (không tải file trực tiếp như Excel) — automation tự tải lại file từ URL của tab đó.
+  Không đối chiếu nội dung file với UI (đã thử và bỏ — dữ liệu trong PDF/Excel dùng cụm tiếng
+  Việt khác hẳn label UI, có nhiều dòng hơn UI, và PDF có thêm text phụ ở đầu bảng khiến so khớp
+  không ổn định; xem lịch sử các lần sửa trong commit message của `browser_tpe.py`/`app.py` nếu
+  cần chi tiết).
 
 # Nguồn tài liệu
 

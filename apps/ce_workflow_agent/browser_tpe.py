@@ -10,9 +10,6 @@ import os
 import tempfile
 from pathlib import Path
 
-import openpyxl
-import pdfplumber
-
 import browser_shared_session as shared_session
 import browser_trace
 
@@ -301,10 +298,9 @@ async def _tpe_search_ui_data(page, user_id):
             "khoảng thời gian filter mặc định."
         )
     # Chờ số dòng ỔN ĐỊNH thay vì chờ cố định 500ms — bảng có thể vẫn đang load thêm dòng (phân
-    # trang/lazy-load) ngay sau khi dòng đầu hiện ra, khiến total_rows đọc quá sớm bị thiếu so
-    # với dữ liệu đầy đủ mà file export (phía server, không bị giới hạn UI) trả về, gây lệch ở
-    # bước verify_match (xác nhận 2026-09-11, TC-10/TC-11 — "loading hơi chậm"). Poll count() tối
-    # đa 10 lần (~5s), dừng khi 2 lần đọc liên tiếp cho cùng kết quả.
+    # trang/lazy-load) ngay sau khi dòng đầu hiện ra, khiến total_rows đọc quá sớm bị thiếu (xác
+    # nhận 2026-09-11, TC-10/TC-11 — "loading hơi chậm"). Poll count() tối đa 10 lần (~5s), dừng
+    # khi 2 lần đọc liên tiếp cho cùng kết quả.
     previous_count = -1
     for _ in range(10):
         await page.wait_for_timeout(500)
@@ -321,8 +317,10 @@ async def _tpe_search_ui_data(page, user_id):
 
 async def search_and_export_excel(user_id):
     """Tra cứu theo UserID (info_type cố định "UserID", xem _tpe_search_ui_data()), bấm 'Xuất
-    Excel', tải file, đọc lại bằng openpyxl, trả về cả dữ liệu UI và dữ liệu file để app.py đối
-    chiếu (_tpe_excel_export_steps()).
+    Excel', tải file, chỉ xác nhận file tải về không rỗng — KHÔNG còn đọc/so khớp nội dung file
+    với UI (bỏ theo yêu cầu người vận hành 2026-09-11, sau nhiều vòng sửa lỗi so khớp Trạng Thái/
+    header/căn dòng không ổn định — cùng mức verify đơn giản như freeze-balance/money-recovery's
+    export TC hiện có).
 
     Xác nhận sống 2026-09-11: nút "Xuất PDF"/"Xuất Excel" nằm cạnh nút "Tìm kiếm", có icon + chữ,
     bị DISABLE cho tới khi có kết quả search — click Excel tải file thật (khác PDF, xem
@@ -330,11 +328,7 @@ async def search_and_export_excel(user_id):
     TIMEOUT 30s (0 phần tử khớp) dù nút tồn tại — nghi do icon ảnh hưởng accessible name tính
     toán từ role, nên đổi sang `page.locator("button", has_text=...)` (khớp theo text content
     thật của button, không phụ thuộc accessible-name computation) + chờ tường minh nút chuyển
-    sang enabled trước khi click, thay vì click ngay.
-
-    Xác nhận sống thêm 2026-09-11: file export có thể có NHIỀU dòng hơn UI (không giới hạn theo
-    trang) — trả về TOÀN BỘ `file_rows` (không chỉ dòng đầu) để app.py tự tìm đúng dòng khớp
-    UserID thay vì giả định dòng đầu file = dòng đầu UI."""
+    sang enabled trước khi click, thay vì click ngay."""
     await _session.ensure_ready()
     page = _session.page
 
@@ -356,23 +350,10 @@ async def search_and_export_excel(user_id):
         await download.save_as(str(export_path))
         export_file_size = export_path.stat().st_size
 
-        wb = openpyxl.load_workbook(str(export_path))
-        ws = wb.active
-        file_headers = [str(c.value) if c.value is not None else "" for c in ws[1]]
-        # Trả về TOÀN BỘ các dòng data (không chỉ dòng đầu) — verify sống 2026-09-11: file export
-        # có thể có NHIỀU dòng hơn UI (không giới hạn theo trang như bảng UI), nên dòng đầu tiên
-        # trong file KHÔNG chắc là cùng giao dịch với dòng đầu tiên trên UI. app.py cần tự tìm
-        # đúng dòng khớp UserID thay vì giả định thẳng dòng đầu.
-        file_rows = [
-            [str(v) if v is not None else "" for v in row]
-            for row in ws.iter_rows(min_row=2, values_only=True)
-        ]
-
         await _session.save_state()
         return {
             "ui_total_rows": ui_total_rows, "ui_headers": ui_headers, "ui_first_row": ui_first_row,
-            "file_total_rows": len(file_rows), "file_headers": file_headers,
-            "file_rows": file_rows, "export_file_size": export_file_size,
+            "export_file_size": export_file_size,
         }
 
     try:
@@ -407,22 +388,17 @@ async def search_and_export_excel(user_id):
 
 
 async def search_and_export_pdf(user_id):
-    """Giống search_and_export_excel() nhưng bấm 'Xuất PDF', đọc lại bằng pdfplumber. Trích bảng
-    thật qua `page.extract_table()`, BỎ 3 dòng đầu (header/text phụ — xác nhận sống 2026-09-11,
-    xem ghi chú ngay dưới `_do_search_and_export()`'s phần đọc pdfplumber), trả về `file_rows`
-    (list of list of str, đã qua str() từng cell) để app.py tự tìm đúng dòng khớp UserID
-    (`_tpe_pdf_export_steps()`), giống hệt cách Excel đã làm — không còn chỉ dựa vào substring
-    match trên toàn bộ text (dễ khớp nhầm với text phụ không thuộc về giao dịch đang verify). Vẫn
-    trả thêm `file_text` (toàn bộ text các trang) làm fallback khi `extract_table()` không trích
-    được bảng nào (`file_rows` rỗng, `file_total_rows=None`).
+    """Giống search_and_export_excel() nhưng bấm 'Xuất PDF' — mở 1 tab preview thay vì tải file
+    trực tiếp (xem ghi chú bên dưới), chỉ xác nhận file không rỗng, KHÔNG còn đọc/so khớp nội
+    dung PDF với UI (bỏ theo yêu cầu người vận hành 2026-09-11 — xem docstring
+    search_and_export_excel()).
 
     Xác nhận sống 2026-09-11: KHÁC Excel — bấm "Xuất PDF" KHÔNG tải file trực tiếp, mà MỞ 1 TAB
     MỚI để preview PDF (thường là PDF viewer gốc của Chromium). Vì vậy KHÔNG dùng
     `page.expect_download()` được (không có download event nào xảy ra) — phải chờ tab mới mở
     (`context.expect_page()`), lấy URL của tab đó (chính là URL file PDF), rồi tải lại file bằng
-    `context.request.get()` (dùng chung cookie/session đã đăng nhập) để có bytes thật ghi ra file
-    tạm cho pdfplumber đọc. Cùng lý do đổi locator nút như `search_and_export_excel()` — xem
-    docstring hàm đó."""
+    `context.request.get()` (dùng chung cookie/session đã đăng nhập) để có bytes thật. Cùng lý do
+    đổi locator nút như `search_and_export_excel()` — xem docstring hàm đó."""
     await _session.ensure_ready()
     page = _session.page
 
@@ -458,25 +434,9 @@ async def search_and_export_pdf(user_id):
         export_path.write_bytes(pdf_bytes)
         export_file_size = export_path.stat().st_size
 
-        with pdfplumber.open(str(export_path)) as pdf:
-            full_text = "\n".join(p.extract_text() or "" for p in pdf.pages)
-            table = pdf.pages[0].extract_table() if pdf.pages else None
-        # Xác nhận sống 2026-09-11 (người vận hành): 3 dòng đầu của bảng PDF là tiêu đề/text phụ
-        # (VD chú thích các giá trị Trạng thái có thể có) — KHÔNG phải data thật, data thật bắt
-        # đầu từ dòng thứ 4 (index 3, 0-indexed) trở đi. Dùng dòng đã bỏ qua header này để so
-        # khớp theo TỪNG DÒNG (giống Excel) thay vì chỉ search substring trên toàn bộ text — an
-        # toàn hơn vì text phụ ở 3 dòng đầu (VD liệt kê "Giao dịch thành công") có thể VÔ TÌNH
-        # khớp search dù không thuộc về giao dịch đang verify.
-        file_rows = (
-            [[str(cell) if cell is not None else "" for cell in row] for row in table[3:]]
-            if table and len(table) > 3 else []
-        )
-        file_total_rows = len(file_rows) if table else None
-
         await _session.save_state()
         return {
             "ui_total_rows": ui_total_rows, "ui_headers": ui_headers, "ui_first_row": ui_first_row,
-            "file_total_rows": file_total_rows, "file_rows": file_rows, "file_text": full_text,
             "export_file_size": export_file_size,
         }
 

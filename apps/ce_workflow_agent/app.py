@@ -2435,12 +2435,14 @@ def _tpe_scaffold_test_steps(info_type):
 
 
 def _tpe_export_scaffold_test_steps(fmt):
-    """test_steps cho TC-10/TC-11 (xuất PDF/Excel, chưa verify thật) — 3 step khớp đúng step
-    keys mà _tpe_excel_export_steps()/_tpe_pdf_export_steps() thực sự trả về khi Run."""
+    """test_steps cho TC-10/TC-11 (xuất PDF/Excel, chưa verify thật) — 2 step khớp đúng step
+    keys mà _tpe_excel_export_steps()/_tpe_pdf_export_steps() thực sự trả về khi Run. Không còn
+    step đối chiếu nội dung UI-vs-file (bỏ 2026-09-11, xem comment tại 2 hàm trên) — chỉ xác nhận
+    search có kết quả và file xuất ra không rỗng."""
     return [
         {
             "step": f"Tra cứu theo UserID, bấm 'Xuất {fmt}'",
-            "expected": f"Tải về file {fmt} chứa đúng kết quả đang hiển thị trên UI",
+            "expected": "Trả về kết quả tra cứu, không báo lỗi",
             "status": "pending",
             "key": "search",
         },
@@ -2449,12 +2451,6 @@ def _tpe_export_scaffold_test_steps(fmt):
             "expected": "File > 0 byte",
             "status": "pending",
             "key": "export",
-        },
-        {
-            "step": "Đối chiếu số dòng và dữ liệu dòng đầu (UserID, Trạng thái) giữa UI và file",
-            "expected": "Khớp hoàn toàn giữa UI và file",
-            "status": "pending",
-            "key": "verify_match",
         },
     ]
 
@@ -5045,7 +5041,7 @@ REGRESSION_CASES = {
         # như TC-06, không cần dùng.
         {
             "id": "TC-10",
-            "summary": "Xuất kết quả tra cứu ra PDF — verify data khớp giữa UI và file",
+            "summary": "Xuất kết quả tra cứu ra PDF",
             "highlight": "PDF",
             "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
                               "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
@@ -5058,7 +5054,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-11",
-            "summary": "Xuất kết quả tra cứu ra Excel — verify data khớp giữa UI và file",
+            "summary": "Xuất kết quả tra cứu ra Excel",
             "highlight": "Excel",
             "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
                               "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
@@ -7206,122 +7202,26 @@ def _tpe_reftransid_detail_steps(result):
     return steps
 
 
-def _tpe_status_label(status_value):
-    """"1 - SUCCESS" → "SUCCESS" (giữ nguyên nếu không có dấu " - "). File export có thể chỉ hiện
-    1 trong 2 phần (code hoặc label) của status thay vì chuỗi ghép "code - label" như UI — dùng
-    hàm này để so khớp khoan dung hơn (xác nhận 2026-09-11, TC-10: PDF không chứa nguyên văn
-    "1 - SUCCESS" dù có chứa "SUCCESS")."""
-    if not status_value:
-        return status_value
-    text = str(status_value)
-    return text.rsplit(" - ", 1)[-1].strip() if " - " in text else text.strip()
-
-
-# Đính chính 2026-09-11 (TC-10): file export KHÔNG dùng lại label tiếng Anh của UI ("SUCCESS")
-# cho Trạng thái — dùng cụm tiếng Việt riêng. Người vận hành xác nhận thấy trong PDF có các cụm
-# "Giao dịch thành công"/"Giao dịch thất bại"/"Mã lỗi khác" (không rõ cụm nào ứng với dòng giao
-# dịch cụ thể đang verify — GIẢ ĐỊNH dựa trên duy nhất 1 ví dụ quan sát được, ánh xạ theo tên
-# label tiếng Anh phổ biến, "Mã lỗi khác" dùng làm fallback cho code không khớp map). Có thể
-# thiếu case khác (VD "PENDING"/"PROCESSING"), cần bổ sung nếu gặp thêm khi verify sống.
-_TPE_STATUS_PDF_TRANSLATIONS = {
-    "success": "Giao dịch thành công",
-    "fail": "Giao dịch thất bại",
-    "failed": "Giao dịch thất bại",
-    "failure": "Giao dịch thất bại",
-}
-
-
-def _tpe_status_match_variants(status_label):
-    """Danh sách các biến thể text có thể chấp nhận khi so khớp Trạng thái trong file export —
-    gồm chính label gốc (phòng khi file vẫn dùng tiếng Anh) + bản dịch tiếng Việt đã biết (xem
-    _TPE_STATUS_PDF_TRANSLATIONS) hoặc "Mã lỗi khác" cho label không nằm trong map."""
-    if not status_label:
-        return []
-    key = str(status_label).strip().lower()
-    variants = [str(status_label)]
-    variants.append(_TPE_STATUS_PDF_TRANSLATIONS.get(key, "Mã lỗi khác"))
-    return variants
-
-
+# Đính chính 2026-09-11: nhiều vòng sửa lỗi so khớp Trạng Thái/header/căn dòng (dịch tiếng Việt
+# khác UI, file có nhiều dòng hơn UI, 3 dòng đầu PDF là text phụ...) cho thấy so khớp nội dung
+# file export với UI không ổn định/đáng tin cậy để tự động hoá — theo yêu cầu người vận hành, bỏ
+# hẳn bước so khớp nội dung, chỉ còn xác nhận export ra file không rỗng (cùng mức verify đơn giản
+# đã dùng cho freeze-balance/money-recovery's export TC).
 def _tpe_excel_export_steps(result):
     ui_rows = result.get("ui_total_rows") or 0
-    file_rows_count = result.get("file_total_rows")
     file_size = result.get("export_file_size") or 0
-    file_headers = result.get("file_headers") or []
-    file_rows = result.get("file_rows") or []
-    ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
-    ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
-    ui_status_label = _tpe_status_label(ui_status)
-    # File export có thể có NHIỀU dòng hơn UI (không giới hạn theo trang) — dòng đầu tiên trong
-    # file KHÔNG chắc là cùng giao dịch với dòng đầu UI, nên tìm đúng dòng có UserID khớp thay vì
-    # giả định dòng đầu file = dòng đầu UI (xác nhận 2026-09-11, TC-11).
-    matched_row = None
-    if ui_userid is not None:
-        for row in file_rows:
-            if any(str(cell) == str(ui_userid) for cell in row):
-                matched_row = row
-                break
-    row_found = matched_row is not None
-    status_match = False
-    if row_found and ui_status_label:
-        variants = _tpe_status_match_variants(ui_status_label)
-        status_match = any(
-            v.lower() in str(cell).lower() for v in variants for cell in matched_row
-        )
-    row_count_ok = file_rows_count is not None and file_rows_count >= ui_rows
-    verify_ok = row_count_ok and row_found and status_match
     return {
         "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
         "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File Excel tải về {file_size} bytes"},
-        "verify_match": {
-            "status": "pass" if verify_ok else "fail",
-            "actual": f"Số dòng UI={ui_rows}/file={file_rows_count} ({'khớp' if row_count_ok else 'LỆCH'}); "
-                      f"UserID '{ui_userid}' {'tìm thấy' if row_found else 'KHÔNG tìm thấy'} trong file "
-                      f"(cột file: {file_headers}); Trạng thái '{ui_status}' "
-                      f"{'khớp' if status_match else 'KHÔNG khớp'} ở dòng đã tìm thấy",
-        },
     }
 
 
 def _tpe_pdf_export_steps(result):
     ui_rows = result.get("ui_total_rows") or 0
     file_size = result.get("export_file_size") or 0
-    file_text = result.get("file_text") or ""
-    file_rows = result.get("file_rows") or []
-    ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
-    ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
-    ui_status_label = _tpe_status_label(ui_status)
-    status_variants = _tpe_status_match_variants(ui_status_label)
-
-    # Ưu tiên so khớp THEO TỪNG DÒNG (đã bỏ 3 dòng đầu header/text phụ — xem
-    # search_and_export_pdf()) — an toàn hơn substring trên toàn text, vì text phụ ở đầu bảng có
-    # thể vô tình chứa 1 trong các cụm Trạng thái (VD liệt kê "Giao dịch thành công") dù không
-    # thuộc dòng đang verify. Chỉ fallback về substring toàn text khi KHÔNG trích được dòng nào
-    # (PDF không có bảng thật để đọc theo cấu trúc).
-    if file_rows and ui_userid is not None:
-        matched_row = next(
-            (row for row in file_rows if any(str(cell) == str(ui_userid) for cell in row)), None,
-        )
-        userid_found = matched_row is not None
-        status_found = (
-            matched_row is not None and ui_status_label
-            and any(v.lower() in str(cell).lower() for v in status_variants for cell in matched_row)
-        )
-    else:
-        userid_found = str(ui_userid) in file_text if ui_userid else False
-        status_found = any(v.lower() in file_text.lower() for v in status_variants)
-
-    file_rows_count = result.get("file_total_rows")
-    row_note = f"{file_rows_count}" if file_rows_count is not None else "không trích được bảng, bỏ qua so sánh số dòng"
     return {
         "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
         "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File PDF tải về {file_size} bytes"},
-        "verify_match": {
-            "status": "pass" if (userid_found and status_found) else "fail",
-            "actual": f"Số dòng UI={ui_rows}/file={row_note}; UserID '{ui_userid}' "
-                      f"{'tìm thấy' if userid_found else 'KHÔNG tìm thấy'} trong PDF; Trạng thái '{ui_status_label}' "
-                      f"{'khớp' if status_found else 'KHÔNG khớp'}",
-        },
     }
 
 
