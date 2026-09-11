@@ -1708,6 +1708,12 @@ TPE_TC_OVERRIDE_FIELDS = {
         {"key": "search_value", "label": "Description",
          "default": lambda: TPE_TC_CONFIG["TC-09"]["search_value"]},
     ],
+    "TC-10": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
+    "TC-11": [
+        {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+    ],
 }
 
 
@@ -1751,6 +1757,14 @@ TPE_TC_CONFIG = {
     "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662"},
     "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
 }
+
+# TC-10 (Xuất PDF) / TC-11 (Xuất Excel) — 2 TC test tính năng xuất file, verify data khớp giữa
+# UI và file (khác freeze-balance/money-recovery's export TC, vốn chỉ verify "file > 0 byte" —
+# xem docs/superpowers/specs/2026-09-11-tpe-export-verification-design.md). Dùng dict RIÊNG
+# (không gộp vào TPE_TC_CONFIG) vì route dispatch cho 2 TC này hoàn toàn khác nhánh info_type/
+# search_value — cùng lý do freeze-balance/money-recovery tách FREEZE_BULK_TC_CONFIG/
+# MONEY_RECOVERY_BULK_TC_CONFIG riêng khỏi *_TC_CONFIG.
+TPE_EXPORT_TC_CONFIG = {"TC-10": "pdf", "TC-11": "excel"}
 
 # Field schema for freeze-balance's TC-01/TC-02 (single-create cases only — TC-03/04/05 are
 # bulk/unfreeze/filter branches with no per-TC config dict, out of scope for override, see
@@ -2400,6 +2414,31 @@ def _tpe_scaffold_test_steps(info_type):
             "expected": "Dữ liệu dòng đầu tiên khớp đúng giao dịch/thông tin đã tra",
             "status": "pending",
             "key": "run",
+        },
+    ]
+
+
+def _tpe_export_scaffold_test_steps(fmt):
+    """test_steps cho TC-10/TC-11 (xuất PDF/Excel, chưa verify thật) — 3 step khớp đúng step
+    keys mà _tpe_excel_export_steps()/_tpe_pdf_export_steps() thực sự trả về khi Run."""
+    return [
+        {
+            "step": f"Tra cứu theo UserID, bấm 'Xuất {fmt}'",
+            "expected": f"Tải về file {fmt} chứa đúng kết quả đang hiển thị trên UI",
+            "status": "pending",
+            "key": "search",
+        },
+        {
+            "step": f"Kiểm tra file {fmt} đã tải về, có nội dung (không rỗng)",
+            "expected": "File > 0 byte",
+            "status": "pending",
+            "key": "export",
+        },
+        {
+            "step": "Đối chiếu số dòng và dữ liệu dòng đầu (UserID, Trạng thái) giữa UI và file",
+            "expected": "Khớp hoàn toàn giữa UI và file",
+            "status": "pending",
+            "key": "verify_match",
         },
     ]
 
@@ -4979,6 +5018,26 @@ REGRESSION_CASES = {
         # TC-07/08 (Phone (Cổng)/Email (Cổng)) đã bị bỏ (2026-09-10, quyết định chủ động) — không
         # khớp cột nào có trong bảng kết quả đã thấy, chưa tìm được hướng dẫn lấy giá trị thật
         # như TC-06, không cần dùng.
+        {
+            "id": "TC-10",
+            "summary": "Xuất kết quả tra cứu ra PDF — verify data khớp giữa UI và file",
+            "highlight": "PDF",
+            "test_data": [
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+            ],
+            "test_steps": _tpe_export_scaffold_test_steps("PDF"),
+            "automated": "single",
+        },
+        {
+            "id": "TC-11",
+            "summary": "Xuất kết quả tra cứu ra Excel — verify data khớp giữa UI và file",
+            "highlight": "Excel",
+            "test_data": [
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
+            ],
+            "test_steps": _tpe_export_scaffold_test_steps("Excel"),
+            "automated": "single",
+        },
     ],
     # Inapp (submit-ticket/chatbot/livechat) — CHƯA có automation thật (chưa setup Appium/mobile
     # driver), nên các TC dưới đây CHỈ là placeholder giữ đúng format hiển thị của CSTool
