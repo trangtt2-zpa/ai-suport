@@ -205,8 +205,17 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
 - **Xuất file (TC-10/TC-11)**: TC-10 xuất PDF, TC-11 xuất Excel — verify số dòng và dữ liệu dòng
   đầu (UserID, Trạng thái) khớp giữa UI và file đã xuất. So sánh Excel là exact-match (đọc cấu
   trúc bảng thật qua openpyxl); so sánh PDF là substring-match (kiểm tra giá trị UI có xuất hiện
-  trong text trích từ PDF hay không, khoan dung hơn vì PDF có thể không phải bảng thật) — **CHƯA
-  verify sống**, cần chạy thật 1 lần trước khi tin tưởng kết quả (xem ghi chú trong
+  trong text trích từ PDF hay không, khoan dung hơn vì PDF có thể không phải bảng thật).
+
+  **Đính chính sau lần verify sống đầu tiên (2026-09-11)**: 2 phát hiện thật khác giả định ban
+  đầu. (1) Nút "Xuất PDF"/"Xuất Excel" nằm cạnh nút "Tìm kiếm", có icon + chữ, bị **disable** cho
+  tới khi có kết quả search — locator ban đầu `get_by_role("button", name=..., exact=True)`
+  timeout 30s (0 phần tử khớp) dù nút tồn tại (nghi do icon ảnh hưởng cách tính accessible name),
+  đã đổi sang `page.locator("button", has_text=...)` + chờ tường minh nút enabled trước khi
+  click. (2) Bấm "Xuất PDF" **KHÔNG tải file trực tiếp** — mở 1 TAB MỚI để preview PDF (khác hẳn
+  Excel, vẫn tải file bình thường) — đã sửa để chờ tab mới mở, lấy URL PDF từ tab đó, rồi tải lại
+  bằng request có cùng session thay vì chờ `expect_download()` (sẽ không bao giờ xảy ra với PDF).
+  **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi chú trong
   `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`).
 
 # Nguồn tài liệu

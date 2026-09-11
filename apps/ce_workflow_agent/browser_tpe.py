@@ -311,18 +311,31 @@ async def _tpe_search_ui_data(page, user_id):
 async def search_and_export_excel(user_id):
     """Tra cứu theo UserID (info_type cố định "UserID", xem _tpe_search_ui_data()), bấm 'Xuất
     Excel', tải file, đọc lại bằng openpyxl, trả về cả dữ liệu UI và dữ liệu file để app.py đối
-    chiếu (_tpe_excel_export_steps()). CHƯA verify sống — tên nút "Xuất Excel" và định dạng file
-    .xlsx là GIẢ ĐỊNH theo quy ước đặt tên đã thấy ở nơi khác trong CS Tool, cần xác nhận lại khi
-    chạy thật lần đầu (xem Global Constraints trong plan)."""
+    chiếu (_tpe_excel_export_steps()).
+
+    Xác nhận sống 2026-09-11: nút "Xuất PDF"/"Xuất Excel" nằm cạnh nút "Tìm kiếm", có icon + chữ,
+    bị DISABLE cho tới khi có kết quả search — click Excel tải file thật (khác PDF, xem
+    search_and_export_pdf()). Locator ban đầu `get_by_role("button", name=..., exact=True)`
+    TIMEOUT 30s (0 phần tử khớp) dù nút tồn tại — nghi do icon ảnh hưởng accessible name tính
+    toán từ role, nên đổi sang `page.locator("button", has_text=...)` (khớp theo text content
+    thật của button, không phụ thuộc accessible-name computation) + chờ tường minh nút chuyển
+    sang enabled trước khi click, thay vì click ngay."""
     await _session.ensure_ready()
     page = _session.page
 
     async def _do_search_and_export():
         ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id)
 
-        export_btn = page.get_by_role("button", name="Xuất Excel", exact=True)
+        export_btn = page.locator("button", has_text="Xuất Excel").first
+        await export_btn.wait_for(state="visible", timeout=15000)
+        try:
+            await page.wait_for_function(
+                "(btn) => !btn.disabled", arg=await export_btn.element_handle(), timeout=15000,
+            )
+        except Exception:
+            pass
         async with page.expect_download() as download_info:
-            await export_btn.click()
+            await export_btn.click(force=True)
         download = await download_info.value
         export_path = Path(tempfile.gettempdir()) / f"tpe_export_{os.getpid()}.xlsx"
         await download.save_as(str(export_path))
@@ -380,19 +393,40 @@ async def search_and_export_pdf(user_id):
     trang, verify bằng substring match (xem _tpe_pdf_export_steps() ở app.py). Nếu
     page.extract_table() trả về 1 bảng thật, file_total_rows = số dòng bảng trừ 1 dòng header;
     nếu không trích được bảng nào, file_total_rows = None và app.py bỏ qua so sánh số dòng cho
-    nhánh PDF. CHƯA verify sống — xem docstring search_and_export_excel() cho lưu ý tương tự."""
+    nhánh PDF.
+
+    Xác nhận sống 2026-09-11: KHÁC Excel — bấm "Xuất PDF" KHÔNG tải file trực tiếp, mà MỞ 1 TAB
+    MỚI để preview PDF (thường là PDF viewer gốc của Chromium). Vì vậy KHÔNG dùng
+    `page.expect_download()` được (không có download event nào xảy ra) — phải chờ tab mới mở
+    (`context.expect_page()`), lấy URL của tab đó (chính là URL file PDF), rồi tải lại file bằng
+    `context.request.get()` (dùng chung cookie/session đã đăng nhập) để có bytes thật ghi ra file
+    tạm cho pdfplumber đọc. Cùng lý do đổi locator nút như `search_and_export_excel()` — xem
+    docstring hàm đó."""
     await _session.ensure_ready()
     page = _session.page
 
     async def _do_search_and_export():
         ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id)
 
-        export_btn = page.get_by_role("button", name="Xuất PDF", exact=True)
-        async with page.expect_download() as download_info:
-            await export_btn.click()
-        download = await download_info.value
+        export_btn = page.locator("button", has_text="Xuất PDF").first
+        await export_btn.wait_for(state="visible", timeout=15000)
+        try:
+            await page.wait_for_function(
+                "(btn) => !btn.disabled", arg=await export_btn.element_handle(), timeout=15000,
+            )
+        except Exception:
+            pass
+        async with _session.context.expect_page() as new_page_info:
+            await export_btn.click(force=True)
+        preview_page = await new_page_info.value
+        await preview_page.wait_for_load_state("load", timeout=15000)
+        pdf_url = preview_page.url
+        response = await _session.context.request.get(pdf_url)
+        pdf_bytes = await response.body()
+        await preview_page.close()
+
         export_path = Path(tempfile.gettempdir()) / f"tpe_export_{os.getpid()}.pdf"
-        await download.save_as(str(export_path))
+        export_path.write_bytes(pdf_bytes)
         export_file_size = export_path.stat().st_size
 
         with pdfplumber.open(str(export_path)) as pdf:
