@@ -19,11 +19,21 @@ class TpeOverrideConfigTest(unittest.TestCase):
         self.assertEqual({f["key"] for f in fields}, {"user_id"})
 
     def test_search_tcs_have_only_search_value_field(self):
-        for tc_id in ["TC-02", "TC-03", "TC-04", "TC-05", "TC-06", "TC-09"]:
+        # TC-06 is excluded here — it also has a "date" override field (see dedicated test below),
+        # since its RefTransID only matches data on one specific transaction date.
+        for tc_id in ["TC-02", "TC-03", "TC-04", "TC-05", "TC-09"]:
             fields = webapp.TPE_TC_OVERRIDE_FIELDS[tc_id]
             self.assertEqual(
                 {f["key"] for f in fields}, {"search_value"}, f"unexpected fields for {tc_id}",
             )
+
+    def test_tc06_has_search_value_and_date_fields(self):
+        fields = webapp.TPE_TC_OVERRIDE_FIELDS["TC-06"]
+        self.assertEqual({f["key"] for f in fields}, {"search_value", "date"})
+
+    def test_tc06_date_default_matches_tpe_tc_config(self):
+        fields = {f["key"]: f for f in webapp.TPE_TC_OVERRIDE_FIELDS["TC-06"]}
+        self.assertEqual(fields["date"]["default"](), webapp.TPE_TC_CONFIG["TC-06"]["date_from"])
 
     def test_no_info_type_field_anywhere(self):
         for tc_id, fields in webapp.TPE_TC_OVERRIDE_FIELDS.items():
@@ -65,8 +75,30 @@ class TpeRegressionCasesHaveSearchValueKeyTest(unittest.TestCase):
         keys = {e.get("key") for e in cases["TC-02"]["test_data"] if e.get("key")}
         self.assertIn("user_id", keys)
 
+    def test_tc06_has_date_field(self):
+        cases = {tc["id"]: tc for tc in webapp.REGRESSION_CASES["tpe-transaction"]}
+        keys = {e.get("key") for e in cases["TC-06"]["test_data"] if e.get("key")}
+        self.assertIn("date", keys)
+
 
 class TpeRegressionTabTestDataReflectsOverrideTest(unittest.TestCase):
+    def test_tc06_test_data_shows_overridden_date(self):
+        with patch.object(
+            webapp.tdovsvc, "list_overrides",
+            return_value={("TC-06", "date"): "2026-10-15"},
+        ):
+            cases = webapp._grouped_regression_cases("tpe-transaction")
+        tc06 = next(tc for tc in cases if tc["id"] == "TC-06")
+        date_entry = next(e for e in tc06["test_data"] if e.get("key") == "date")
+        self.assertEqual(date_entry["value"], "2026-10-15")
+
+    def test_tc06_test_data_shows_default_date_when_no_override(self):
+        with patch.object(webapp.tdovsvc, "list_overrides", return_value={}):
+            cases = webapp._grouped_regression_cases("tpe-transaction")
+        tc06 = next(tc for tc in cases if tc["id"] == "TC-06")
+        date_entry = next(e for e in tc06["test_data"] if e.get("key") == "date")
+        self.assertEqual(date_entry["value"], "2026-09-07")
+
     def test_tc02_test_data_shows_overridden_search_value(self):
         with patch.object(
             webapp.tdovsvc, "list_overrides",
@@ -204,6 +236,21 @@ class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.tpe_transaction_regression_run("TC-06", user="qe")
+
+    async def test_tc06_run_uses_overridden_date(self):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
+            self.assertEqual(date_from, "2026-10-15")
+            self.assertEqual(date_to, "2026-10-15")
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        def fake_get_current_value(_feature, tc_id, field_key, default):
+            if tc_id == "TC-06" and field_key == "date":
+                return "2026-10-15"
+            return default
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
             await webapp.tpe_transaction_regression_run("TC-06", user="qe")
 
     async def test_tc02_run_passes_no_date_filter(self):

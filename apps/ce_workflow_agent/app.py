@@ -1703,6 +1703,11 @@ TPE_TC_OVERRIDE_FIELDS = {
     "TC-06": [
         {"key": "search_value", "label": "RefTransID",
          "default": lambda: TPE_TC_CONFIG["TC-06"]["search_value"]},
+        # Cùng 1 giá trị dùng cho cả "Từ ngày" và "Đến ngày" (luôn là 1 ngày cụ thể, không phải
+        # khoảng nhiều ngày) — RefTransID trên chỉ tra ra data đúng ngày giao dịch thật xảy ra,
+        # giá trị này cần cập nhật lại nếu RefTransID mặc định ở trên đổi sang giao dịch khác.
+        {"key": "date", "label": "Ngày giao dịch (Từ ngày = Đến ngày)",
+         "default": lambda: TPE_TC_CONFIG["TC-06"]["date_from"]},
     ],
     "TC-09": [
         {"key": "search_value", "label": "Description",
@@ -5022,7 +5027,9 @@ REGRESSION_CASES = {
             "test_data": [
                 {"label": "RefTransID", "value": "260907000000662 (lấy từ cột \"RefTransID\" của TC-05)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "RefTransID"},
-                {"label": "Khoảng thời gian", "value": "07/09/2026 - 07/09/2026 (BẮT BUỘC — giao dịch thực hiện đúng ngày này, filter mặc định không phủ đúng ngày)"},
+                {"label": "Ngày giao dịch (Từ ngày = Đến ngày, định dạng YYYY-MM-DD)",
+                 "value": "2026-09-07 (BẮT BUỘC — giao dịch thực hiện đúng ngày này, filter mặc định không phủ đúng ngày)",
+                 "key": "date"},
             ],
             "test_steps": _tpe_scaffold_test_steps("RefTransID"),
             "automated": "single",
@@ -7254,11 +7261,16 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
     # by the override (TC-01 has no "search_value" override field, only "user_id" — Task 1).
     test_user_id = values.get("user_id") or _require_test_user_id()
     search_value = values.get("search_value", cfg["search_value"])
+    # "date" override (TC-06 only) covers both date_from/date_to — always a single specific day,
+    # not a multi-day range, so 1 field drives both. Other TCs have no "date" override field, so
+    # values.get("date", ...) naturally falls through to cfg.get("date_from"/"date_to") (None for
+    # every TC except TC-06).
+    date_from = values.get("date", cfg.get("date_from"))
+    date_to = values.get("date", cfg.get("date_to"))
     try:
         result = await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
                                                      search_value=search_value,
-                                                     date_from=cfg.get("date_from"),
-                                                     date_to=cfg.get("date_to"))
+                                                     date_from=date_from, date_to=date_to)
     except btpesvc.BrowserTpeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
