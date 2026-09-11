@@ -3139,7 +3139,7 @@ REGRESSION_CASES = {
             "summary": "Xác minh chính chủ — user Low balance (ví + MMF < 200.000đ) đã eKYC bỏ "
                        "qua bước xác minh nguồn gốc số dư, chỉ còn 1 giai đoạn 3 ảnh (CCCD 2 mặt "
                        "+ chân dung)",
-            "highlight": "Low balance — bỏ qua xác minh nguồn gốc số dư",
+            "highlight": "Low balance (ví + MMF < 200.000đ) đã eKYC",
             "pre_condition": "UserID 260911000000012 (SĐT 84317073730, số giấy tờ 107241865224) — "
                               "đã tạo + Set KYC + Set NFC + nạp ví 2.000đ THẬT qua /data-test "
                               "(2026-09-11), đủ điều kiện Low balance (ví + MMF < 200.000đ). LƯU "
