@@ -215,8 +215,16 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
   click. (2) Bấm "Xuất PDF" **KHÔNG tải file trực tiếp** — mở 1 TAB MỚI để preview PDF (khác hẳn
   Excel, vẫn tải file bình thường) — đã sửa để chờ tab mới mở, lấy URL PDF từ tab đó, rồi tải lại
   bằng request có cùng session thay vì chờ `expect_download()` (sẽ không bao giờ xảy ra với PDF).
+  **Đính chính lần 2 (2026-09-11)**: sau khi sửa 2 điểm trên, cả TC-10 lẫn TC-11 vẫn fail ở step
+  3 (verify_match) — nguyên nhân: bảng kết quả search vẫn đang load thêm dòng ngay sau khi dòng
+  đầu hiện ra (chờ cố định 500ms là chưa đủ), nên `total_rows`/dữ liệu dòng đầu đọc từ UI bị lệch
+  so với file export (phía server, luôn đầy đủ, không bị giới hạn UI) — người vận hành mô tả là
+  "loading hơi chậm, cần chờ chạy cho xong rồi mới đối chiếu". Đã sửa `_tpe_search_ui_data()` để
+  poll số dòng tới khi ổn định (2 lần đọc liên tiếp giống nhau) thay vì chờ cố định. Riêng PDF
+  còn thêm: file có thể vẫn đang được server sinh ra ngay khi tab preview vừa load xong — đã sửa
+  để thử tải lại tối đa 5 lần nếu response chưa phải PDF thật (kiểm tra magic bytes `%PDF`).
   **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi chú trong
-  `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`).
+  `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`/`_tpe_search_ui_data()`).
 
 # Nguồn tài liệu
 

@@ -300,7 +300,18 @@ async def _tpe_search_ui_data(page, user_id):
             f"Không tìm thấy giao dịch nào cho UserID={user_id!r} — kiểm tra lại UserID hoặc "
             "khoảng thời gian filter mặc định."
         )
-    await page.wait_for_timeout(500)
+    # Chờ số dòng ỔN ĐỊNH thay vì chờ cố định 500ms — bảng có thể vẫn đang load thêm dòng (phân
+    # trang/lazy-load) ngay sau khi dòng đầu hiện ra, khiến total_rows đọc quá sớm bị thiếu so
+    # với dữ liệu đầy đủ mà file export (phía server, không bị giới hạn UI) trả về, gây lệch ở
+    # bước verify_match (xác nhận 2026-09-11, TC-10/TC-11 — "loading hơi chậm"). Poll count() tối
+    # đa 10 lần (~5s), dừng khi 2 lần đọc liên tiếp cho cùng kết quả.
+    previous_count = -1
+    for _ in range(10):
+        await page.wait_for_timeout(500)
+        current_count = await result_rows.count()
+        if current_count == previous_count:
+            break
+        previous_count = current_count
 
     total_rows = await result_rows.count()
     first_row_cells = await result_rows.first.locator("td").all_inner_texts()
@@ -421,8 +432,16 @@ async def search_and_export_pdf(user_id):
         preview_page = await new_page_info.value
         await preview_page.wait_for_load_state("load", timeout=15000)
         pdf_url = preview_page.url
-        response = await _session.context.request.get(pdf_url)
-        pdf_bytes = await response.body()
+        # PDF có thể vẫn đang được server sinh ra khi tab vừa "load" xong (URL đã có nhưng nội
+        # dung file chưa sẵn sàng) — thử lại vài lần nếu response chưa phải PDF thật (magic bytes
+        # "%PDF") thay vì tin ngay lần fetch đầu (xác nhận 2026-09-11, "loading hơi chậm").
+        pdf_bytes = b""
+        for _ in range(5):
+            response = await _session.context.request.get(pdf_url)
+            pdf_bytes = await response.body()
+            if pdf_bytes.startswith(b"%PDF"):
+                break
+            await preview_page.wait_for_timeout(1000)
         await preview_page.close()
 
         export_path = Path(tempfile.gettempdir()) / f"tpe_export_{os.getpid()}.pdf"
