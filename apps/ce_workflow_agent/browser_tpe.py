@@ -98,7 +98,7 @@ async def _ensure_logged_in(page):
 
 
 async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None,
-                               date_from=None, date_to=None):
+                               date_from=None, date_to=None, verify_ref_detail=False):
     """Mở/điều khiển cửa sổ thật, tra cứu log giao dịch theo `info_type` (mặc định UserID), trả
     về tổng số dòng kết quả + dữ liệu dòng đầu tiên.
 
@@ -113,6 +113,16 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
     TPE_TC_CONFIG, app.py — xác nhận 2026-09-11 cần filter đúng ngày giao dịch thật). CHƯA verify
     sống cách chọn ngày trên picker thật — xem ghi chú "CHƯA verify sống" ngay trong
     `_do_search()` bên dưới.
+
+    `verify_ref_detail` (mặc định False, chỉ dùng cho TC-06 — xem TPE_TC_CONFIG): nếu True, sau
+    khi có kết quả, bấm "Detail" ở cột RefTransID của dòng đầu tiên, đọc field "TransID" trong
+    modal hiện ra, trả thêm về `detail_trans_id` (giá trị đọc được, `None` nếu không đọc được)
+    để app.py đối chiếu với `search_value` (giao dịch tra bằng RefTransID=X thì TransID hiển thị
+    trong Detail cũng phải = X, xác nhận 2026-09-11). Đọc modal theo đúng kỹ thuật antd
+    Descriptions đã dùng ở `browser_userquery.py._read_all_description_fields()` — đọc theo từng
+    `.ant-descriptions-item-container` (label+value cùng 1 container), không zip 2 danh sách
+    tách rời. CHƯA verify sống — locator nút "Detail" và cấu trúc modal đều là GIẢ ĐỊNH, cần
+    xác nhận qua chạy thật.
 
     "Loại thông tin" không có id ổn định trên DOM thật (antd sinh id tự động `rc_select_N`, đổi
     theo số Select đã mount trước đó trên trang) — click qua `.ant-form-item-row` chứa đúng
@@ -176,6 +186,37 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
         first_row_cells = await result_rows.first.locator("td").all_inner_texts()
         header_cells = await page.locator(".ant-table-thead th.ant-table-cell").all_inner_texts()
 
+        detail_trans_id = None
+        if verify_ref_detail:
+            ref_col_index = next(
+                (i for i, h in enumerate(header_cells) if "reftransid" in h.lower()), None,
+            )
+            if ref_col_index is not None:
+                ref_cell = result_rows.first.locator("td").nth(ref_col_index)
+                await ref_cell.get_by_text("Detail", exact=False).click(force=True)
+                modal = page.locator(".ant-modal:visible")
+                await modal.wait_for(state="visible", timeout=8000)
+                await page.wait_for_timeout(300)
+                containers = modal.locator(".ant-descriptions-item-container")
+                container_count = await containers.count()
+                for i in range(container_count):
+                    container = containers.nth(i)
+                    label_el = container.locator(".ant-descriptions-item-label")
+                    if await label_el.count() == 0:
+                        continue
+                    label = (await label_el.inner_text()).strip()
+                    if label.lower() == "transid":
+                        detail_trans_id = (
+                            await container.locator(".ant-descriptions-item-content").inner_text()
+                        ).strip()
+                        break
+                close_button = modal.get_by_role("button", name="OK", exact=True)
+                if await close_button.count():
+                    await close_button.first.click()
+                else:
+                    await modal.locator(".ant-modal-close").click()
+                await page.wait_for_timeout(200)
+
         await _session.save_state()
         return {
             "user_id": user_id,
@@ -184,6 +225,7 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
             "total_rows": total_rows,
             "headers": header_cells,
             "first_row": first_row_cells,
+            "detail_trans_id": detail_trans_id,
         }
 
     try:

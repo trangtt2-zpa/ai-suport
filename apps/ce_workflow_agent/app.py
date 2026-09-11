@@ -1764,7 +1764,7 @@ TPE_TC_CONFIG = {
     # search sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước chọn ngày (xem
     # search_transactions()'s date_from/date_to trong browser_tpe.py).
     "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662",
-              "date_from": "2026-09-07", "date_to": "2026-09-07"},
+              "date_from": "2026-09-07", "date_to": "2026-09-07", "verify_ref_detail": True},
     "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
 }
 
@@ -2410,20 +2410,26 @@ def _outapp_scaffold_test_steps(cfg):
 
 
 def _tpe_scaffold_test_steps(info_type):
-    """test_steps cho TC-06 (RefTransID, chưa verify thật) — cùng flow tra cứu đã biết ở
-    TC-01/02, nhưng để "pending" (không có "actual") vì search_value chưa xác định thật."""
+    """test_steps cho TC-06 (RefTransID, chưa verify thật) — 3 step khớp đúng step keys mà
+    _tpe_reftransid_detail_steps() thực sự trả về khi Run (search/verify_row/detail_verify)."""
     return [
         {
             "step": f"Chọn Loại thông tin = '{info_type}', điền giá trị tra cứu tương ứng, bấm 'Tìm kiếm'",
             "expected": "Trả về đúng giao dịch/kết quả khớp theo trường tra cứu",
             "status": "pending",
-            "key": "run",
+            "key": "search",
         },
         {
             "step": "Kiểm tra dữ liệu dòng kết quả đầu tiên khớp đúng với giao dịch mong đợi",
             "expected": "Dữ liệu dòng đầu tiên khớp đúng giao dịch/thông tin đã tra",
             "status": "pending",
-            "key": "run",
+            "key": "verify_row",
+        },
+        {
+            "step": "Bấm 'Detail' ở cột RefTransID của dòng đầu, đối chiếu TransID hiển thị trong modal với RefTransID đã search",
+            "expected": "TransID trong modal Detail khớp đúng với RefTransID đã điền để tra cứu",
+            "status": "pending",
+            "key": "detail_verify",
         },
     ]
 
@@ -7184,6 +7190,22 @@ def _tpe_lookup_steps(result, include_login):
     return steps
 
 
+def _tpe_reftransid_detail_steps(result):
+    """test_steps cho TC-06 — giống _tpe_lookup_steps(include_login=False) (search/verify_row)
+    cộng thêm bước "detail_verify": bấm 'Detail' ở cột RefTransID của dòng đầu, đọc field
+    'TransID' trong modal, đối chiếu với chính RefTransID đã search (search_value) — xác nhận
+    2026-09-11 là 2 giá trị này phải khớp nhau."""
+    steps = _tpe_lookup_steps(result, include_login=False)
+    search_value = result.get("search_value")
+    detail_trans_id = result.get("detail_trans_id")
+    detail_match = detail_trans_id is not None and str(detail_trans_id) == str(search_value)
+    steps["detail_verify"] = {
+        "status": "pass" if detail_match else "fail",
+        "actual": f"RefTransID đã search: {search_value}; TransID đọc từ modal Detail: {detail_trans_id}",
+    }
+    return steps
+
+
 def _tpe_excel_export_steps(result):
     ui_rows = result.get("ui_total_rows") or 0
     file_rows = result.get("file_total_rows")
@@ -7270,7 +7292,8 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
     try:
         result = await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
                                                      search_value=search_value,
-                                                     date_from=date_from, date_to=date_to)
+                                                     date_from=date_from, date_to=date_to,
+                                                     verify_ref_detail=cfg.get("verify_ref_detail", False))
     except btpesvc.BrowserTpeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -7278,4 +7301,6 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
         result["steps"] = _tpe_lookup_steps(result, include_login=True)
     elif tc_id in ("TC-02", "TC-05"):
         result["steps"] = _tpe_lookup_steps(result, include_login=False)
+    elif tc_id == "TC-06":
+        result["steps"] = _tpe_reftransid_detail_steps(result)
     return result

@@ -120,7 +120,17 @@ thực hiện đúng ngày **07/09/2026** — filter thời gian mặc định c
 search sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước chọn ngày filter = 07/09/2026 - 07/09/2026
 (dù `search_value` đúng). Automation (`search_transactions()`'s `date_from`/`date_to` params,
 xem `browser_tpe.py`) đã được sửa để tự chọn đúng khoảng thời gian này khi chạy TC-06 — **CHƯA
-verify sống** cách chọn ngày trên picker thật, cần chạy thật 1 lần để xác nhận.
+verify sống** cách chọn ngày trên picker thật, cần chạy thật 1 lần để xác nhận. Ngày này giờ có
+thể sửa qua tab Update Data (field "date") nếu RefTransID mặc định đổi sang giao dịch khác trong
+tương lai.
+
+**TC-06 verify thêm bước 'Detail' ở cột RefTransID (2026-09-11)**: sau khi search ra kết quả, tự
+động bấm "Detail" ở cột RefTransID của dòng đầu, đọc field "TransID" trong modal hiện ra, đối
+chiếu với chính RefTransID đã search (`260907000000662`) — 2 giá trị này phải khớp nhau
+(`search_transactions()`'s `verify_ref_detail` param, `browser_tpe.py`). **CHƯA verify sống**
+locator nút "Detail" và cấu trúc modal (giả định modal dùng antd Descriptions, đọc theo class
+`ant-descriptions-item-container`/`-label`/`-content` — cùng kỹ thuật đã dùng ở
+`browser_userquery.py`), cần chạy thật 1 lần để xác nhận.
 
 **Phone (Cổng)/Email (Cổng) đã bỏ khỏi checklist tự động** (2026-09-10, không cần dùng) — 2 loại
 thông tin này không khớp cột nào có sẵn trong bảng kết quả đã thấy, chưa tìm được cách lấy giá

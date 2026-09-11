@@ -187,7 +187,7 @@ class TpeExportRegressionRunDispatchTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_tc01_still_uses_original_fallback_branch(self):
         # Confirm the new TPE_EXPORT_TC_CONFIG branch doesn't shadow the existing TC-01 flow.
-        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None, verify_ref_detail=False):
             return {"total_rows": 1, "headers": [], "first_row": []}
 
         with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
