@@ -1,0 +1,406 @@
+syntax = "proto3";
+
+package user_life_cycle.v1;
+
+import "google/protobuf/wrappers.proto";
+
+option java_multiple_files = true;
+option java_package = "user_life_cycle.v1.proto";
+
+service UserLifeCycle {
+  rpc RegisterByZaloAndPhone(RegisterByZaloAndPhoneRequest) returns (RegisterByZaloAndPhoneResponse) {}
+
+  rpc RegisterByZalo(RegisterByZaloRequest) returns (RegisterByZaloResponse) {}
+
+  rpc RegisterGuestUser(RegisterGuestUserRequest) returns (RegisterGuestUserResponse) {}
+
+  rpc RegisterByPhone(RegisterByPhoneRequest) returns (RegisterByPhoneResponse) {}
+
+  rpc SetPhoneAndPin(SetPhoneAndPinRequest) returns (SetPhoneAndPinResponse) {}
+
+  rpc LockUser(LockUserRequest) returns (LockUserResponse) {}
+
+  rpc UnlockUser(UnlockUserRequest) returns (UnlockUserResponse) {}
+
+  rpc SetIdentityProfile(SetIdentityProfileRequest) returns (SetIdentityProfileResponse) {}
+
+  rpc UpdateKycImages(UpdateKycImagesRequest) returns (UpdateKycImagesResponse) {}
+
+  rpc UpdateKycFullName(UpdateKycFullNameRequest) returns (UpdateKycFullNameResponse) {}
+
+  rpc UpdatePhone(UpdatePhoneRequest) returns (UpdatePhoneResponse) {}
+
+  rpc InactivateUser(InactivateUserRequest) returns (InactivateUserResponse) {}
+
+  rpc SetFullNameAndIdCard(SetFullNameAndIdCardRequest) returns (SetFullNameAndIdCardResponse) {}
+
+  rpc UpdatePin(UpdatePinRequest) returns (UpdatePinResponse) {}
+
+  rpc BindZalo(BindZaloRequest) returns (BindZaloResponse) {}
+
+  rpc UnbindZalo(UnbindZaloRequest) returns (UnbindZaloResponse) {}
+
+  rpc SetAvatarDisplayName(SetAvatarDisplayNameRequest) returns (SetAvatarDisplayNameResponse) {}
+
+  rpc UpdateIdentityProfile(UpdateIdentityProfileRequest) returns (UpdateIdentityProfileResponse) {}
+
+  rpc CloseAccount(CloseAccountRequest) returns (CloseAccountResponse) {}
+
+  rpc ResetKycLevel(ResetKycLevelRequest) returns (ResetKycLevelResponse) {}
+
+  rpc UpdateReferenceProfile(UpdateReferenceProfileRequest) returns (UpdateReferenceProfileResponse) {}
+
+  rpc UpdateZLPAvatarNickname(UpdateZLPAvatarNicknameRequest) returns (UpdateZLPAvatarNicknameResponse) {}
+
+  rpc UpdateFullReferenceProfile(UpdateFullReferenceProfileRequest) returns (UpdateFullReferenceProfileResponse) {}
+
+  rpc UpdateSmeUser(UpdateSmeUserRequest) returns (UpdateSmeUserResponse) {}
+
+  rpc UpdateNfcStatus(UpdateNfcStatusRequest) returns (UpdateNfcStatusResponse) {}
+
+  rpc UnbindPhoneAndPin(UnbindPhoneAndPinRequest) returns (UnbindPhoneAndPinResponse) {}
+}
+
+message RegisterByZaloAndPhoneRequest {
+  string zalo_id = 1;
+  string phone_number = 2;
+  string pin = 3;
+  string display_name = 4;
+  string avatar = 5;
+}
+
+message RegisterByZaloAndPhoneResponse {
+  string user_id = 1;
+}
+
+message RegisterByZaloRequest {
+  string zalo_id = 1;
+  string display_name = 2;
+  string avatar = 3;
+}
+
+message RegisterByZaloResponse {
+  string user_id = 1;
+}
+
+message RegisterByPhoneRequest {
+  string phone_number = 1;
+  string pin = 2;
+}
+
+message RegisterByPhoneResponse {
+  string user_id = 1;
+}
+
+message SetPhoneAndPinRequest {
+  string user_id = 1;
+  string phone_number = 2;
+  string pin = 3;
+}
+
+message SetPhoneAndPinResponse {}
+
+message LockUserRequest {
+  string user_id = 1;
+  string description = 2;
+}
+
+message LockUserResponse {}
+
+message UnlockUserRequest {
+  string user_id = 1;
+  string description = 2;
+}
+
+message UnlockUserResponse {}
+
+message SetIdentityProfileRequest {
+  string user_id = 1;
+  string full_name = 2;
+  int64 birthday = 3; // Seconds
+  int32 gender = 4;
+  string identity_number = 5;
+  int32 identity_type = 6;
+  string nationality = 7;
+  int32 source = 8;
+  string selfie_url = 9;
+  string id_front_img_url = 10;
+  string id_back_img_url = 11;
+  string issue_place = 12;
+  int64 issue_date = 13; // Seconds
+  string native_place = 14;
+  int64 expiration_date = 15; // Seconds
+  string birthplace = 16;
+  string permanent_address = 17;
+  string current_address = 18;
+  string occupation = 19;
+  string position = 20;
+  string issue_place_text = 21;
+  bool aml = 22;
+  Ymd birthday_ymd = 23;
+  Ymd issue_ymd = 24;
+  Ymd expiration_ymd = 25;
+  string tin = 26; //Taxpayer identification numbers
+  bool temporary = 27;
+  IdentityOrigin identity_origin = 28;
+}
+
+message SetIdentityProfileResponse {}
+
+message UpdateKycImagesRequest {
+  string user_id = 1;
+  string selfie_url = 2;
+  string id_front_image_url = 3;
+  string id_back_image_url = 4;
+}
+
+message UpdateKycImagesResponse {}
+
+message UpdateKycFullNameRequest {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+message UpdateKycFullNameResponse {}
+
+message UpdatePhoneRequest {
+  string user_id = 1;
+  string phone_number = 2;
+}
+
+message UpdatePhoneResponse {}
+
+message InactivateUserRequest {
+  string user_id = 1;
+}
+
+message InactivateUserResponse {}
+
+message SetFullNameAndIdCardRequest {
+  string user_id = 1;
+  string full_name = 2;
+  string id_number = 3;
+  int32 id_type = 4;
+}
+
+message SetFullNameAndIdCardResponse {}
+
+message UpdatePinRequest {
+  string user_id = 1;
+  string pin = 2;
+}
+
+message UpdatePinResponse {}
+
+message BindZaloRequest {
+  string user_id = 1;
+  string zalo_id = 2;
+  string display_name = 3;
+  string avatar = 4;
+}
+
+message BindZaloResponse {}
+
+message UnbindZaloRequest {
+  string zalo_id = 1;
+}
+
+message UnbindZaloResponse {
+  string user_id = 1;
+}
+
+message SetAvatarDisplayNameRequest {
+  string user_id = 1;
+  string display_name = 2;
+  string avatar = 3;
+}
+
+message SetAvatarDisplayNameResponse {}
+
+message UpdateIdentityProfileRequest {
+  string user_id = 1;
+  string full_name = 2;
+  int64 birthday = 3; // Seconds
+  int32 gender = 4;
+  string identity_number = 5;
+  int32 identity_type = 6;
+  string nationality = 7;
+  int32 source = 8;
+  string selfie_url = 9;
+  string id_front_img_url = 10;
+  string id_back_img_url = 11;
+  string issue_place = 12;
+  int64 issue_date = 13; // Seconds
+  string native_place = 14;
+  int64 expiration_date = 15; // Seconds
+  string birthplace = 16;
+  string permanent_address = 17;
+  string current_address = 18;
+  string occupation = 19;
+  string position = 20;
+  string issue_place_text = 21;
+  bool aml = 22;
+  Ymd birthday_ymd = 23;
+  Ymd issue_ymd = 24;
+  Ymd expiration_ymd = 25;
+  string tin = 26; //Taxpayer identification numbers
+  bool temporary = 27;
+  IdentityOrigin identity_origin = 28;
+}
+
+enum IdentityOrigin {
+  IDENTITY_ORIGIN_UNSPECIFIED = 0;
+  IDENTITY_ORIGIN_KYC = 1;
+  IDENTITY_ORIGIN_NFC = 2;
+}
+
+message UpdateIdentityProfileResponse {}
+
+message CloseAccountRequest {
+  string user_id = 1;
+}
+
+message CloseAccountResponse {}
+
+message Ymd {
+  int32 year = 1;
+  int32 month = 2;
+  int32 day = 3;
+}
+message ResetKycLevelRequest {
+  string user_id = 1;
+  int32 kyc_level = 2;
+  bool ignore_validate = 3;
+  bool ignore_balance = 4;
+  bool ignore_tktl = 5;
+  bool ignore_bank = 6;
+  bool ignore_pending_trans = 7;
+  bool ignore_merchant = 8;
+  bool ignore_bnpl = 9;
+}
+
+message ResetKycLevelResponse {}
+
+// https://confluence.zalopay.vn/x/5T3jBw
+message UpdateReferenceProfileRequest {
+  string user_id = 1;
+  string email = 2;
+  string current_address = 3;
+  string occupation = 4;
+  string position = 5;
+  string current_city = 6;
+  string current_district = 7;
+  string current_ward = 8;
+  int32 source = 9; // use UpdateReferenceSource
+  string name = 10;
+  int32 gender = 11;
+  int64 dob = 12;
+  enum UpdateType {
+    UNKNOWN = 0;
+    BASE_REFERENCE = 1;
+    MINIMAL_REFERENCE = 2; // name, dob and gender only
+    LOCATION_REFERENCE = 3;
+    RELATION_CONTACT_REFERENCE = 4;
+    OCCUPATION_REFERENCE = 5;
+    INTRODUCTORY_REFERENCE = 6;
+    CIRCULAR_40 = 7;
+  }
+  UpdateType type = 13;
+  string permanent_address = 14;
+  string permanent_city = 15;
+  string permanent_district = 16;
+  string permanent_ward = 17;
+  string native_place = 18;
+  string education_status = 19;
+  string married_status = 20;
+  repeated RelationProfileRequest relations = 21;
+  // New source is define in common pkg wrapuserlifecycle
+  enum UpdateReferenceSource {
+    UPDATE_REF_SOURCE_UNKNOWN = 0;
+    UPDATE_REF_SOURCE_PERSONAL_INFO = 1;
+  }
+  string employment_status = 22;
+  int64 income = 23;
+  string company = 24;
+  string tin = 25; // Taxpayer identification numbers
+  bool temporary = 26;
+}
+
+message UpdateReferenceProfileResponse {}
+
+message UpdateZLPAvatarNicknameRequest {
+  string user_id = 1;
+  string avatar_public_url = 2;
+  string nickname = 3;
+}
+
+message UpdateZLPAvatarNicknameResponse {}
+
+message UpdateFullReferenceProfileRequest {
+  string user_id = 1;
+  google.protobuf.StringValue email = 2;
+  google.protobuf.StringValue native_place = 3;
+  google.protobuf.StringValue current_address = 4;
+  google.protobuf.StringValue current_city = 5;
+  google.protobuf.StringValue current_district = 6;
+  google.protobuf.StringValue current_ward = 7;
+  google.protobuf.StringValue permanent_address = 8;
+  google.protobuf.StringValue permanent_city = 9;
+  google.protobuf.StringValue permanent_district = 10;
+  google.protobuf.StringValue permanent_ward = 11;
+  google.protobuf.StringValue employment_status = 12;
+  google.protobuf.StringValue occupation = 13;
+  google.protobuf.StringValue position = 14;
+  google.protobuf.Int64Value income = 15;
+  google.protobuf.StringValue company = 16;
+  google.protobuf.StringValue payment_method = 17;
+  google.protobuf.BoolValue fatca = 18;
+  google.protobuf.StringValue education_status = 19;
+  google.protobuf.StringValue married_status = 20;
+  google.protobuf.StringValue name = 21;
+  google.protobuf.Int64Value dob = 22;
+  optional google.protobuf.Int32Value gender = 23;
+  int32 source = 24;
+  repeated RelationProfileRequest relations = 25;
+}
+
+message RelationProfileRequest {
+  string name = 1;
+  string description = 2;
+  int64 phone_number = 3;
+}
+
+message UpdateFullReferenceProfileResponse {}
+
+message UpdateSmeUserRequest {
+  string user_id = 1;
+  bool sme = 2;
+}
+
+message UpdateSmeUserResponse {}
+message UpdateNfcStatusRequest {
+  string user_id = 1;
+  NfcStatus status = 2;
+  enum NfcStatus {
+    NFC_STATUS_UNSPECIFIED = 0;
+    NFC_STATUS_DETECTED = 1;
+    NFC_STATUS_VERIFIED = 2;
+  }
+}
+message UpdateNfcStatusResponse {}
+
+message RegisterGuestUserRequest {
+  string device_id = 1;
+  string display_name = 2;
+  string avatar = 3;
+}
+
+message RegisterGuestUserResponse {
+  string user_id = 1;
+}
+
+message UnbindPhoneAndPinRequest {
+  string user_id = 1;
+}
+
+message UnbindPhoneAndPinResponse {}

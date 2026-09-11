@@ -1,0 +1,875 @@
+syntax = "proto3";
+
+package ekyccenter.v2;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "ekyc/ekyccenterv2";
+
+service EKycCenterService {
+  // Approve/reject
+  rpc ProcessEKycId(ProcessEKycIdRequest) returns (google.protobuf.Empty);
+
+  // Ticket for CE/CS
+  rpc GetEKycDetail(GetEKycDetailRequest) returns (EKycDetailResponse);
+  rpc ListEKycInfoPaging(ListEKycInfoPagingRequest) returns (ListEKycInfoPagingResponse);
+  rpc ManualApproveEKycId(ApproveEKycIdRequest) returns (ApproveEKycIdResponse);
+  rpc ManualRejectEKycId(RejectEKycIdRequest) returns (google.protobuf.Empty);
+  rpc GetListSource(GetListSourceRequest) returns (GetListSourceResponse);
+  rpc GetListMessage(GetListMessageRequest) returns (GetListMessageResponse);
+
+  // If already approve return approve
+  // Otherwise return recently ekyc status
+  rpc GetUserEKycStatus(GetUserEKycStatusRequest) returns (GetUserEKycStatusResponse);
+  rpc GetUserEKycImages(GetUserEKycImagesRequest) returns (GetUserEKycImagesResponse);
+
+  // Postcheck for CE/CS
+  // https://jira.zalopay.vn/browse/PCFUM-4116
+  rpc GetListMessageForPostCheck(GetListMessageForPostCheckRequest) returns (GetListMessageForPostCheckResponse);
+  rpc ManualApprovePostCheckEKYC(ManualApprovePostCheckEKYCRequest) returns (ManualApprovePostCheckEKYCResponse);
+  rpc ManualRejectPostCheckEKYC(ManualRejectPostCheckEKYCRequest) returns (ManualRejectPostCheckEKYCResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-4083
+  rpc GetEKYCApprovedExtra(GetEKYCApprovedExtraRequest) returns (GetEKYCApprovedExtraResponse);
+  rpc GetEKYCQR(GetEKYCQRRequest) returns (GetEKYCQRResponse);
+
+  // For CE/CS, not used anymore
+  rpc CreatePostCheck(CreatePostCheckRequest) returns (CreatePostCheckResponse);
+
+  rpc ValidateBankProfile(ValidateBankProfileRequest) returns (ValidateBankProfileResponse);
+  rpc ValidateBankProfileForSubmit(ValidateBankProfileForSubmitRequest) returns (ValidateBankProfileForSubmitResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-9615
+  rpc MigrateEKYCPermanentAddress(MigrateEKYCPermanentAddressRequest) returns (MigrateEKYCPermanentAddressResponse);
+  rpc FixImageRotation(FixImageRotationRequest) returns (FixImageRotationResponse);
+
+  // Combine EKYC status and NFC status
+  // https://jira.zalopay.vn/browse/PCFUM-11213
+  rpc GetUserStatus(GetUserStatusRequest) returns (GetUserStatusResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-11433
+  rpc CheckTrueIDFrontBack(CheckTrueIDFrontBackRequest) returns (CheckTrueIDFrontBackResponse);
+}
+
+enum ReasonCode {
+  REASON_CODE_INVALID = 0;
+  UNKNOWN = -1;
+  SYS_PARAM_INVALID = -2;
+  SYS_JSON_UNMARSHAL = -3;
+  SYS_JSON_MARSHAL = -4;
+  SYS_REDIS_ERROR = -5;
+  SYS_PROTO_TYPE = -6;
+  EKYC_NOT_LOW_RISK = -7;
+  EKYC_UNACCEPTABLE_RISK = -8;
+  EKYC_HIGH_RISK_OR_UNACCEPTABLE_RISK = -9;
+  EKYC_DATA_ERROR = -10;
+  EKYC_DATA_NOT_FOUND = -11;
+  EKYC_HAS_BEEN_PROCESS = -12;
+  EKYC_FILE_NOT_FOUND = -13;
+  EKYC_FILE_UPLOAD_FAILED = -14;
+  EKYC_FILE_TYPE_NOT_VALID = -15;
+  USER_EKYC_NOT_VERIFY = -16;
+  BYPASS_UPLOAD_FAILED_INCREASE = -17;
+  BYPASS_UPLOAD_FAILED_GET_BYPASS_REASON = -18;
+  CRYPTO_FAILED_ENCRYPT = -19;
+  CRYPTO_FAILED_DECRYPT = -20;
+  PUBLIC_IMAGE_URL_MISMATCH_ZALOPAY_ID = -21;
+  PUBLIC_IMAGE_URL_EXPIRED = -22;
+  DATABASE_ERROR = -23;
+  REASON_CODE_PANIC = -24;
+  NOT_EKYC_APPROVED = -25;
+  REASON_CODE_SYS_20231226 = -26;
+  REASON_CODE_TRUEID_FAILED = -27;
+  REASON_CODE_TRUEIDV2_FAILED = -28;
+  REASON_CODE_FAILED_USER_EKYC_NFC = -29;
+  REASON_CODE_FAILED_NOTI = -30;
+  REASON_CODE_FAILED_USER_LIFE_CYCLE = -31;
+  REASON_CODE_USER_LOCKED = -32;
+  REASON_CODE_FAILED_EKYC_REQUEST = -33;
+  REASON_CODE_FAILED_BANK_BINDING = -34;
+  REASON_CODE_FAILED_USER_PROFILE = -35;
+  REASON_CODE_FAILED_QR_DECODE = -36;
+  REASON_CODE_FAILED_EKYC_INDEXING = -37;
+  REASON_CODE_FAILED_VALIDATE = -38;
+  REASON_CODE_FAILED_USER_LIVENESS = -39;
+  REASON_CODE_TRUEID_ONLINE_FAILED = -40;
+  REASON_CODE_TRUEID_ONLINE_MISSING_ADDRESS = -41;
+  REASON_CODE_TRITON_INFERENCE_SERVER_FAILED = -42;
+  REASON_CODE_HIGH_ENTROPY_TRITON = -43;
+  REASON_CODE_FAILED_DB_V2_GET = -44;
+  REASON_CODE_FAILED_DB_V2_FIND = -45;
+  REASON_CODE_DB_V2_RECORD_NOT_FOUND = -46;
+  REASON_CODE_FAILED_DB_V2_CONVERT = -47;
+  REASON_CODE_FAILED_LOCK_DECODE_QR = -48;
+  REASON_CODE_EXIST_LOCK_DECODE_QR = -49;
+  REASON_CODE_FAILED_EKYC_FILE = -50;
+  REASON_CODE_FAILED_EKYC_S3 = -51;
+  REASON_CODE_FAILED_ROTATE_IMAGE = -52;
+  REASON_CODE_INVALID_CLIENT_ID = -53;
+  REASON_CODE_FAILED_PROCESS_EKYC_LOCK = -54;
+  REASON_CODE_FAILED_PROCESS_EKYC_UNLOCK = -55;
+  REASON_CODE_EXIST_PROCESS_EKYC_LOCK = -56;
+}
+
+enum UploadWhere {
+  UPLOAD_WHERE_INVALID = 0;
+  UPLOAD_WHERE_FRONT = 1;
+  UPLOAD_WHERE_BACK = 2;
+  UPLOAD_WHERE_SELFIE = 3;
+  // https://jira.zalopay.vn/browse/PCFUM-3471
+  UPLOAD_WHERE_BACK_PASSPORT = 4;
+}
+
+// Match with user profile gender
+enum Gender {
+  GENDER_INVALID = 0;
+  MALE = 1;
+  FEMALE = 2;
+}
+
+// Map 1-1 with pkg common ekyc value
+enum IdType {
+  UNDEFINED = 0;
+  CMND9 = 1;
+  PASSPORT = 2;
+  CCCD_OR_CMND12 = 3;
+  CMSQ = 4;
+  CCCD_CHIP = 5;
+  CAN_CUOC = 6;
+}
+
+// ekyc-request + more
+// Only for show
+enum Status {
+  STATUS_INVALID = 0;
+  AUTO_PROCESSING = 1;
+  AUTO_APPROVE = 2;
+  AUTO_REJECT = 3;
+  MANUAL_PROCESSING = 4;
+  MANUAL_APPROVE = 5;
+  MANUAL_REJECT = 6;
+  // https://jira.zalopay.vn/browse/PCFUM-4365
+  POSTPONE_REJECT = 7;
+}
+
+enum FilterStatus {
+  FILTER_STATUS_INVALID = 0;
+  // Status combine
+  PROCESSING = 1;
+  APPROVE = 2;
+  REJECT = 3;
+  // Single status
+  FILTER_STATUS_AUTO_PROCESSING = 4;
+  FILTER_STATUS_AUTO_APPROVE = 5;
+  FILTER_STATUS_AUTO_REJECT = 6;
+  FILTER_STATUS_MANUAL_PROCESSING = 7;
+  FILTER_STATUS_MANUAL_APPROVE = 8;
+  FILTER_STATUS_MANUAL_REJECT = 9;
+  FILTER_STATUS_POSTPONE_REJECT = 10;
+}
+
+// Same as ekyc-request
+enum FlowId {
+  INVALID = 0;
+  EKYC = 1;
+  UPDATE_EKYC = 2;
+  NFC = 3; // Do not use
+  ADJUST_NFC = 4; // Do not use
+}
+
+// Same as ekyc-request
+enum SubFlow {
+  SUB_FLOW_INVALID = 0;
+  SUB_FLOW_NORMAL = 1;
+  SUB_FLOW_MERGE_NFC = 2;
+}
+
+// Same as ekyc-request
+enum PostCheckStatus {
+  // Ignore post check filter
+  POST_CHECK_STATUS_INVALID = 0;
+  POST_CHECK_STATUS_MANUAL_APPROVE = 1;
+  POST_CHECK_STATUS_MANUAL_REJECT = 2;
+  // For filter only
+  // Done + Not done
+  POST_CHECK_STATUS_ALL = 3;
+  POST_CHECK_STATUS_NOT_DONE_YET = 4;
+  // Manual approve/reject
+  POST_CHECK_STATUS_DONE = 5;
+}
+
+// Same as ekyc-request
+// https://jira.zalopay.vn/browse/PCFUM-4852
+enum Vendor {
+  VENDOR_INVALID = 0;
+  VENDOR_TRUEID = 1;
+  VENDOR_FPT = 2;
+}
+
+message ProcessEKycIdRequest {
+  string ekyc_id = 1;
+  reserved 2;
+  int32 system_result = 3;
+  int32 status = 4;
+}
+
+message GetEKycDetailRequest {
+  int64 ekyc_id = 1;
+}
+
+message EKycDetailResponse {
+  EKycInfo ekyc_info = 1;
+}
+
+message EKycInfo {
+  int64 ekyc_id = 1;
+  int64 user_id = 2;
+  string user_name = 3;
+  IdType id_type = 4;
+  string id_value = 5;
+  int64 dob = 6; // ms
+  Gender gender = 7;
+  int32 kyc_source = 8;
+  string front_url = 9;
+  string back_url = 10;
+  string selfie_url = 11;
+  Status status = 12;
+  string engine_result = 13;
+  string extra_info = 14; // For debug
+  int64 created_at = 15; // ms
+  int64 modified_at = 16; // ms
+  string upd_by_domain = 17;
+  string upd_by_domain_message = 18;
+  string nationality = 19;
+  int32 message_code = 20;
+  int64 id_date = 21; // ms
+  string id_place = 22;
+  string upd_by_domain_title = 23;
+  int32 upd_by_domain_message_code = 24;
+  string engine_result_message = 25;
+
+  // Snapshot when user submit
+  CurrentProfile current_profile = 26;
+
+  int32 flow_id = 27;
+
+  // https://jira.zalopay.vn/browse/PCFUM-3240
+  int64 due_date = 28; // ms
+
+  // Support CS hau kiem aka post check
+  PostCheckData post_check_data = 29;
+
+  // For CS tool to show only
+  map<string, string> extra_data = 30;
+
+  // Raw system result of engine_result, engine_result_message
+  int32 system_result = 31;
+
+  // https://jira.zalopay.vn/browse/PCFUM-4486
+  bool is_postpone = 32;
+
+  // Sync with ekyc-request
+  enum Platform {
+    PLATFORM_INVALID = 0;
+    PLATFORM_ANDROID = 1;
+    PLATFORM_IOS = 2;
+    PLATFORM_ZPI = 3;
+    PLATFORM_ZMP = 4;
+    PLATFORM_ZPI_IOS = 5;
+    PLATFORM_ZPI_ANDROID = 6;
+    PLATFORM_ZMP_IOS = 7;
+    PLATFORM_ZMP_ANDROID = 8;
+  }
+  Platform platform = 33;
+  string ocr_info = 34;
+  string addition_data = 35;
+
+  // https://jira.zalopay.vn/browse/PCFUM-4688
+  string device_model = 36;
+  string user_agent = 37;
+
+  Vendor vendor = 38;
+
+  repeated BankAccount bank_accounts = 39;
+
+  // See define
+  string kyc_source_detail = 40;
+
+  // Same as ekyc_id
+  // FS require
+  string ekyc_id_str = 41;
+
+  // See ekyc.LivenessStrategyXXX
+  int32 strategy_code = 42;
+
+  SubFlow sub_flow = 43;
+  NFCTicket nfc_ticket = 44;
+  int32 identity_flow = 45;
+
+  // Metadata from client
+  string device_id = 46;
+  string device_os = 47;
+  string app_version = 48;
+
+  // Same as user_id
+  string user_id_str = 49;
+
+  // https://jira.zalopay.vn/browse/PCFUM-9199
+  // See grpc ekyc-center BCAOptionXXX
+  string bca_method = 50;
+
+  message FaceAuthenData {
+    bool success = 1;
+    // score in [0, 1]
+    double score = 2;
+    // For debug
+    string engine_response = 3;
+  }
+  FaceAuthenData adjust_ekyc_internal_face_authen_data = 51;
+  FaceAuthenData adjust_ekyc_trueidv2_face_verify = 52;
+
+  // Support risk
+  string permanent_address = 53;
+  string permanent_address_province = 54;
+  string permanent_address_district = 55;
+  string permanent_address_ward = 56;
+  string current_address = 57;
+  string current_address_province = 58;
+  string current_address_district = 59;
+  string current_address_ward = 60;
+
+  string qr = 61;
+
+  string dob_str = 62; // DD/MM/YYYY
+  string id_date_str = 63; // DD/MM/YYYY
+  string due_date_str = 64; // DD/MM/YYYY
+
+  bool due_date_no_limit = 65;
+}
+
+message CurrentProfile {
+  string name = 1;
+  int64 dob = 2; // Seconds
+  string selfie_url = 3;
+  string front_url = 4;
+  string back_url = 5;
+  IdType id_type = 6;
+  string id_value = 7;
+  string dob_str = 8; // DD/MM/YYYY
+  string id_date_str = 9; // DD/MM/YYYY
+  string due_date_str = 10; // DD/MM/YYYY
+  string gender = 11;
+}
+
+message PostCheckData {
+  PostCheckStatus status = 1;
+  string update_by_domain = 2;
+  int32 manual_code = 3;
+  // ms
+  int64 processed_at = 4;
+  string description = 5;
+}
+
+message BankAccount {
+  string bank_code = 1;
+  google.protobuf.Timestamp created_time = 8;
+}
+
+// Copy from user-ekyc-nfc
+message NFCTicket {
+  string ticket_id = 1;
+  string dg2 = 2;
+
+  message NFCDG13 {
+    string eid_number = 1;
+    string name = 2;
+    string dob = 3;
+    string gender = 4;
+    string nationality = 5;
+    string ethnicity = 6;
+    string religion = 7;
+    string place_origin = 8;
+    string place_residence = 9;
+    string issue_date = 10;
+    string personal_identify = 11;
+    string father_name = 12;
+    string mother_name = 13;
+    string spouse_name = 14;
+    string cmnd = 15;
+    string expired_date = 16;
+  }
+  NFCDG13 dg13 = 13;
+}
+
+message ListEKycInfoPagingRequest {
+  message Filters {
+    string text_info = 1;
+    int32 kyc_source = 2;
+    FilterStatus ekyc_status = 3;
+    string handler_domain = 4;
+    google.protobuf.Timestamp start_created_time = 5;
+    google.protobuf.Timestamp end_created_time = 6;
+    google.protobuf.Timestamp start_updated_time = 7;
+    google.protobuf.Timestamp end_updated_time = 8;
+    FlowId flow_id = 9;
+
+    // Only valid if ekyc_status is approved
+    PostCheckStatus post_check_status = 10;
+    google.protobuf.Timestamp start_post_check_time = 11;
+    google.protobuf.Timestamp end_post_check_time = 12;
+    string post_check_handler_domain = 13;
+
+    // https://jira.zalopay.vn/browse/PCFUM-4365
+    // Default is false, aka get both postpone and non postpone
+    bool only_postpone = 14;
+
+    // Default is false, aka always wait for auto process when query db
+    bool skip_wait_auto_process = 15;
+
+    int32 system_result = 16;
+
+    reserved 17 to 22;
+
+    Vendor vendor = 23;
+    int32 strategy_code = 24; // https://jira.zalopay.vn/browse/PCFUM-6863
+    IdType id_type = 25;
+  }
+  Filters filters = 1;
+
+  int32 page_count = 2;
+  int32 page_size = 3;
+
+  reserved 4;
+}
+
+message ListEKycInfoPagingResponse {
+  repeated EKycInfo ekyc_infos = 1;
+  int32 total = 2;
+}
+
+message ApproveEKycIdRequest {
+  string ekyc_id = 1;
+  string update_by_domain = 2;
+  string update_by_domain_message = 3;
+  string update_by_domain_title = 4;
+  int32 manual_code = 5;
+}
+
+message ApproveEKycIdResponse {
+  string um_front_url = 1;
+  string um_back_url = 2;
+  string um_selfie_url = 3;
+}
+
+message RejectEKycIdRequest {
+  string ekyc_id = 1;
+  string update_by_domain = 2;
+  string update_by_domain_message = 3;
+  int32 manual_code = 4;
+  reserved 5;
+  string update_by_domain_title = 6;
+}
+
+message GetListSourceRequest {}
+
+message GetListSourceResponse {
+  // Map source_id -> source_name
+  map<int32, string> sources = 1;
+}
+
+message GetListMessageRequest {
+  FlowId flow_id = 1;
+  SubFlow sub_flow = 2;
+}
+
+message GetListMessageResponse {
+  repeated Category categories = 1;
+}
+
+message Category {
+  string category = 1;
+  repeated Message messages = 2;
+}
+
+message Message {
+  int32 code = 1;
+  string category_detail = 2;
+  string zms_title = 3;
+  string zms_content = 4;
+  string notification_title = 5;
+  string notification_content = 6;
+  int32 message_type = 7;
+  bool is_deprecated = 8;
+}
+
+message GetUserEKycStatusRequest {
+  string client_id = 1;
+  string client_key = 2;
+  string user_id = 3;
+}
+
+message GetUserEKycStatusResponse {
+  string ekyc_id = 1;
+  Status status = 2;
+  enum Status {
+    STATUS_INVALID = 0;
+    PROCESSING = 1;
+    APPROVE = 2;
+    REJECT = 3;
+  }
+
+  // For bank squad
+  IdType id_type = 3;
+
+  // For internal use
+  // https://jira.zalopay.vn/browse/PCFUM-4876
+  int32 ekyc_request_status = 4;
+
+  // https://jira.zalopay.vn/browse/PCFUM-4990
+  int64 dob_ms = 5;
+
+  // Old way stop when user already approved
+  // New way return adjust data too
+  bool exist_adjust = 6;
+  int64 adjust_dob_ms = 7;
+
+  // Support bank: https://jira.zalopay.vn/browse/PCFUM-5231
+  int64 ekyc_time = 8;
+}
+
+message GetUserEKycImagesRequest {
+  string client_id = 1;
+  string client_key = 2;
+  string user_id = 3;
+  ImageType image_type = 4;
+  enum ImageType {
+    FRONT = 0;
+    BACK = 1;
+    SELFIE = 2;
+  }
+}
+
+message GetUserEKycImagesResponse {
+  string front_path = 1;
+  bytes front = 2;
+  string back_path = 3;
+  bytes back = 4;
+  string selfie_path = 5;
+  bytes selfie = 6;
+}
+
+message GetListMessageForPostCheckRequest {
+  FlowId flow_id = 1;
+  SubFlow sub_flow = 2;
+}
+
+message GetListMessageForPostCheckResponse {
+  repeated Category categories = 1;
+}
+
+message ManualApprovePostCheckEKYCRequest {
+  string ekyc_id = 1;
+  string update_by_domain = 2;
+  string description = 3;
+}
+
+message ManualApprovePostCheckEKYCResponse {}
+
+message ManualRejectPostCheckEKYCRequest {
+  string ekyc_id = 1;
+  string update_by_domain = 2;
+  int32 manual_code = 3;
+  string description = 4;
+}
+
+message ManualRejectPostCheckEKYCResponse {}
+
+message GetEKYCApprovedExtraRequest {
+  string zalopay_id = 1;
+  bool get_nfc = 2;
+  bool get_nfc_raw = 3;
+  bool force_get_qr = 4;
+}
+
+message GetEKYCApprovedExtraResponse {
+  bool is_manual = 1;
+
+  // Only exist if user need to adjust ekyc
+  // See grpc ekyc-center define
+  string need_update_reason = 2;
+
+  // https://jira.zalopay.vn/browse/PCFUM-4449
+  // is_zoom is true only if client upload liveness image successfully
+  bool is_zoom = 3;
+
+  // Copy from ekyc-request
+  enum Platform {
+    PLATFORM_INVALID = 0;
+    PLATFORM_ANDROID = 1;
+    PLATFORM_IOS = 2;
+    PLATFORM_ZPI = 3;
+    PLATFORM_ZMP = 4;
+    PLATFORM_ZPI_IOS = 5;
+    PLATFORM_ZPI_ANDROID = 6;
+    PLATFORM_ZMP_IOS = 7;
+    PLATFORM_ZMP_ANDROID = 8;
+  }
+  Platform platform = 4;
+
+  // For debug
+  string ekyc_id = 5;
+
+  // Support FPT
+  Vendor vendor = 6;
+
+  reserved 7;
+
+  int32 post_check_manual_code = 8;
+
+  reserved 9;
+
+  // https://jira.zalopay.vn/browse/PCFUM-5364
+  string id_number_in_passport = 10;
+  string old_id_number_in_eid = 11;
+
+  // For debug
+  EKycInfo ekyc_info = 12;
+
+  bool due_date_no_limit = 13;
+
+  // https://jira.zalopay.vn/browse/PCFUM-10908
+  GetUserNFCResponse nfc_data = 14;
+  QRData qr_data = 15;
+}
+
+message QRData {
+  string eid_number = 1;
+  string cmnd = 2;
+  string name = 3;
+  string dob = 4;
+  string gender = 5;
+  string place_residence = 6;
+  string issue_date = 7;
+}
+
+// Copy from user-ekyc-nfc
+message GetUserNFCResponse {
+  // Image in nfc
+  string dg2 = 1;
+  // Data in nfc
+  message NFCDG13 {
+    string eid_number = 1;
+    string name = 2;
+    string dob = 3;
+    string gender = 4;
+    string nationality = 5;
+    string ethnicity = 6;
+    string religion = 7;
+    string place_origin = 8;
+    string place_residence = 9;
+    string issue_date = 10;
+    string personal_identify = 11;
+    string father_name = 12;
+    string mother_name = 13;
+    string spouse_name = 14;
+    string cmnd = 15;
+    string expired_date = 16;
+    repeated string name_list = 17;
+    bool expired_date_no_limit = 18;
+  }
+  NFCDG13 dg13 = 2;
+  // Cert in nfc
+  string ds_cert = 3;
+
+  // Map user and nfc, re-generate each time user submit nfc
+  // Same as Ticket.ticket_id (keep it for back compatible)
+  string request_id = 4;
+  int64 request_at_ms = 5;
+
+  message NFCRaw {
+    string sod = 1;
+    string com = 2;
+    string dg1 = 3;
+    string dg2 = 4;
+    string dg13 = 5;
+    string dg14 = 6;
+    string dg15 = 7;
+  }
+  NFCRaw nfc_raw = 6;
+
+  string bca_signature = 8; // jth signature
+  bool verify_bca = 9; // Same as vendor_data.verify_result
+
+  // https://jira.zalopay.vn/browse/PCFUM-7685
+  message NFCDG1 {
+    string mrz = 1;
+    string id_number = 2; // Only last 9 digits
+    string dob = 3; // YYMMDD
+    string expired_date = 4; // YYMMDD
+    string sex = 5; // M/F
+    string nationality = 6; // 3 characters of ISO 3166-1
+  }
+  NFCDG1 dg1 = 11;
+
+  // https://jira.zalopay.vn/browse/PCFUM-8053
+  bool exist_nfc_raw = 12;
+  enum NFCDataType {
+    NFC_DATA_TYPE_UNSPECIFIED = 0;
+    NFC_DATA_TYPE_NFC = 1; // From scan jth, bank, ...
+    NFC_DATA_TYPE_VNEID = 2;
+  }
+  NFCDataType nfc_data_type = 13;
+
+  string qr = 14;
+  bool manual_issue_date = 15; // User submit manual
+  QRData qr_data = 16;
+}
+
+message GetEKYCQRRequest {
+  string zalopay_id = 1;
+}
+
+message GetEKYCQRResponse {
+  string qr = 1;
+}
+
+message CreatePostCheckRequest {
+  string user_id = 1;
+  string source = 2;
+}
+
+message CreatePostCheckResponse {}
+
+message ValidateBankProfileRequest {
+  string ekyc_id = 1;
+}
+
+message ValidateBankProfileResponse {
+  ValidateBankProfileStatus status = 1;
+  enum ValidateBankProfileStatus {
+    INVALID = 0;
+    SUCCESS = 1;
+    VALIDATE_BANK_PROFILE_FAILED = 2;
+  }
+
+  message BankProfile {
+    string bank_holder_name = 1;
+    string bank_id_type = 2;
+    string bank_id_value = 3;
+    string bank_code = 4;
+
+    // https://jira.zalopay.vn/browse/PCFUM-10808
+    string bank_first_no = 5;
+    string bank_last_no = 6;
+    string bank_short_name = 7;
+    string bank_full_name = 8;
+    string bank_icon = 9;
+  }
+  repeated BankProfile bank_profiles = 2; // If success return at most 1 match, if failed return all not match
+}
+
+message ValidateBankProfileForSubmitRequest {
+  string zalopay_id = 1;
+  string name = 2;
+  int32 id_type = 3;
+  string id_value = 4;
+}
+
+message ValidateBankProfileForSubmitResponse {
+  // See user-common-pkg ekyc
+  // Approve: 1
+  // Manual: 0
+  // Reject: -1
+  int32 ekyc_decision = 1;
+
+  string bank_name = 2;
+  string bank_id_type = 3;
+  string bank_id_value = 4;
+
+  repeated ValidateBankProfileResponse.BankProfile bank_profiles = 5; // If success/manual return at most 1 match, if reject return all not match
+}
+
+message MigrateEKYCPermanentAddressRequest {
+  string user_id = 1;
+  reserved 2;
+  bool replace_permanent_address = 3;
+  bool replace_issue_date = 4;
+  bool replace_expired_date = 5;
+}
+
+message MigrateEKYCPermanentAddressResponse {
+  reserved 1 to 3;
+  string new_permanent_address = 4;
+  string new_issue_date = 5;
+  string new_expired_date = 6;
+}
+
+enum Rotation {
+  ROTATION_0 = 0;
+  ROTATION_90 = 1;
+  ROTATION_180 = 2;
+  ROTATION_270 = 3;
+}
+
+message FixImageRotationRequest {
+  string user_id = 1;
+  enum FixImageRotation {
+    FIX_IMAGE_ROTATION_INVALID = 0;
+    FIX_IMAGE_ROTATION_FRONT = 1;
+    FIX_IMAGE_ROTATION_BACK = 2;
+    FIX_IMAGE_ROTATION_SELFIE = 3;
+  }
+  FixImageRotation fix_image = 2;
+  bool dry_run = 3;
+  int64 from_ekyc_date_ms = 4;
+  Rotation force_rotation = 5;
+  bool use_force_rotation = 6;
+}
+
+message FixImageRotationResponse {
+  Rotation rotation = 1;
+  double confidence = 2;
+}
+
+message GetUserStatusRequest {
+  string user_id = 1;
+}
+
+message GetUserStatusResponse {
+  message EKYCStatusData {
+    enum EKYCStatus {
+      EKYC_STATUS_UNSPECIFIED = 0;
+      EKYC_STATUS_PROCESSING = 1;
+      EKYC_STATUS_APPROVE = 2;
+    }
+    EKYCStatus ekyc_status = 1;
+    string ekyc_id = 2; // For debug only
+  }
+  EKYCStatusData ekyc_status_data = 1;
+
+  // Copy from user-ekyc-nfc
+  message NFCStatusData {
+    enum NFCStatus {
+      NFC_STATUS_UNSPECIFIED = 0;
+      NFC_STATUS_NO_NFC = 1;
+      NFC_STATUS_NFC_NO_BCA = 2;
+      NFC_STATUS_COMPLETE_NFC = 3;
+      NFC_STATUS_PROCESSING = 4;
+    }
+    NFCStatus nfc_status = 1;
+    string ticket_id = 2; // For debug only
+  }
+  NFCStatusData nfc_status_data = 2;
+}
+
+message CheckTrueIDFrontBackRequest {
+  string user_id = 1;
+}
+
+message CheckTrueIDFrontBackResponse {
+  bool front_valid = 1;
+  bool back_valid = 2;
+  int32 front_result_code = 3; // For debug
+  int32 back_result_code = 4; // For debug
+}

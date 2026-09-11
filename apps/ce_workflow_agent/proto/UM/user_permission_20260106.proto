@@ -1,0 +1,313 @@
+syntax = "proto3";
+option java_multiple_files = true;
+option java_package = "user_permission.v2.proto";
+
+package user_permission.v2;
+
+service UserPermission {
+
+  // API checks limitation on all fund-in to user balance
+  rpc CheckFundInLimit (CheckLimitRequest) returns (CheckLimitResponse);
+
+  // API checks limitation on all fund-out from user balance
+  rpc CheckFundOutLimit (CheckLimitRequest) returns (CheckFundOutLimitResponse);
+
+  rpc CheckLimitForTPE (CheckLimitRequest) returns (CheckLimitResponse);
+
+  // API gets next suitable kyc level to accomplish the transaction
+  // that impacts limitation on all fund-in to user balance
+  rpc GetFundInSuitableKycLevel (GetSuitableKycLevelRequest) returns (GetSuitableKycLevelResponse);
+
+  // API gets next suitable kyc level to accomplish the transaction
+  // that impacts limitation on all fund-out from user balance
+  rpc GetFundOutSuitableKycLevel (GetSuitableKycLevelRequest) returns (GetFundOutSuitableKycLevelResponse);
+
+  rpc GetSuitableKycLevel (GetSuitableKycLevelRequest) returns (GetSuitableKycLevelResponse);
+
+  // API gets all current limitation info (terms, counters, balance) of a given user
+  rpc GetUserLimitInfo (GetUserLimitInfoRequest) returns (GetUserLimitInfoResponse);
+
+  // API check authentication challenge type
+  rpc CheckAuthenChallenge(CheckAuthenChallengeRequest) returns (CheckAuthenChallengeResponse);
+
+  rpc ResetCounter (ResetCounterRequest) returns (ResetCounterResponse);
+
+  rpc AddWhitelistToro (AddWhitelistToroRequest) returns (AddWhitelistToroResponse);
+
+  rpc CheckWhitelistToro (CheckWhitelistToroRequest) returns (CheckWhitelistToroResponse);
+}
+
+message CheckLimitRequest {
+  // Required: zalopay user id
+  string user_id = 1;
+
+  // Required: unique id integration b/w zalopay and merchant
+  int32 app_id = 2;
+
+  // Required (v1), Optional (v2): tpe transaction type
+  int32 trans_type = 3;
+
+  // Required: amount to check limitation (ex: check amount = OrderAmount - discount)
+  // It's up to the caller to decide which amount to check,
+  // The checking mode that define the amount to check limitation is not supported
+  int64 amount = 4;
+
+  string trans_id = 5;
+
+  string mcc = 6;
+
+  string product_code = 7;
+
+  // Required for circular 40
+  Platform platform = 8;
+
+  // Required for circular 40
+  DeviceOS device_os = 9;
+
+  // Required for circular 40
+  string app_version = 10;
+
+  // Optional: asset type
+  // "", "MMF", "WBL" ...
+  string asset_type = 11;
+
+  // Optional
+  // Values: CARD_ON_FILE, APPLE_PAY, GOOGLE_PAY
+  string payment_solution = 12;
+}
+
+message CheckLimitResponse {
+  // Required: 1: success (the payment is allowed to proceed), else not allowed.
+  int32 return_code = 1;
+  string return_message = 2;
+  reserved 3;
+  ActionData action_data = 4;
+  ExtraData extra_data = 5;
+}
+
+message CheckFundOutLimitResponse {
+  // Required: 1: success (the payment is allowed to proceed), else not allowed.
+  int32 return_code = 1;
+  string return_message = 2;
+  map<string, string> data = 3;
+  ActionData action_data = 4;
+  ExtraData extra_data = 5;
+}
+
+message ActionData {
+  repeated Action actions = 1;
+   enum Action {
+    NONE = 0;
+    ONBOARDING = 1;
+    MAP_BANK = 2;
+    KYC = 3;
+    ADJUST_KYC = 4;
+    NFC = 5;
+    FILL_OUT_REF = 6;
+    BLOCKED = 7;
+  }
+}
+
+message ExtraData {
+  int64 remaining_amount_by_day = 1;
+  int64 remaining_amount_by_month = 2;
+}
+
+message GetSuitableKycLevelRequest {
+  // Required: zalopay user id
+  string user_id = 1;
+
+  // Required: unique id integration b/w zalopay and merchant
+  int32 app_id = 2;
+
+  // Required (v1), Optional (v2): tpe transaction type
+  int32 trans_type = 3;
+
+  // Required: amount to check limitation (ex: check amount = OrderAmount - discount)
+  // It's up to the caller to decide which amount to check,
+  // The checking mode that define the amount to check limitation is not supported
+  int64 amount = 4;
+
+  string trans_id = 5;
+}
+
+message GetSuitableKycLevelResponse {
+
+  // Required: 1: success (suitable kyc was found), else not found.
+  int32 return_code = 1;
+  string return_message = 2;
+
+  // Required: suitable kyc level to make the order
+  int32 data = 3;
+}
+
+message GetFundOutSuitableKycLevelResponse {
+  // Required: 1: success (suitable kyc was found), else not found.
+  int32 return_code = 1;
+  string return_message = 2;
+  map<string, string> data = 3;
+}
+
+message GetUserLimitInfoRequest {
+  // Required: zalopay user id
+  string user_id = 1;
+}
+
+message GetUserLimitInfoResponse {
+  // Required: 1: success (suitable kyc was found), else not found.
+  int32 return_code = 1;
+  string return_message = 2;
+
+  // Required: present specific limitation info
+  UserLimitInfo data = 3;
+}
+
+message CheckAuthenChallengeRequest {
+  // Required: zalopay user id
+  string user_id = 1;
+
+  // Required: unique id integration b/w zalopay and merchant
+  int32 app_id = 2;
+
+  // Required
+  int32 trans_type = 3;
+
+  // Required: amount to check limitation (ex: check amount = OrderAmount - discount)
+  // It's up to the caller to decide which amount to check,
+  // The checking mode that define the amount to check limitation is not supported
+  int64 amount = 4;
+
+  // Required: type of previous authentication step
+  AuthType auth_type = 5;
+
+  // Required:
+  Platform platform = 6;
+
+  // Optional
+  DeviceOS device_os = 7;
+
+  // Required: for calculate face authen factor
+  string device_id = 8;
+
+  // Optional: using for tracing It should be transid
+  string request_id = 9;
+
+  // Optional: required for zpa, option zpi/zpm
+  string app_version = 10;
+
+  // Required for multi bill
+  repeated BillInfo bill_infos = 11;
+
+  // Optional: asset type
+  // "", "MMF", "WBL" ...
+  string asset_type = 12; //
+
+  // "Viet Nam" and others
+  string user_region = 13;
+}
+
+message BillInfo {
+  int32 app_id = 1;
+  int32 trans_type = 2;
+  int64 amount = 3;
+  string product_code = 4;
+}
+
+message CheckAuthenChallengeResponse {
+  // Required: 1: success
+  int32 return_code = 1;
+  string return_message = 2;
+  // next_auth_type AUTH_TYPE_UNKNOWN: user doesn't need authen
+  AuthType next_auth_type = 3;
+  int32 reason_code = 4;
+  string reason_message = 5;
+}
+
+message UserLimitInfo {
+  int32 kyc_level = 1;
+  int32 user_type = 2;
+  int64 fundout_daily_limit = 3;
+  int64 fundout_daily_cumulative_amount = 4;
+  int64 fundout_monthly_limit = 5;
+  int64 fundout_monthly_cumulative_amount = 6;
+  int64 fundin_daily_limit = 7;
+  int64 fundin_daily_cumulative_amount = 8;
+  int64 fundin_monthly_limit = 9;
+  int64 fundin_monthly_cumulative_amount = 10;
+  int64 max_balance_limit = 11;
+  bool is_sme = 12;
+  int64 fundout_daily_cumulative_amount_by_id_number = 13;
+  int64 fundout_monthly_cumulative_amount_by_id_number = 14;
+  int64 fundin_daily_cumulative_amount_by_id_number = 15;
+  int64 fundin_monthly_cumulative_amount_by_id_number = 16;
+  bool is_fd = 17;
+  bool is_binding_bank = 18;
+  int64 fundout_authen_daily_cumulative_amount = 19;
+  int64 fundout_authen_daily_cumulative_amount_by_id_number = 20;
+}
+
+message ResetCounterRequest {
+  // Required: zalopay user id
+  string user_id = 1;
+  int32 counter_type = 2;
+}
+
+message ResetCounterResponse {
+  // Required: 1: success (the payment is allowed to proceed), else not allowed.
+  int32 return_code = 1;
+}
+
+message UserPermissionBaseResponse {
+  // Required: 1: success (the payment is allowed to proceed), else not allowed.
+  int32 return_code = 1;
+  string return_message = 2;
+  map<string, string> data = 3;
+  ActionData action_data = 4;
+  ExtraData extra_data = 5;
+}
+
+enum AuthType {
+  AUTH_TYPE_UNKNOWN = 0;
+  AUTH_TYPE_PIN = 1;
+  AUTH_TYPE_BIO = 2;
+  AUTH_TYPE_OTP = 3;
+  AUTH_TYPE_FACE_AUTHEN = 4;
+  AUTH_TYPE_EKYC = 5;
+  AUTH_TYPE_ADJUST_EKYC = 6;
+  AUTH_TYPE_NFC = 7;
+  AUTH_TYPE_EKYC_NFC = 8;
+  AUTH_TYPE_ADJUST_EKYC_NFC = 9;
+  AUTH_TYPE_SMART_OTP = 10;
+  AUTH_TYPE_SMART_OTP_FACE = 11;
+  AUTH_TYPE_OTP_V2 = 12;
+  AUTH_TYPE_OTP_OR_SMART_OTP = 13;
+}
+
+enum Platform {
+  PLATFORM_UNKNOWN = 0;
+  PLATFORM_ZPA = 1;
+  PLATFORM_ZPI = 2;
+}
+
+enum DeviceOS {
+  DEVICE_OS_UNKNOWN = 0;
+  DEVICE_OS_ANDROID = 1;
+  DEVICE_OS_IOS = 2;
+}
+
+message AddWhitelistToroRequest {
+  repeated string user_ids = 1;
+}
+
+message AddWhitelistToroResponse {
+  int32 return_code = 1; // Required: 1: success, else failed
+}
+
+message CheckWhitelistToroRequest {
+  string user_id = 1;
+}
+
+message CheckWhitelistToroResponse {
+  // Empty means user is not in any whitelist
+  repeated string actions = 1;
+}

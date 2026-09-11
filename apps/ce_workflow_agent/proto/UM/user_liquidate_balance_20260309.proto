@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package userliquidatebalance.v2;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/wrappers.proto";
+
+option go_package = "user/userliquidatebalancev2";
+
+service UserLiquidateBalance {
+  rpc LiquidateBalance(LiquidateBalanceRequest) returns (LiquidateBalanceResponse);
+  rpc GetLBStatusByOrders(GetLBStatusByOrdersRequest) returns (GetLBStatusResponse);
+}
+
+enum ReasonCode {
+  REASON_CODE_UNSPECIFIED = 0;
+  REASON_CODE_BAD_REQUEST = 1;
+  REASON_CODE_INTERNAL = 2;
+  REASON_CODE_DO_NOT_ALLOW = 3;
+  REASON_CODE_USER_LOCKED = 4;
+  REASON_CODE_FAILED_VALIDATE_PIN_TOKEN = 5;
+  REASON_CODE_FAILED_VALIDATE_FACE_AUTHEN = 6;
+  REASON_CODE_NEED_KYC = 7;
+  REASON_CODE_NEED_ADJUST_KYC = 8;
+  REASON_CODE_ZERO_BALANCE = 9;
+  REASON_CODE_FAILED_VALIDATE_PIN = 10;
+  REASON_CODE_BANK_GATEWAY_FAILED_INQUIRY = 11;
+  REASON_CODE_USER_PAYMENT_FAILED_CREATE_ORDER = 12;
+  REASON_CODE_USER_PAYMENT_FAILED_CONFIRM_PAY = 13;
+  REASON_CODE_USER_PAYMENT_FAILED_GET_ORDER = 14;
+  REASON_CODE_USER_ASSET_FAILED_GET_BALANCE = 15;
+  REASON_CODE_BANK_CONFIG_FAILED_GET_BANK_LIST = 16;
+  REASON_CODE_DEVICE_MANAGEMENT_FAILED_VERIFY_TRUSTED_DEVICE = 17;
+  REASON_CODE_USER_PROFILE_FAILED_QUERY = 18;
+  REASON_CODE_USER_PROFILE_FAILED_VERIFY_PIN = 19;
+  REASON_CODE_FAILED_ENCRYPT_SIG = 20;
+  REASON_CODE_FAILED_DECRYPT_SIG = 21;
+  REASON_CODE_ZAS_KEEPER_FAILED_REGISTER = 22;
+  REASON_CODE_BALANCE_NOT_MATCH = 23;
+  REASON_CODE_ALREADY_SUBMIT = 24;
+  REASON_CODE_EKYC_CENTER_FAILED_GET_USER_EKYC_STATUS = 25;
+  REASON_CODE_EKYC_PENDING = 26;
+  REASON_CODE_ADJUST_EKYC_PENDING = 27;
+  REASON_CODE_EKYC_REQUEST_FAILED_GET_LIST_EKYC_INFO_FROM_CACHE_BY_ZALOPAY_ID = 28;
+  REASON_CODE_USER_ASSET_FAILED_GET_TEMP_BALANCE = 29;
+  REASON_CODE_RATE_LIMIT = 30;
+  REASON_CODE_MIN_BALANCE = 31;
+  REASON_CODE_DYNAMIC_RATE_LIMIT = 32;
+  REASON_CODE_LIQUIDATE_DISABLED = 33;
+  REASON_CODE_EXCEED_LIMIT_AMOUNT = 34;
+  REASON_CODE_SIG_HAS_EXPIRED = 35;
+}
+
+enum AuthType {
+  AUTH_TYPE_UNSPECIFIED = 0;
+  AUTH_TYPE_PIN = 1;
+  AUTH_TYPE_BIO = 2;
+  AUTH_TYPE_OTP = 3;
+  AUTH_TYPE_FACE_AUTH = 4;
+  AUTH_TYPE_KYC = 5;
+  AUTH_TYPE_ADJUST_KYC = 6;
+  AUTH_TYPE_NFC = 7;
+  AUTH_TYPE_KYC_NFC = 8;
+  AUTH_TYPE_ADJUST_KYC_NFC = 9;
+  AUTH_TYPE_SMART_OTP = 10;
+  AUTH_TYPE_SMART_OTP_FACE = 11;
+  AUTH_TYPE_OTP_V2 = 12;
+  AUTH_TYPE_OTP_OR_SMART_OTP = 13;
+}
+
+enum TransactionStatus {
+  TRANSACTION_STATUS_UNSPECIFIED = 0;
+  TRANSACTION_STATUS_CREATED = 1;
+  TRANSACTION_STATUS_PROCESSING = 2;
+  TRANSACTION_STATUS_PENDING = 3;
+  TRANSACTION_STATUS_SUCCESS = 4;
+  TRANSACTION_STATUS_FAILED = 5;
+  TRANSACTION_STATUS_ERROR = -99;
+}
+
+message LiquidateBalanceRequest {
+  string user_id = 1; // Required
+  int64 total_amount = 2; // Required, in VND
+  string bank_code = 3; // Required
+  string account_no = 4; // Required
+  string full_name = 5; // Required
+  string source = 6; // Require, trace log: "cs-tool", ...
+  bool exist_temp_balance = 7; // Required, true if total_amount contains amount from temp wallet and it's > 0
+  string inquiry_tid = 8; // Optional, bank inquiry transaction id
+}
+
+message LiquidateBalanceResponse {
+  repeated LiquidateTransaction transactions = 1;
+}
+
+message LiquidateTransaction {
+  string order_no = 1;
+  int64 amount = 2;
+  string wallet_type = 3; // main, temp
+  TransactionStatus transaction_status = 4;
+  // If REASON_CODE_USER_PAYMENT_FAILED_GET_ORDER, must call GetLBStatusByOrders to get final status
+  google.protobuf.StringValue reason_message = 5;
+  string product_code = 6;
+}
+
+message GetLBStatusByOrdersRequest {
+  repeated string orders = 1; // Required, list of order_no
+  string source = 2; // Required, for trace log: "cs-tool", ...
+}
+
+message GetLBStatusResponse {
+  repeated LiquidateTransaction transactions = 1;
+}

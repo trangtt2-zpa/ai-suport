@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package fs.payment.balances.v1;
+
+import "google/protobuf/any.proto";
+
+option go_package = "gitlab.zalopay.vn/fin/illuminate/payment/internal/balances";
+
+
+service BalancesService {
+  rpc GetUserBalance(GetUserBalanceRequest) returns (GetUserBalanceResponse) {}
+  rpc GetUserBalanceV2(GetUserBalanceV2Request) returns (GetUserBalanceV2Response) {}
+  rpc GetUserBalanceByPartnerCode(GetUserBalanceByPartnerCodeRequest) returns (GetUserBalanceByPartnerCodeResponse) {}
+  rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse) {}
+}
+
+message GetUserBalanceRequest {
+  string user_id = 1;
+}
+
+message GetUserBalanceResponse {
+  int32 code = 1;
+  int64 balance = 2;
+  UserBlockInfo block_info = 3;
+}
+
+message GetUserBalanceV2Request {
+  string user_id = 1;
+}
+
+message GetUserBalanceByPartnerCodeRequest {
+  // PartnerCode will be defined on SOF, and it is unique
+  // List partner_code valid: IFN_PREMIUM
+  string partner_code = 1;
+  // ZaloPayID of user
+  string user_id = 2;
+}
+
+// Response for GetUserBalanceByPartnerCode:
+//
+// - If the partner_code is not in the list, the response will be an error with code = INVALID_ARGUMENT.
+// - If the partner_code is empty, the detail_balance_info will return all balances of the list partner_code.
+// - If the balance of this partner_code is not active, the is_active of detail_balance_info will be false.
+message GetUserBalanceByPartnerCodeResponse {
+  // Follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  // 0: OK (success)
+  // 3: INVALID_ARGUMENT (partner_code is not in the list)
+  // 4: MAINTENANCE (MMF is maintenance)
+  int32 code = 1;
+  string message = 2;
+  DetailBalanceInfoByPartnerCode detail_balance_info = 3;
+  // FS Charge Info present in a map[string]string format
+  map<string, string> fs_charge_info = 4;
+}
+
+message DetailBalanceInfoByPartnerCode {
+  string partner_code = 1;
+  BindingStatus status = 2;
+  int64 total_balance = 3;
+  int64 total_deposit_amount = 4;
+  int64 total_redemption_amount = 5;
+  int64 total_interest_amount = 6;
+  UserBlockInfo block_info = 7;
+  FeatureFlags feature_flags = 8;
+  bool can_onboard = 9;
+}
+
+message FeatureFlags {
+  bool embedded_onboarding_available = 1;
+  bool higher_priority_sof = 2; 
+}
+
+
+message GetUserBalanceV2Response {
+  // code follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  uint32 code = 1;
+  string message = 2;
+  int64 balance = 3;
+  BindingStatus binding_status = 4;
+  DetailBalanceInfo detail_balance_info = 5;
+  UserBlockInfo block_info = 6;
+}
+
+message GetUserInfoRequest {
+  string user_id = 1;
+}
+
+message GetUserInfoResponse {
+  Code code = 1;
+  string message = 2;
+  string product_name = 3;
+  string product_image = 4;
+  int32 offer_id = 5;
+  // Cause proto cannot precisely represent floating point numbers, so use string instead
+  string offer_value = 6;
+  int64 balance = 7;
+  DetailBalanceInfo detail_balance_info = 8;
+  CapacityConfig capacity_config = 9;
+  UserSettings user_settings = 10;
+  UserBlockInfo block_info = 11;
+  bool can_onboard = 12;
+
+  enum Code {
+    CODE_OK = 0;
+    CODE_USER_NOT_BINDING = 1;
+    CODE_USER_UNBIND = 2;
+    CODE_USER_IS_BLOCKED = 3;
+    CODE_MMF_IS_MAINTENANCE = 4;
+  }
+}
+
+message UserBlockInfo {
+  string reason = 1;  // UNDER_15, UNDER_18, CS_ACTION
+}
+
+message UserSettings {
+  map<string, bool> priority_toggle = 1;
+}
+
+message PriorityToggle {
+  bool funding_channel = 1;
+  bool money_transfer = 2;
+}
+
+enum BindingStatus {
+  // Unknown binding status
+  BINDING_STATUS_UNSPECIFIED = 0;
+  // User is bound, and the account is open (linked with Infina, and money has been deposited)
+  BINDING_STATUS_OPEN = 1;
+  // User is not bound (the account is not linked with Infina)
+  BINDING_STATUS_NOT_BINDING = 2;
+  // User is bound, and the account is closed (account terminated with Infina)
+  BINDING_STATUS_CLOSED = 3;
+  // User is bound, but no money has been deposited yet
+  BINDING_STATUS_BOUND = 4;
+  // User is blocked
+  BINDING_STATUS_BLOCKED = 5;
+}
+
+message DetailBalanceInfo {
+  int64 total_interest_amount = 1;
+  int64 total_deposit_amount = 2;
+  int64 total_redemption_amount = 3;
+}
+
+message CapacityConfig {
+  int64 max_deposit_amount = 1;
+}

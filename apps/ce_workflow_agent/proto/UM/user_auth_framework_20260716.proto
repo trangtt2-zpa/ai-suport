@@ -1,0 +1,139 @@
+syntax = "proto3";
+
+package userauthframework.v1;
+
+option go_package = "user/authframeworkv1";
+
+service UserAuthFrameworkService {
+  rpc CheckAuthChallenge(CheckAuthChallengeRequest) returns (CheckAuthChallengeResponse);
+  rpc TriggerAuth(TriggerAuthRequest) returns (TriggerAuthResponse);
+  rpc TriggerAuthForBank(TriggerAuthRequest) returns (TriggerAuthResponse);
+  rpc ValidateAuth(ValidateAuthRequest) returns (ValidateAuthResponse);
+}
+
+message CheckAuthChallengeRequest {
+  // Required: zalopay user id
+  string user_id = 1;
+
+  // Required: unique id integration b/w zalopay and merchant
+  int32 app_id = 2;
+
+  // Required
+  int32 trans_type = 3;
+
+  // Required: amount to check limitation (ex: check amount = OrderAmount - discount)
+  // It's up to the caller to decide which amount to check,
+  // The checking mode that define the amount to check limitation is not supported
+  int64 amount = 4;
+
+  // Required: previous authentication data, base64 of json string receiver from cashier example: eyJhdXRoX3R5cGUiOjF9 (or json value{"auth_type":1})
+  string auth_data = 5;
+
+  // Required
+  Platform platform = 6;
+
+  // Optional
+  DeviceOS device_os = 7;
+
+  // Required
+  string device_id = 8;
+
+  // Optional
+  string request_id = 9;
+
+  string app_version = 10;
+
+  // Required
+  repeated BillInfo bill_infos = 11;
+
+  // Optional: Asset type include "MMF", "WBL" ...
+  // https://jira.zalopay.vn/browse/PCFUM-10006
+  // Note:
+    // check only one rule "change device" if "MMF";
+    // need add 2 whitelists: "change device rule" (currently off SB) and "mmf"
+  string asset_type = 12;
+
+  // Optional
+  string user_region = 13;
+}
+
+message BillInfo {
+  int32 app_id = 1;
+  int32 trans_type = 2;
+  int64 amount = 3;
+  string product_code = 4;
+}
+
+message CheckAuthChallengeResponse {
+  // Required: 1: success
+  int32 return_code = 1;
+  string return_message = 2;
+  AuthType next_auth_type = 3;
+  int32 reason_code = 4;
+  string reason_message = 5;
+}
+
+enum AuthType {
+  AUTH_TYPE_UNSPECIFIED = 0;
+  AUTH_TYPE_PIN = 1;
+  AUTH_TYPE_BIO = 2;
+  AUTH_TYPE_OTP = 3;
+  AUTH_TYPE_FACE_AUTH = 4;
+  AUTH_TYPE_KYC = 5;
+  AUTH_TYPE_ADJUST_KYC = 6;
+  AUTH_TYPE_NFC = 7;
+  AUTH_TYPE_KYC_NFC = 8;
+  AUTH_TYPE_ADJUST_KYC_NFC = 9;
+  AUTH_TYPE_SMART_OTP = 10;
+  AUTH_TYPE_SMART_OTP_FACE = 11;
+  AUTH_TYPE_OTP_V2 = 12;
+  AUTH_TYPE_OTP_OR_SMART_OTP = 13;
+  AUTH_TYPE_ADJUST_NFC = 14;
+}
+
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0;
+  PLATFORM_ZPA = 1;
+  PLATFORM_ZPI = 2;
+}
+
+enum DeviceOS {
+  DEVICE_OS_UNSPECIFIED = 0;
+  DEVICE_OS_ANDROID = 1;
+  DEVICE_OS_IOS = 2;
+}
+
+message TriggerAuthRequest {
+  AuthType auth_type = 1;
+  string user_id = 2;
+  string request_id = 3;
+  string device_id = 4;
+  string client_ip = 5;
+  Platform platform = 6;
+  DeviceOS device_os = 7;
+  map<string, string> extra_data = 8;
+  string app_version = 9;
+  repeated AuthType auth_types = 10; // Required for multi auth types, e.g. Face + OTP...
+}
+
+message TriggerAuthResponse {
+  int32 return_code = 1;
+  string return_message = 2;
+  map<string, string> extra_data = 3; // Depend on auth_type
+}
+
+message ValidateAuthRequest {
+  AuthType auth_type = 1;
+  string user_id = 2;
+  string request_id = 3;
+  string value = 4;
+  map<string, string> extra_data = 5;
+  repeated AuthType auth_types = 6; // Required for multi auth types, e.g. Face + OTP...
+}
+
+message ValidateAuthResponse {
+  int32 return_code = 1;
+  string return_message = 2;
+  map<string, string> extra_data = 3; // Depend on auth_type
+  string mfa_result_data = 4; // Base64 encoded string of multi auth result data
+}

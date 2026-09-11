@@ -1,0 +1,318 @@
+syntax = "proto3";
+
+package user_profile.v1;
+
+option java_multiple_files = true;
+option java_package = "user_profile.v1.proto";
+
+service UserProfile {
+  rpc QueryByUserId(QueryByUserIdRequest) returns (Profile) {}
+
+  rpc QueryByListUserId(QueryByListUserIdRequest) returns (MapUserIdProfile) {}
+
+  rpc QueryByPhone(QueryByPhoneRequest) returns (Profile) {}
+
+  rpc QueryByListPhone(QueryByListPhoneRequest) returns (MapPhoneProfile) {}
+
+  rpc QueryByZaloId(QueryByZaloIdRequest) returns (Profile) {}
+
+  rpc QueryByListZaloId(QueryByListZaloIdRequest) returns (MapZaloIdProfile) {}
+
+  rpc QueryHistoryByUserId(QueryHistoryByUserIdRequest) returns (PageProfileHistory) {}
+
+  rpc QueryHistoryByPhone(QueryHistoryByPhoneRequest) returns (PageProfileHistory) {}
+
+  rpc QueryHistoryByZaloId(QueryHistoryByZaloIdRequest) returns (PageProfileHistory) {}
+
+  rpc QueryHistoryByIdNumber(QueryHistoryByIdNumberRequest) returns (PageProfileHistory) {}
+
+  rpc VerifyPin(VerifyPinRequest) returns (VerifyPinResponse) {}
+}
+
+message QueryByUserIdRequest {
+  string user_id = 1;
+  bool basic_profile = 2;
+  bool identity_profile = 3;
+  bool lock_status = 4;
+  bool pin_status = 5;
+  bool kyc_profile = 6;
+  bool ref_profile = 7;
+  bool fd_profile = 8;
+  bool merchant_profile = 9;
+}
+
+message QueryByListUserIdRequest {
+  repeated string user_ids = 1;
+  bool basic_profile = 2;
+  bool identity_profile = 3;
+  bool lock_status = 4;
+  bool pin_status = 5;
+  bool kyc_profile = 6;
+  bool ref_profile = 7;
+  bool fd_profile = 8;
+  bool merchant_profile = 9;
+}
+
+message Profile {
+  BasicProfile basic_profile = 1;
+  IdentityProfile identity_profile = 2;
+  LockStatus lock_status = 3;
+  PinStatus pin_status = 4;
+  KycProfile kyc_profile = 5;
+  RefProfile ref_profile = 6;
+  FdProfile fd_profile = 7;
+  MerchantProfile merchant_profile = 8;
+}
+
+message MapUserIdProfile {
+  map<string, Profile> profiles = 1;
+}
+
+message MapPhoneProfile {
+  map<int64, Profile> profiles = 1;
+}
+
+message MapZaloIdProfile {
+  map<string, Profile> profiles = 1;
+}
+
+message QueryByPhoneRequest {
+  int64 phone_number = 1;
+  bool basic_profile = 2;
+  bool identity_profile = 3;
+  bool lock_status = 4;
+  bool pin_status = 5;
+  bool kyc_profile = 6;
+  bool ref_profile = 7;
+  bool fd_profile = 8;
+  bool merchant_profile = 9;
+}
+
+message QueryByListPhoneRequest {
+  repeated int64 phone_numbers = 1;
+  bool basic_profile = 2;
+  bool identity_profile = 3;
+  bool lock_status = 4;
+  bool pin_status = 5;
+  bool kyc_profile = 6;
+  bool ref_profile = 7;
+  bool fd_profile = 8;
+  bool merchant_profile = 9;
+}
+
+message QueryByZaloIdRequest {
+  string zalo_id = 1;
+  bool basic_profile = 2;
+  bool identity_profile = 3;
+  bool lock_status = 4;
+  bool pin_status = 5;
+  bool kyc_profile = 6;
+  bool ref_profile = 7;
+  bool fd_profile = 8;
+  bool merchant_profile = 9;
+}
+
+message QueryByListZaloIdRequest {
+  repeated string zalo_ids = 1;
+  bool basic_profile = 2;
+  bool identity_profile = 3;
+  bool lock_status = 4;
+  bool pin_status = 5;
+  bool kyc_profile = 6;
+  bool ref_profile = 7;
+  bool fd_profile = 8;
+  bool merchant_profile = 9;
+}
+
+message BasicProfile {
+  string user_id = 1;
+  string zalo_id = 2;
+  int64 phone_number = 3;
+  string email = 4;
+  string avatar = 5;
+  string display_name = 6;
+  int32 profile_flag = 7;
+  string current_address = 8;
+  string occupation = 9;
+  string position = 10;
+  string zalopay_avatar = 11;
+  string zalopay_name = 12;
+  string wrap_zalopay_avatar = 13;
+  string wrap_zalopay_name = 14;
+  string current_city = 15;
+  string current_district = 16;
+  string current_ward = 17;
+  bool sme = 18;
+}
+
+message IdentityProfile {
+  bool approved = 1;
+  string full_name = 2;
+  int64 birthday = 3; // Seconds
+  int32 gender = 4;
+  string id_number = 5;
+  int32 id_type = 6;
+  string country_code = 7;
+  int32 source = 8;
+  string avatar_image_uri = 9;
+  string front_image_uri = 10;
+  string back_image_uri = 11;
+  int64 issue_date = 12; // Seconds
+  string issue_place = 13;
+  string issue_place_text = 14;
+  string native_place = 15;
+  int64 expiration_date = 16; // Seconds
+  string birthplace = 17;
+  string permanent_address = 18;
+  int64 kyc_update_date = 19; // Seconds
+  Ymd birthday_ymd = 20;
+  Ymd issue_ymd = 21;
+  Ymd expiration_ymd = 22;
+  NfcStatus nfc_status = 23;
+  enum NfcStatus {
+    NFC_STATUS_UNSPECIFIED = 0;
+    NFC_STATUS_DETECTED = 1;
+    NFC_STATUS_VERIFIED = 2;
+  }
+
+  reserved 24 to 27;
+  enum IdentityOrigin {
+    IDENTITY_ORIGIN_UNSPECIFIED = 0;
+    IDENTITY_ORIGIN_KYC = 1;
+    IDENTITY_ORIGIN_NFC = 2;
+  }
+  IdentityOrigin identity_origin = 28;
+}
+
+message Ymd {
+  int32 year = 1;
+  int32 month = 2;
+  int32 day = 3;
+}
+
+message LockStatus {
+  bool locked = 1;
+  string description = 2;
+  int64 time = 3;
+  string client_id = 4;
+}
+
+message PinStatus {
+  bool has_pin = 1;
+  int32 wrong_times = 2;
+  int32 attempts_left = 3;
+  int64 pin_updated_time = 4;
+}
+
+message KycProfile {
+  int32 level = 1;
+  bool binding_bank = 2;
+  bool binding_fd = 3;
+  int32 account_level = 4;
+}
+
+message FdProfile {
+  bool binding_fd = 1;
+}
+
+message MerchantProfile {
+  string user_id = 1;
+  string avatar = 2;
+  string display_name = 3;
+  int32 merchant_id = 4;
+  string merchantName = 5;
+}
+
+message QueryHistoryByUserIdRequest {
+  string user_id = 1;
+  int32 page_number = 2;
+  int32 result_per_page = 3;
+  repeated Action actions = 4;
+}
+
+message QueryHistoryByPhoneRequest {
+  int64 phone_number = 1;
+  int32 page_number = 2;
+  int32 result_per_page = 3;
+}
+
+message QueryHistoryByZaloIdRequest {
+  string zalo_id = 1;
+  int32 page_number = 2;
+  int32 result_per_page = 3;
+}
+
+message QueryHistoryByIdNumberRequest {
+  string id_number = 1;
+  int32 page_number = 2;
+  int32 result_per_page = 3;
+}
+
+message ProfileHistory {
+  string user_id = 1;
+  string description = 2;
+  string created_by = 3;
+  int64 created_at = 4;
+  map<string, string> old_fields = 5;
+  map<string, string> new_fields = 6;
+}
+
+message PageProfileHistory {
+  int32 total_page = 1;
+  int32 page_number = 2;
+  int32 result_per_page = 3;
+  repeated ProfileHistory profiles = 4;
+}
+
+message VerifyPinRequest {
+  string user_id = 1;
+  string pin = 2;
+}
+message VerifyPinResponse {
+  int32 return_code = 1;
+  string return_message = 2;
+  int64 pin_updated_time = 3;
+}
+
+message RefProfile {
+  reserved 1;
+  string email = 2;
+  string native_place = 3;
+  string current_address = 4;
+  string current_city = 5;
+  string current_district = 6;
+  string current_ward = 7;
+  string permanent_address = 8;
+  string permanent_city = 9;
+  string permanent_district = 10;
+  string permanent_ward = 11;
+  string employment_status = 12;
+  string occupation = 13;
+  string position = 14;
+  int64 income = 15;
+  string company = 16;
+  string payment_method = 17;
+  bool fatca = 18;
+  string education_status = 19;
+  string married_status = 20;
+  string name = 21;
+  int64 dob = 22;
+  int32 gender = 23;
+  int32 source = 24; // See grpc user-life-cycle UpdateReferenceProfileRequest.UpdateReferenceSource
+  repeated RelationProfile relations = 25;
+  string tin = 26;
+  bool temporary = 27;
+  int64 updated_time = 28; // Seconds
+}
+
+message RelationProfile {
+  string name = 1;
+  string description = 2;
+  int64 phone = 3;
+}
+
+enum Action {
+  ALL = 0;
+  UPDATE_IDENTITY_PROFILE = 1;
+  SET_IDENTITY_PROFILE = 2;
+}

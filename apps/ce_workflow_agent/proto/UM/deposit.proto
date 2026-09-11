@@ -1,0 +1,271 @@
+syntax = "proto3";
+
+package fin.mmf.deposit.v1;
+
+option go_package = "gitlab.zalopay.vn/fin/zlp-mmf/mmf/pkg/adapter/deposit/genproto";
+
+service DepositService {
+  // API pre-check the condition to create order deposit to MMF (for flow Refund to MMF)
+  rpc ValidateDepositEligibility (ValidateDepositEligibilityRequest) returns (ValidateDepositEligibilityResponse);
+  // API Confirm Order Deposit to MMF (Personal QR, P2P)
+  rpc ConfirmOrderDeposit (ConfirmOrderDepositRequest) returns (ConfirmOrderDepositResponse);
+  rpc CreateOrderDeposit (CreateOrderDepositRequest) returns (CreateOrderDepositResponse);
+  rpc GetOrderDeposit(GetOrderDepositRequest) returns (GetOrderDepositResponse);
+  // API Update Order Status Deposit (for flow after reconcile)
+  rpc UpdateOrderDepositStatus (UpdateOrderDepositStatusRequest) returns (UpdateOrderDepositStatusResponse);
+}
+
+message ConfirmOrderDepositRequest {
+  // The zalopay_id of the receiver
+  uint64 zalopay_id = 1;
+  // Amount of the deposit
+  uint32 amount = 2;
+  // Deposit flow: based on the caller trigger the deposit flow
+  // Only allow list of flow:
+  // + auto_personal_QR: Order was triggered by deposit order to personal QR
+  // + auto_p2p: Order was triggered by p2p transfer
+  string deposit_flow = 3;
+  // The root of the transaction, which is the transaction ID of the origin transaction (ex: Transfer to wallet of receiver)
+  uint64 origin_zp_trans_id = 4;
+  // The source of the deposit, which is the zalopay_id of the source (ex: zalopay_id of the receiver)
+  uint64 deposit_source_id = 5;
+  // Description of the transaction
+  string description = 6;
+  // Pin Hash, which is the hash of the pin of the receiver if the product_code required pin when submit PAY
+  string pin_hash = 7;
+  // Payment method, describe which payment method to be used in core system
+  // see https://confluence.zalopay.vn/x/-uBJCw for the fully supported payment
+  // methods
+  PaymentMethod payment_method = 8;
+  // Request ID
+  string request_id = 9;
+  // Promotion Extra Info, which is the promotion information of the order - use for ZDS reporting
+  string promotion_extra_info = 10;
+}
+
+enum PaymentMethod {
+  PAYMENT_METHOD_UNSPECIFIED = 0;
+
+  WBL = 1;    // Wallet balance
+  BDC = 2;    // Bank domestic card
+  BDA = 3;    // Bank account
+  BIC = 4;    // Bank international card
+  BID = 5;    // Bank international debit card
+  EMVCO = 6;  // Bank transfer by VietQR
+  MMF = 7;    // Micro investment
+  PLT = 8;    // Buy now pay later
+  UPI = 9;   // Bank transfer by UPIQR
+  INST = 10;  // Installment
+  FD = 11;    // User fixed deposit account
+  EMVTF = 12; // Bank transfer by VietQR for Transfer
+  THIRDPS = 13; // Third party sof
+  MBP = 14; // Multi bill
+  PROMOTION_WALLET = 15;
+  MINI_PLT = 16; // Mini pay later
+  PAYMENT_METHOD_FD_WITHDRAW_BANK = 17; // Fixed Deposit for Withdraw Bank Payable
+}
+
+message GetOrderDepositRequest {
+  // The zalopay_id of MMF user
+  uint64 zalopay_id = 1;
+  // App trans id of the order
+  string app_trans_id = 2;
+}
+
+message GetOrderDepositResponse {
+  // Follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  // 0: OK (success)
+  // 3: INVALID_ARGUMENT (user id invalid)
+  // 4: MAINTENANCE (MMF is maintenance)
+  // 13: INTERNAL (internal error), should get sub_code for more detail
+  // 16: UNAUTHENTICATED (client_id is not authenticated)
+  int32 code = 1;
+  string message = 2;
+  // Sub code for more detail
+  // 1065: User not existed
+  int32 sub_code = 3;
+  GetOrderDepositResponseData data = 4;
+}
+
+enum DepositOrderStatus {
+  UNKNOWN = 0;
+  INIT = 1;
+  PROCESSING = 2;
+  SUCCESS = 3;
+  FAIL = 4;
+  REFUND = 5;
+}
+
+message GetOrderDepositResponseData {
+  string app_trans_id = 1;
+  int32 app_id = 2;
+  uint32 amount = 3;
+  int64 app_time = 4; // Unix timestamp
+  string app_user = 5;
+  string description = 6;
+  int64 zp_trans_id = 7;
+  uint64 zalopay_id = 8;
+  DepositOrderStatus status = 9;
+}
+
+message CreateOrderDepositRequest {
+  // The zalopay_id of MMF user to be deposited (receiver)
+  uint64 zalopay_id = 1;
+  // Amount of the deposit
+  uint32 amount = 2;
+  // Deposit flow: based on the caller trigger the deposit flow
+  // Only allow list of flow:
+  // + auto_personal_QR: Order was triggered by deposit order to personal QR
+  // + auto_p2p: Order was triggered by p2p transfer
+  string deposit_flow = 3;
+  // Sender information, this object only use for render the message of transaction P2P/Cashier, not for the real transaction
+  ContactInfo sender_info = 4;
+  // Receiver information, this object only use for render the message of transaction P2P/Cashier, not for the real transaction
+  ContactInfo receiver_info = 5;
+  // Message of transaction P2P
+  string message = 6;
+}
+
+message ContactInfo {
+  // The phone number of the receiver/sender, should be masked
+  string phone_number = 1;
+  // The full name of the receiver/sender
+  string full_name = 2;
+  // Zalopay id of the receiver/sender (for tracking)
+  uint64 zalopay_id = 3;
+}
+
+message ConfirmOrderDepositResponse {
+  // Follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  // 0: OK (success)
+  // 3: INVALID_ARGUMENT (user id invalid)
+  // 4: MAINTENANCE (MMF is maintenance)
+  // 13: INTERNAL (internal error), should get sub_code for more detail
+  // 16: UNAUTHENTICATED (client_id is not authenticated)
+  int32 code = 1;
+  string message = 2;
+  // Sub code for more detail
+  // 1065: User not existed
+  // 1206: Failed to create AC order
+  // 1207: Failed to submit pay PE
+  // 1208: Internal deposit error
+  // 1209: Insufficient ZLP balance
+  int32 sub_code = 3;
+  ConfirmOrderDepositResponseData data = 4;
+}
+
+message ConfirmOrderDepositResponseData {
+  string app_trans_id = 1;
+  int32 app_id = 2;
+  uint32 amount = 3;
+  int64 app_time = 4; // Unix timestamp
+  string app_user = 5;
+  string description = 6;
+  int64 zp_trans_id = 7;
+  uint64 zalopay_id = 8;
+  // Product Code of the order
+  string product_code = 9;
+}
+
+message CreateOrderDepositResponse {
+  // Follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  // 0: OK (success)
+  // 3: INVALID_ARGUMENT (user id invalid)
+  // 14: MAINTENANCE (MMF is maintenance)
+  // 13: INTERNAL (internal error), should get sub_code for more detail
+  // 16: UNAUTHENTICATED (client_id is not authenticated)
+  int32 code = 1;
+  string message = 2;
+  // Sub code for more detail
+  // 1065: User not existed
+  // 1206: Failed to create AC order
+  // 1207: Failed to submit pay PE
+  // 1208: Internal deposit error
+  // 1209: Insufficient ZLP balance
+  int32 sub_code = 3;
+  OrderInfo data = 4;
+}
+
+message OrderInfo {
+  // App TransID of the order
+  string app_trans_id = 1;
+  // App id of the order deposit to MMF (always 1402)
+  int32 app_id = 2;
+  // Amount of the deposit
+  uint32 amount = 3;
+  // Unix timestamp
+  int64 app_time = 4;
+  // App user of the order (receiver)
+  string app_user = 5;
+  // Description of the order
+  string description = 6;
+  // Product code of the order
+  string product_code = 7;
+  // Deposit source
+  string deposit_source = 8;
+  // ZPTransToken
+  string zp_trans_token = 9;
+}
+
+message ValidateDepositEligibilityRequest {
+  // Zalopay ID
+  uint64 zalopay_id = 1;
+  // Amount of the deposit
+  uint32 amount = 2;
+}
+
+message ValidateDepositEligibilityResponse {
+  // Follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  // + 0: SUCCESS (user is eligible to deposit to MMF)
+  // + Another code: FAIL. More detail here:
+  //   + 3: INVALID_ARGUMENT (invalid request parameters)
+  //   + 14: MAINTENANCE (MMF system is under maintenance)
+  //   + 13: INTERNAL (internal error, check sub_code)
+  //   + 16: UNAUTHENTICATED (invalid client credentials)
+  int32 code = 1;
+  // Detail message of the response
+  string message = 2;
+  // Detailed error codes when code = INTERNAL (13)
+  // 1065: User does not exist in MMF system
+  // 1210: Amount exceeds MMF deposit limit (50M VND)
+  // 1214: User's MMF account is closed/deactivated
+  int32 sub_code = 3;
+  // Additional validation details
+  PreCheckValidationDetails validation_details = 4;
+}
+
+// New message to provide more detailed validation information
+message PreCheckValidationDetails {
+  // Current MMF account status (OPEN, CLOSED, BLOCKED, etc)
+  string account_status = 1;
+  // Maximum allowed deposit amount for this user
+  uint32 max_deposit_limit = 2;
+  // Current balance of the user
+  uint32 current_balance = 3;
+  // Whether user can proceed with deposit
+  bool can_deposit = 4;
+}
+
+message UpdateOrderDepositStatusRequest {
+  // The zalopay_id of MMF user to be updated
+  uint64 zalopay_id = 1;
+  // AppTransID of the order (required)
+  string app_trans_id = 2;
+  // ZPTransID of the order (optional)
+  int64 zp_trans_id = 3;
+  // The final status of the order (only allow: SUCCESS, FAIL, REFUND)
+  DepositOrderStatus status = 4;
+}
+
+message UpdateOrderDepositStatusResponse {
+  // Follow grpc codes: https://grpc.github.io/grpc/core/md_doc_statuscodes.html
+  // 0: OK (success)
+  // 3: INVALID_ARGUMENT (user id invalid)
+  // 13: INTERNAL (internal error), should get sub_code for more detail
+  // 14: MAINTENANCE (MMF is maintenance / unavailable)
+  // 16: UNAUTHENTICATED (client_id is not authenticated)
+  int32 code = 1;
+  string message = 2;
+  // Sub code for more detail
+  int32 sub_code = 3;
+}

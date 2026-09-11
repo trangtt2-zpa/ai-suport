@@ -1,0 +1,798 @@
+syntax = "proto3";
+
+package userekycnfc.v1;
+
+option go_package = "user/userekycnfcv1";
+
+service UserEkycNfc {
+  // User
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  rpc GetUserNFC(GetUserNFCRequest) returns (GetUserNFCResponse);
+  rpc GetListUserNFC(GetListUserNFCRequest) returns (GetListUserNFCResponse);
+  rpc VerifyBCA(VerifyBCARequest) returns (VerifyBCAResponse);
+  rpc AsyncVerifyBCA(AsyncVerifyBCARequest) returns (AsyncVerifyBCAResponse);
+  rpc ResetUserNFC(ResetUserNFCRequest) returns (ResetUserNFCResponse);
+  rpc UpdateProcessingUser(UpdateProcessingUserRequest) returns (UpdateProcessingUserResponse);
+
+  // Ticket for CE/CS
+  rpc GetTicket(GetTicketRequest) returns (GetTicketResponse);
+  rpc GetTickets(GetTicketsRequest) returns (GetTicketsResponse);
+  rpc ProcessTicket(ProcessTicketRequest) returns (ProcessTicketResponse);
+  rpc GetListSource(GetListSourceRequest) returns (GetListSourceResponse);
+  rpc GetListMessage(GetListMessageRequest) returns (GetListMessageResponse);
+
+  // Debug
+  rpc GetNFC(GetNFCRequest) returns (GetNFCResponse);
+  rpc GetNFCs(GetNFCsRequest) returns (GetNFCsResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-9082
+  rpc GetNFCByEIDNumber(GetNFCByEIDNumberRequest) returns (GetNFCByEIDNumberResponse);
+
+  // Identity framework
+  // https://jira.zalopay.vn/browse/PCFUM-7352
+  rpc SubmitNFC(SubmitNFCRequest) returns (SubmitNFCResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-8035
+  rpc SubmitVNEID(SubmitVNEIDRequest) returns (SubmitVNEIDResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-7630
+  rpc MigrateBankMB(MigrateBankMBRequest) returns (MigrateBankMBResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-10356
+  rpc SetUserNFC(SetUserNFCRequest) returns (SetUserNFCResponse);
+
+  // https://jira.zalopay.vn/browse/PCFUM-10498
+  rpc SetUserVNEID(SetUserVNEIDRequest) returns (SetUserVNEIDResponse);
+}
+
+enum ReasonCode {
+  REASON_CODE_UNSPECIFIED = 0;
+  REASON_CODE_BAD_REQUEST = 1;
+  REASON_CODE_PANIC = 2;
+  REASON_CODE_INTERNAL = 3;
+  REASON_CODE_NOT_EKYC = 4;
+  REASON_CODE_NOT_BCA = 5;
+  REASON_CODE_EKYC_NEED_UPDATE = 6;
+
+  reserved 7 to 9;
+
+  // Only for internal use, do not use
+  REASON_CODE_MISMATCH_ID_NUMBER = 10;
+  REASON_CODE_MISMATCH_NAME = 11;
+  REASON_CODE_MISMATCH_DOB = 12;
+  REASON_CODE_MISMATCH_FACE_AUTHEN = 13;
+
+  reserved 14;
+
+  // Internal use
+  REASON_CODE_NFC_DEPRECATED = 15;
+  REASON_CODE_VERIFY_BCA_FAILED = 16;
+
+  reserved 17 to 18;
+
+  // For ticket
+  REASON_CODE_TICKET_ALREADY_PROCESSED = 19;
+
+  // See common/external/jth/models.go
+  REASON_CODE_BCA_SKIP_ERROR = 20;
+
+  // Above mismatch face authen is reject, this is manual
+  REASON_CODE_MISMATCH_FACE_AUTHEN_MANUAL = 21;
+
+  // https://jira.zalopay.vn/browse/PCFUM-6389
+  REASON_CODE_BCA_MAINTENANCE = 22;
+
+  // Another face authen
+  REASON_CODE_MISMATCH_FACE_AUTHEN_NOT_LIVENESS = 23;
+
+  REASON_CODE_SIG_EXPIRED = 24;
+
+  // https://jira.zalopay.vn/browse/PCFUM-6536
+  REASON_CODE_AUTO_REJECT_MANY_TIMES = 25;
+
+  // Better name
+  REASON_CODE_BAD_REQUEST_FOR_SUBMIT = 26;
+  REASON_CODE_INTERNAL_FOR_SUBMIT = 27;
+  REASON_CODE_INTERNAL_USER_MAP_BCA_FAILED = 28;
+  REASON_CODE_REPOSITORY_ERROR = 29;
+  REASON_CODE_TRUEID_ERROR = 30;
+  REASON_CODE_JTH_ERROR = 31;
+  REASON_CODE_FAILED_EKYC_REQUEST = 32;
+
+  reserved 33;
+
+  REASON_CODE_UNSUPPORTED_APP_VERSION = 34;
+  REASON_CODE_MISMATCH_FACE_AUTHEN_66 = 35;
+  REASON_CODE_USER_LOCKED = 36;
+  REASON_CODE_EXIST_TICKET_PROCESSING = 37;
+  REASON_CODE_FAILED_EKYC_FILE = 38;
+  REASON_CODE_FAILED_EKYC_S3_PROXY = 39;
+  REASON_CODE_FAILED_INTERNAL_FACE_AUTHEN = 40;
+
+  // TrueID timeout
+  REASON_CODE_MISMATCH_FACE_AUTHEN_TIMEOUT_MANUAL = 41;
+
+  // Not found in TrueID index db
+  REASON_CODE_MISMATCH_FACE_AUTHEN_NOT_FOUND_MANUAL = 42;
+
+  // Duplicate entry when insert db
+  REASON_CODE_REPOSITORY_DUPLICATE_ENTRY = 43;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7630
+  REASON_CODE_MIGRATE_VENDOR_RAW_INVALID_SOD = 44;
+  REASON_CODE_MIGRATE_VENDOR_RAW_INVALID_DG2 = 45;
+  REASON_CODE_MIGRATE_VENDOR_RAW_INVALID_DG13 = 46;
+  REASON_CODE_MIGRATE_VENDOR_RAW_INVALID_HASH = 47;
+  REASON_CODE_MIGRATE_VENDOR_NOT_FOUND_ZALOPAY_ID = 48;
+  REASON_CODE_MIGRATE_VENDOR_ALREADY_EXIST_EID_NUMBER = 49;
+  REASON_CODE_MIGRATE_VENDOR_INVALID_DATA = 50;
+
+  REASON_CODE_FAILED_UMPROFILE = 51;
+  REASON_CODE_HIT_RATE_LIMIT_SUBMIT_VIA_BANK = 52;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7686
+  REASON_CODE_FAIL_ISSUE_DATE_BEFORE_KYC_ISSUE_DATE = 53;
+
+  REASON_CODE_DISABLE_SUBMIT_VIA_BANK = 54;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7685
+  REASON_CODE_RAW_INVALID_SOD = 55;
+  REASON_CODE_RAW_INVALID_DG1 = 56;
+  REASON_CODE_RAW_INVALID_DG2 = 57;
+  REASON_CODE_RAW_INVALID_DG13 = 58;
+  REASON_CODE_RAW_INVALID_HASH = 59;
+  REASON_CODE_MIGRATE_VENDOR_RAW_INVALID_DG1 = 60;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7824
+  REASON_CODE_FAILED_USER_VNEID = 61;
+  REASON_CODE_FAILED_USER_LIFE_CYCLE = 62;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7849
+  REASON_CODE_EMPTY_ISSUE_DATE = 63;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7861
+  REASON_CODE_MATCH_NFC_CMND = 64;
+
+  REASON_CODE_BLITZ_AML_NOT_SUCCESS = 65;
+  REASON_CODE_EXIST_TICKET_LOCK = 66;
+
+  REASON_CODE_ADJUST_NFC_MISMATCH_ID_NUMBER = 67;
+  REASON_CODE_ADJUST_NFC_MISMATCH_NAME = 68;
+  REASON_CODE_ADJUST_NFC_MISMATCH_DOB = 69;
+  REASON_CODE_ADJUST_NFC_MISMATCH_FACE_AUTHEN = 70;
+  REASON_CODE_ADJUST_NFC_MISMATCH_FACE_AUTHEN_MANUAL = 71;
+  REASON_CODE_ADJUST_NFC_MISMATCH_OLD_ISSUE_DATE = 72;
+  REASON_CODE_ADJUST_NFC_MISMATCH_FACE_AUTHEN_TIMEOUT_MANUAL = 73;
+  REASON_CODE_ADJUST_NFC_MISMATCH_FACE_AUTHEN_NOT_FOUND_MANUAL = 74;
+
+  REASON_CODE_EXIST_TICKET_EKYC_PROCESSING = 75;
+  REASON_CODE_FAILED_USER_PROFILE = 76;
+
+  // https://confluence.zalopay.vn/x/7xqWDw
+  REASON_CODE_INVALID_ID_NUMBER = 77;
+  REASON_CODE_INVALID_NAME = 78;
+  REASON_CODE_INVALID_DOB = 79;
+  REASON_CODE_INVALID_ISSUE_DATE = 80;
+  REASON_CODE_INVALID_EXPIRED_DATE = 81;
+  REASON_CODE_ALMOST_EXPIRED = 82;
+
+  // For nfc via bc job
+  REASON_CODE_BANK_JOB_NOT_ADMIN = 83;
+  REASON_CODE_BANK_JOB_INVALID_USER_ID = 84;
+  REASON_CODE_BANK_JOB_USER_ID_ALREADY_PROCESSED = 85;
+  REASON_CODE_BANK_JOB_TICKET_SERV_ERROR = 86;
+  REASON_CODE_BANK_JOB_TICKET_PROCESSING = 87;
+  REASON_CODE_BANK_JOB_USER_SERV_ERROR = 88;
+  REASON_CODE_BANK_JOB_USER_ID_NOT_ELIGIBLE = 89;
+  REASON_CODE_BANK_JOB_PRODUCER_ERROR = 90;
+  REASON_CODE_BANK_JOB_BC_REPO_GET_ERROR = 91;
+  REASON_CODE_BANK_JOB_BC_REPO_CREATE_ERROR = 92;
+  REASON_CODE_BANK_JOB_INCREASE_JOB_PROGRESS_FAILED = 93;
+
+  REASON_CODE_BANK_CODE_NOT_SUPPORT = 94;
+  REASON_CODE_EXIST_VERIFY_BCA_LOCK = 95;
+  REASON_CODE_FAILED_EKYC_CENTER = 96;
+  REASON_CODE_FAILED_USER_CONSENT = 97;
+  REASON_CODE_TEMPORARY_BCA_MAINTENANCE = 98;
+  REASON_CODE_FAILED_NFCTRUEID = 99;
+  REASON_CODE_FAILED_LOCK_VERIFY_BCA = 100;
+  REASON_CODE_FAILED_LOCK_TICKET = 101;
+  REASON_CODE_FAILED_LOCK_USER_SUBMIT = 102;
+  REASON_CODE_EXIST_LOCK_USER_SUBMIT = 103;
+  REASON_CODE_FAILED_LOCK_UPDATE_NFC_RAW = 104;
+  REASON_CODE_FAILED_EKYC_INDEXING = 105;
+  REASON_CODE_RAW_INVALID = 106;
+  REASON_CODE_MIGRATE_VENDOR_RAW_INVALID = 107;
+  REASON_CODE_QC_TESTING_AUTO_REJECT = 108;
+  REASON_CODE_BCA_NOT_EXIST_VERIFY_SOURCE = 109;
+
+  // https://jira.zalopay.vn/browse/PCFUM-10080
+  REASON_CODE_DR_064 = 110;
+  REASON_CODE_DR_065 = 111;
+
+  // https://jira.zalopay.vn/browse/PCFUM-10454
+  REASON_CODE_QR_DATA_NOT_MATCH_NFC_DATA = 112;
+}
+
+// https://jira.zalopay.vn/browse/PCFUM-8053
+enum Flow {
+  FLOW_UNSPECIFIED = 0;
+  FLOW_NEW = 1;
+  FLOW_ADJUST = 2;
+}
+
+enum NFCDataType {
+  NFC_DATA_TYPE_UNSPECIFIED = 0;
+  NFC_DATA_TYPE_NFC = 1; // From scan jth, bank, ...
+  NFC_DATA_TYPE_VNEID = 2;
+}
+
+enum NeedUpdateReason {
+  NEED_UPDATE_REASON_UNSPECIFIED = 0;
+  NEED_UPDATE_REASON_ISSUE_DATE_BEFORE = 1;
+  NEED_UPDATE_REASON_EXPIRED = 2;
+  NEED_UPDATE_REASON_SOON_EXPIRED = 3;
+  NEED_UPDATE_REASON_MISSING_RAW = 4;
+  NEED_UPDATE_REASON_BUSINESS_FLOW = 5;
+}
+
+message ClientMetadata {
+  string platform = 1;
+  string device_id = 2;
+  string device_os = 3;
+  string device_model = 4;
+  string app_version = 5;
+}
+
+message GetStatusRequest {
+  string zalopay_id = 1;
+
+  bool need_verify_bca = 2; // Only for user-permission, ekyc-public
+  bool check_need_update_ekyc = 3;
+
+  // Only for ekyc-public, do not use
+  int32 source_id = 12; // NFC source, for ekyc-public to debug
+}
+
+message GetStatusResponse {
+  int32 status = 1; // Sync with status_v2
+  Ticket.Status ticket_status = 2; // To differentiate many processing ticket status
+
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_NO_NFC = 1;
+    STATUS_NFC_NO_BCA = 2;
+    STATUS_COMPLETE_NFC = 3;
+    STATUS_PROCESSING = 4;
+  }
+  Status status_v2 = 3;
+  string ticket_id = 4; // Only exist if status_v2 in [2, 3, 4]
+  Flow flow = 5; // Only exist if status_v2 in [2, 3, 4]
+}
+
+// Parse by Zalopay
+// Sync with nfczp.DG1Data
+message NFCDG1 {
+  string mrz = 1;
+  string id_number = 2; // Only last 9 digits
+  string dob = 3; // YYMMDD
+  string expired_date = 4; // YYMMDD
+  string sex = 5; // M/F
+  string nationality = 6; // 3 characters of ISO 3166-1
+}
+
+// Provide by vendor jth
+// If some field is empty, fallback to parsed raw data
+message NFCDG13 {
+  string eid_number = 1;
+  string name = 2;
+  string dob = 3;
+  string gender = 4;
+  string nationality = 5;
+  string ethnicity = 6;
+  string religion = 7;
+  string place_origin = 8;
+  string place_residence = 9;
+  string issue_date = 10;
+  string personal_identify = 11;
+  string father_name = 12;
+  string mother_name = 13;
+  string spouse_name = 14;
+  string cmnd = 15;
+  string expired_date = 16;
+  repeated string name_list = 17;
+  bool expired_date_no_limit = 18;
+}
+
+// Base64 of raw nfc data
+message NFCRaw {
+  string sod = 1;
+  string com = 2;
+  string dg1 = 3;
+  string dg2 = 4;
+  string dg13 = 5;
+  string dg14 = 6;
+  string dg15 = 7;
+}
+
+message GetUserNFCRequest {
+  string zalopay_id = 1;
+
+  // Be careful, only set if need to download full nfc raw
+  // If only need to know if exist raw or not, check GetUserNFCResponse.exist_nfc_raw
+  bool need_nfc_raw = 2;
+}
+
+message GetUserNFCResponse {
+  // Image in nfc
+  string dg2 = 1;
+  // Data in nfc
+  NFCDG13 dg13 = 2;
+  // Cert in nfc
+  string ds_cert = 3;
+
+  // Map user and nfc, re-generate each time user submit nfc
+  // Same as Ticket.ticket_id (keep it for back compatible)
+  string request_id = 4;
+  int64 request_at_ms = 5;
+
+  NFCRaw nfc_raw = 6;
+
+  // Debug
+  string nfc_id = 7;
+
+  string bca_signature = 8; // jth signature
+  bool verify_bca = 9; // Same as vendor_data.verify_result
+
+  message VendorData {
+    string verify_source = 1; // jth, trueid, vneid
+    int64 verify_date_ms = 2; // From bca
+    string verify_id = 3;
+    string verify_signature = 4; // jth signature
+    bool verify_result = 5; // true if already call jth or vneid
+    string verify_result_code = 6;
+    string collect_source = 7; // jth, mb, vneid, bank_connector_XXX
+    string collect_extra = 8; // Debug
+    string verify_message = 9; // https://jira.zalopay.vn/browse/PCFUM-9040
+    int64 zlp_verify_date_ms = 10; // From zlp, can be different from verify_date_ms
+    int64 verify_date = 11; // Raw extract from verify_response
+    string verify_response = 12; // Debug
+    string verify_source_fallback = 13; // jth, trueid, trueid_jth, jth_trueid, vneid
+  }
+  VendorData vendor_data = 10;
+
+  // If data in dg13 is empty, use this as fallback
+  // Same format as NFCDG13
+  message IdentityProfile {
+    string issue_date = 1;
+    string expired_date = 2;
+  }
+  IdentityProfile identity_profile = 11;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7685
+  NFCDG1 dg1 = 12;
+
+  // https://jira.zalopay.vn/browse/PCFUM-8053
+  bool exist_nfc_raw = 13;
+  NFCDataType nfc_data_type = 14;
+
+  // https://jira.zalopay.vn/browse/PCFUM-8404
+  NeedUpdateReason need_update_reason = 15;
+
+  int32 source_id = 16; // NFC source
+  string source_id_vi = 17;
+
+  reserved 18;
+
+  NFCDG13 bshield_dg13 = 19; // Debug
+  string qr = 20; // https://jira.zalopay.vn/browse/PCFUM-9837
+  bool manual_issue_date = 21; // User submit manual
+}
+
+message GetListUserNFCRequest {
+  repeated string zalopay_ids = 1;
+  bool need_nfc_raw = 2;
+}
+
+message GetListUserNFCResponse {
+  // Map zalopay_id -> GetUserNFCResponse
+  map<string, GetUserNFCResponse> user_nfcs = 1;
+}
+
+message VerifyBCARequest {
+  string zalopay_id = 1;
+}
+
+message VerifyBCAResponse {}
+
+message AsyncVerifyBCARequest {
+  string zalopay_id = 1;
+}
+
+message AsyncVerifyBCAResponse {}
+
+message ResetUserNFCRequest {
+  string zalopay_id = 1;
+  bool force = 2; // Do not revert after x duration
+}
+
+message ResetUserNFCResponse {}
+
+message UpdateProcessingUserRequest {
+  string zalopay_id = 1;
+  bool bypass_embed_ekyc = 2;
+}
+
+message UpdateProcessingUserResponse {}
+
+// Sync with internal.UserEIDNFCHistory
+message Ticket {
+  string ticket_id = 1;
+  string zalopay_id = 2;
+  int32 source_id = 3; // NFC source
+
+  message SnapshotIdentity {
+    string name = 1;
+    string id_number = 2;
+    int32 id_type = 3;
+    string selfie_url = 4;
+    string front_url = 5;
+    string back_url = 6;
+    string dob = 7; // DD/MM/YYYY
+    string gender = 8;
+    string issue_date = 9; // DD/MM/YYYY
+    string issue_place = 10;
+    string expired_date = 11; // DD/MM/YYYY
+  }
+  SnapshotIdentity snapshot_identity = 4;
+
+  // Image in nfc
+  string dg2 = 5;
+  // Data in nfc
+  NFCDG13 dg13 = 6;
+
+  // score in [0, 1]
+  double face_authen_score = 7;
+
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_PROCESSING = 1;
+    STATUS_AUTO_APPROVE = 2;
+    STATUS_AUTO_REJECT = 3;
+    STATUS_MANUAL_APPROVE = 4;
+    STATUS_MANUAL_REJECT = 5;
+    STATUS_AUTO_APPROVE_BCA = 6;
+    STATUS_MANUAL_APPROVE_BCA = 7;
+    // https://jira.zalopay.vn/browse/PCFUM-6565
+    STATUS_WAIT_EKYC = 8;
+    // Flow ekyc merge nfc
+    // https://jira.zalopay.vn/browse/PCFUM-7352
+    STATUS_EMBED_EKYC = 9;
+  }
+  Status status = 8;
+  repeated ReasonCode reason_codes = 9;
+
+  // Only valid if status is STATUS_MANUAL_XXX
+  string requester = 10;
+  int32 requester_code = 11;
+
+  int64 created_time_ms = 12;
+  int64 updated_time_ms = 13;
+
+  // Client submit
+  string platform = 14;
+  string device_id = 15;
+  string device_os = 16;
+  string device_model = 17;
+  string app_version = 18;
+
+  // Debug
+  string nfc_id = 19;
+  reserved 20;
+  string bca_response = 21;
+
+  // Vietsub
+  repeated string reason_codes_vi = 22;
+  string source_id_vi = 23;
+
+  // Copy from internal-face-authen CompareFaceResponse
+  // Re-use for trueid
+  message InternalFaceAuthenData {
+    bool success = 1;
+    // score in [0, 1]
+    double score = 2;
+    // For debug
+    string engine_response = 3;
+  }
+  InternalFaceAuthenData internal_face_authen_data = 24;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7685
+  NFCDG1 dg1 = 25;
+
+  Flow flow = 26;
+
+  message SnapshotNFC {
+    string ticket_id = 1;
+    string nfc_id = 2;
+    string dg2 = 3;
+    NFCDG13 dg13 = 4;
+  }
+  SnapshotNFC snapshot_nfc = 27;
+
+  NeedUpdateReason need_update_reason = 28;
+
+  string ekyc_id = 29; // For debug
+  int32 identity_flow = 30; // See grpc ekyc-public flow
+
+  InternalFaceAuthenData trueid_face_authen = 31;
+  InternalFaceAuthenData trueidv2_face_verify = 32;
+
+  // https://jira.zalopay.vn/browse/PCFUM-9613
+  string face_authen_vendor = 33; // trueid, zlp
+  string face_authen_vendor_fallback = 34; // trueid, zlp, zlp_trueid
+
+  // https://jira.zalopay.vn/browse/PCFUM-8053
+  bool exist_nfc_raw = 35;
+  NFCDataType nfc_data_type = 36;
+
+  NFCDG13 bshield_dg13 = 37; // Debug
+  string qr = 38; // https://jira.zalopay.vn/browse/PCFUM-9837
+  bool manual_issue_date = 39; // User submit manual
+}
+
+message GetTicketRequest {
+  string ticket_id = 1;
+}
+
+message GetTicketResponse {
+  Ticket ticket = 1;
+}
+
+message GetTicketsRequest {
+  message Filters {
+    string ticket_id = 1;
+    string user_id = 2;
+    int64 start_created_time_ms = 3;
+    int64 end_created_time_ms = 4;
+    int64 start_updated_time_ms = 5;
+    int64 end_updated_time_ms = 6;
+
+    // Simplify Ticket.Status
+    enum Status {
+      STATUS_UNKNOWN = 0;
+      STATUS_PROCESSING = 1;
+      STATUS_APPROVE = 2;
+      STATUS_REJECT = 3;
+      STATUS_APPROVE_BCA = 4;
+    }
+    Status status = 7;
+
+    int32 source_id = 8; // NFC source
+    string requester = 9;
+
+    // Paging
+    // 1, 2, 3, ...
+    int32 page_count = 10;
+    // 10, 20, 50
+    int32 page_size = 11;
+
+    // https://jira.zalopay.vn/browse/PCFUM-6369
+    Ticket.Status raw_status = 12;
+
+    Flow flow = 13;
+  }
+  Filters filters = 1;
+}
+
+message GetTicketsResponse {
+  repeated Ticket tickets = 1;
+  int32 total = 2;
+}
+
+// Same field value as Ticket
+message ProcessTicketRequest {
+  string ticket_id = 1;
+  string requester = 2;
+  int32 requester_code = 3;
+  Ticket.Status status = 4;
+}
+
+message ProcessTicketResponse {}
+
+message GetListSourceRequest {}
+
+message GetListSourceResponse {
+  // Map source_id -> source_name
+  map<int32, string> sources = 1;
+}
+
+message Category {
+  string category = 1;
+  message Message {
+    int32 code = 1;
+    string category_detail = 2;
+    string notification_title = 3;
+    string notification_content = 4;
+    bool is_deprecated = 5;
+  }
+  repeated Message messages = 2;
+}
+
+message GetListMessageRequest {
+  Flow flow = 1;
+}
+
+message GetListMessageResponse {
+  repeated Category categories = 1;
+}
+
+message GetNFCRequest {
+  string nfc_id = 1;
+  bool need_nfc_raw = 2;
+}
+
+// Clone of GetUserNFCResponse but focus about nfc
+message GetNFCResponse {
+  string dg2 = 1;
+  NFCDG13 dg13 = 2;
+  string ds_cert = 3;
+  NFCRaw nfc_raw = 4;
+  string extra = 5;
+  string bca_response = 6;
+  int64 created_time_ms = 7;
+  int64 updated_time_ms = 8;
+
+  // https://jira.zalopay.vn/browse/PCFUM-7685
+  NFCDG1 dg1 = 9;
+
+  string bca_signature = 10;
+
+  GetUserNFCResponse.VendorData vendor_data = 11;
+  bool exist_nfc_raw = 13;
+  NFCDataType nfc_data_type = 14;
+  NFCDG13 bshield_dg13 = 15; // Debug
+  string qr = 16; // https://jira.zalopay.vn/browse/PCFUM-9837
+}
+
+message GetNFCsRequest {
+  message Filters {
+    string eid_number = 1;
+    string ds_cert = 2;
+    int64 start_created_time_ms = 3;
+    int64 end_created_time_ms = 4;
+    int64 start_updated_time_ms = 5;
+    int64 end_updated_time_ms = 6;
+    string bca_signature = 7; // jth signature
+
+    // Paging
+    // 1, 2, 3, ...
+    int32 page_count = 8;
+    // 10, 20, 50
+    int32 page_size = 9;
+  }
+  Filters filters = 1;
+}
+
+message GetNFCsResponse {
+  repeated GetNFCResponse get_nfc_responses = 1;
+  int32 total = 2;
+}
+
+message GetNFCByEIDNumberRequest {
+  string eid_number = 1;
+  bool need_nfc_raw = 2;
+}
+
+message GetNFCByEIDNumberResponse {
+  GetNFCResponse get_nfc_response = 1;
+}
+
+message SubmitNFCRequest {
+  string zalopay_id = 1;
+  ClientMetadata client_metadata = 2;
+
+  reserved 3;
+
+  // JSON string
+  string dg13 = 4;
+
+  reserved 5 to 7;
+
+  string ekyc_id = 8; // For debug
+  int32 target_flow_id = 9; // See grpc ekyc-public target_flow
+
+  reserved 10 to 11;
+
+  int32 source_id = 12; // NFC source
+
+  // https://jira.zalopay.vn/browse/PCFUM-8184
+  repeated ReasonCode reason_codes = 13;
+
+  Flow flow = 26;
+  NeedUpdateReason need_update_reason = 27;
+
+  reserved 28;
+
+  string raw_temp_url = 29;
+  int32 identity_flow = 30; // See grpc ekyc-public flow
+  string collect_source = 31; // https://jira.zalopay.vn/browse/PCFUM-9536
+  string qr = 32; // https://jira.zalopay.vn/browse/PCFUM-9837
+}
+
+message SubmitNFCResponse {
+  string ticket_id = 1;
+}
+
+message SubmitVNEIDRequest {
+  string zalopay_id = 1;
+  string vneid_id = 2;
+  string ekyc_id = 3; // For debug
+  int32 source_id = 4; // NFC source
+
+  Flow flow = 5;
+  NeedUpdateReason need_update_reason = 6;
+
+  int32 target_flow_id = 7; // See grpc ekyc-public target_flow
+  int32 identity_flow = 8; // See grpc ekyc-public flow
+}
+
+message SubmitVNEIDResponse {
+  string ticket_id = 1;
+}
+
+// Match 1-1 with MB data
+message MigrateBankMBRequest {
+  string PID_NUMBER = 1;
+  string OLD_ID = 2;
+  string FULL_NAME = 3;
+  string BIRTH_DATE = 4;
+  string DATE_PROVIDE = 5;
+  string DATE_EXPIRE = 6;
+  string PID_FRONT_IMAGE = 7;
+  string PID_BACK_IMAGE = 8;
+  string PID_QR_DATA = 9;
+  string SOD = 10;
+  string COM = 11;
+  string DG1 = 12;
+  string DG2 = 13;
+  string DG3 = 14;
+  string DG4 = 15;
+  string DG5 = 16;
+  string DG7 = 17;
+  string DG11 = 18;
+  string DG12 = 19;
+  string DG13 = 20;
+  string DG14 = 21;
+  string DG15 = 22;
+  string CHECK_RAR = 23;
+  string VERIFYSOURCE = 24;
+  string VERIFYDATE = 25;
+  string VERIFYID = 26;
+  string VERIFYSIGNATURE = 27;
+  string VERIFYRESULT = 28;
+  string VERIFYRESULTCODE = 29;
+}
+
+message MigrateBankMBResponse {
+  repeated string zalopay_ids = 1;
+  // More detail
+  repeated string approved_zalopay_ids = 2;
+  repeated string processing_zalopay_ids = 3;
+  repeated string reject_zalopay_ids = 4;
+}
+
+message SetUserNFCRequest {
+  string zalopay_id = 1;
+  NFCDG13 dg13 = 2;
+  NFCRaw nfc_raw = 3;
+}
+
+message SetUserNFCResponse {}
+
+message SetUserVNEIDRequest {
+  string zalopay_id = 1;
+  NFCDG13 dg13 = 2;
+  string dg2_base64 = 3;
+}
+
+message SetUserVNEIDResponse {}
