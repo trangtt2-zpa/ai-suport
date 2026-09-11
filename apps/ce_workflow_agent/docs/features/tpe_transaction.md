@@ -127,10 +127,15 @@ tương lai.
 **TC-06 verify thêm bước 'Detail' ở cột RefTransID (2026-09-11)**: sau khi search ra kết quả, tự
 động bấm "Detail" ở cột RefTransID của dòng đầu, đọc field "TransID" trong modal hiện ra, đối
 chiếu với chính RefTransID đã search (`260907000000662`) — 2 giá trị này phải khớp nhau
-(`search_transactions()`'s `verify_ref_detail` param, `browser_tpe.py`). **CHƯA verify sống**
-locator nút "Detail" và cấu trúc modal (giả định modal dùng antd Descriptions, đọc theo class
-`ant-descriptions-item-container`/`-label`/`-content` — cùng kỹ thuật đã dùng ở
-`browser_userquery.py`), cần chạy thật 1 lần để xác nhận.
+(`search_transactions()`'s `verify_ref_detail` param, `browser_tpe.py`).
+
+**Đính chính sau lần verify sống đầu tiên (2026-09-11)**: giả định ban đầu modal dùng antd
+Descriptions (đọc theo class `ant-descriptions-item-container`) là **SAI** — kết quả thật lần
+đầu trả về `detail_trans_id=None` vì modal thật không có cấu trúc này. Đã xác nhận lại: modal
+hiển thị 1 bảng HTML thường (`<table><tbody><tr><td>`), mỗi `<tr>` chỉ có 1 `<td>` chứa cả label
+lẫn value dạng "TransID: 260907000000662" (label+value chung 1 ô, cách nhau bởi dấu `:`) — đã
+sửa `search_transactions()` để đọc đúng cấu trúc này (duyệt từng `<td>`, tách theo dấu `:` đầu
+tiên). **Vẫn cần chạy lại thật 1 lần nữa để xác nhận bản sửa này đọc đúng.**
 
 **Phone (Cổng)/Email (Cổng) đã bỏ khỏi checklist tự động** (2026-09-10, không cần dùng) — 2 loại
 thông tin này không khớp cột nào có sẵn trong bảng kết quả đã thấy, chưa tìm được cách lấy giá

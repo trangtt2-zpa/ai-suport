@@ -118,11 +118,16 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
     khi có kết quả, bấm "Detail" ở cột RefTransID của dòng đầu tiên, đọc field "TransID" trong
     modal hiện ra, trả thêm về `detail_trans_id` (giá trị đọc được, `None` nếu không đọc được)
     để app.py đối chiếu với `search_value` (giao dịch tra bằng RefTransID=X thì TransID hiển thị
-    trong Detail cũng phải = X, xác nhận 2026-09-11). Đọc modal theo đúng kỹ thuật antd
-    Descriptions đã dùng ở `browser_userquery.py._read_all_description_fields()` — đọc theo từng
-    `.ant-descriptions-item-container` (label+value cùng 1 container), không zip 2 danh sách
-    tách rời. CHƯA verify sống — locator nút "Detail" và cấu trúc modal đều là GIẢ ĐỊNH, cần
-    xác nhận qua chạy thật.
+    trong Detail cũng phải = X, xác nhận 2026-09-11).
+
+    Đính chính 2026-09-11 (verify sống lần 1 — kết quả ban đầu là `detail_trans_id=None` vì đoán
+    sai cấu trúc modal là antd Descriptions): modal thật hiển thị 1 bảng HTML thường
+    (`<table><tbody><tr><td>`), MỖI `<tr>` chỉ có ĐÚNG 1 `<td>` chứa cả label lẫn value dạng
+    "Label: Value" (VD "TransID: 260907000000662"), KHÔNG phải cấu trúc antd Descriptions
+    (`.ant-descriptions-item-container`) như
+    `browser_userquery.py._read_all_description_fields()` — xác nhận qua XPath thật
+    `/html/body/div[7]/.../table/tbody/tr[6]/td`. Đọc bằng cách duyệt từng `<td>`, tách theo dấu
+    ":" ĐẦU TIÊN để lấy label/value, so khớp label (không phân biệt hoa/thường) với "transid".
 
     "Loại thông tin" không có id ổn định trên DOM thật (antd sinh id tự động `rc_select_N`, đổi
     theo số Select đã mount trước đó trên trang) — click qua `.ant-form-item-row` chứa đúng
@@ -197,18 +202,17 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
                 modal = page.locator(".ant-modal:visible")
                 await modal.wait_for(state="visible", timeout=8000)
                 await page.wait_for_timeout(300)
-                containers = modal.locator(".ant-descriptions-item-container")
-                container_count = await containers.count()
-                for i in range(container_count):
-                    container = containers.nth(i)
-                    label_el = container.locator(".ant-descriptions-item-label")
-                    if await label_el.count() == 0:
-                        continue
-                    label = (await label_el.inner_text()).strip()
-                    if label.lower() == "transid":
-                        detail_trans_id = (
-                            await container.locator(".ant-descriptions-item-content").inner_text()
-                        ).strip()
+                # Modal là 1 bảng HTML thường (<table><tbody><tr><td>), mỗi <tr> chỉ có 1 <td>
+                # chứa cả label lẫn value dạng "Label: Value" — verify sống 2026-09-11 (xem
+                # docstring hàm này). Tách theo dấu ":" ĐẦU TIÊN (partition, không phải split)
+                # để value vẫn giữ nguyên nếu tự nó chứa dấu ":".
+                detail_cells = modal.locator("table tbody tr td")
+                detail_cell_count = await detail_cells.count()
+                for i in range(detail_cell_count):
+                    cell_text = (await detail_cells.nth(i).inner_text()).strip()
+                    label, sep, value = cell_text.partition(":")
+                    if sep and label.strip().lower() == "transid":
+                        detail_trans_id = value.strip()
                         break
                 close_button = modal.get_by_role("button", name="OK", exact=True)
                 if await close_button.count():
