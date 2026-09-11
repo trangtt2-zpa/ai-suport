@@ -1571,7 +1571,11 @@ FREEZE_FILTER_TC_CONFIG = {
 # browser_recovery.py create_request().
 MONEY_RECOVERY_TC_CONFIG = {
     "TC-01": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION},
-    "TC-02": {"trans_id": "123456789", "description": None},
+    # request_type_index=8 (RecallType 9 "Người dùng chuyển nhầm") CỐ ĐỊNH cho TC-02 — xác nhận
+    # 2026-09-10: field TransID chỉ enable trong modal đơn lẻ khi Loại yêu cầu là loại này (không
+    # phải luôn disabled như ghi nhận sai lúc verify 2026-07-31, lúc đó dùng
+    # DEFAULT_REQUEST_TYPE_INDEX=3 "Xử lý giao dịch lỗi do nội bộ" nên thấy field disabled).
+    "TC-02": {"trans_id": "123456789", "description": None, "request_type_index": 8},
 }
 
 # TC-03 dùng brsvc.create_bulk() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm này),
@@ -3345,18 +3349,22 @@ REGRESSION_CASES = {
             "id": "TC-02",
             "summary": "Kiểm tra hành vi tự điền \"Diễn giải\" khi có TransID cho 1 giao dịch ngẫu nhiên",
             "highlight": "tự điền Diễn giải",
-            "pre_condition": "Không cần điều kiện đặc biệt — verify hành vi UI thuần, không phụ "
-                              "thuộc TransID có thật tồn tại hay không",
+            "pre_condition": "Loại yêu cầu PHẢI là '9 - Người dùng chuyển nhầm' (index dropdown "
+                              "8) — TransID chỉ enable ở loại yêu cầu này (xác nhận 2026-09-10, "
+                              "xem MONEY_RECOVERY_TC_CONFIG['TC-02']['request_type_index'])",
             "test_data": [
+                {"label": "Loại yêu cầu", "value": "9 - Người dùng chuyển nhầm (index dropdown 8, CỐ ĐỊNH — TransID chỉ enable ở loại yêu cầu này)"},
                 {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI, không cần giao dịch thật)", "key": "trans_id"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền tay — để quan sát tool tự điền gì (nếu có)"},
             ],
-            # Verify thật 2026-07-31 — PHÁT HIỆN QUAN TRỌNG khác doc gốc: field TransID trong
-            # modal "Tạo yêu cầu" ĐƠN LẺ mặc định bị DISABLED (không cho điền), nên hành vi tự
-            # điền "Diễn giải" mà docs/features/money_recovery.md mô tả (mục A2: "Diễn giải mặc
-            # định điền 'Thu hồi cho giao dịch {transid}'") KHÔNG quan sát được ở luồng này — có
-            # thể doc đang mô tả 1 luồng/version UI khác (VD bulk, hoặc màn hình tạo từ 1 giao
-            # dịch có sẵn), cần hỏi lại team hoặc dò thêm trước khi sửa doc.
+            # Đính chính 2026-09-10: ghi nhận trước đó (2026-07-31, xem test_steps bên dưới) nói
+            # field TransID LUÔN bị disabled trong modal đơn lẻ là SAI — field này chỉ enable khi
+            # Loại yêu cầu = "9 - Người dùng chuyển nhầm" (index dropdown 8). Lần verify cũ dùng
+            # Loại yêu cầu mặc định (index 3, "Xử lý giao dịch lỗi do nội bộ") nên thấy disabled —
+            # không phải bug, chỉ sai loại yêu cầu khi test. Đã sửa MONEY_RECOVERY_TC_CONFIG để
+            # TC-02 luôn dùng đúng request_type_index=8. CHƯA chạy lại live để xác nhận field
+            # thật sự enable với loại yêu cầu đúng — test_steps bên dưới vẫn giữ nguyên kết quả
+            # của lần chạy cũ (dùng sai loại yêu cầu) cho tới khi verify lại.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool (dùng chung session) → bấm 'Tạo yêu cầu' → kiểm "
@@ -4760,7 +4768,7 @@ REGRESSION_CASES = {
         {
             "id": "TC-01",
             "summary": "Tra cứu giao dịch thành công theo UserID",
-            "highlight": "tra cứu giao dịch",
+            "highlight": "UserID",
             "pre_condition": "1 account Zalopay đã có sẵn LỊCH SỬ GIAO DỊCH trong khoảng thời "
                               "gian filter mặc định (30 ngày gần nhất) — nếu không sẽ báo "
                               "'không tìm thấy giao dịch'",
@@ -6551,7 +6559,7 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
             description=cfg["description"],
             amount=values.get("amount", brsvc.DEFAULT_AMOUNT),
             department=values.get("department", brsvc.DEFAULT_DEPARTMENT),
-            request_type_index=values.get("type_index", brsvc.DEFAULT_REQUEST_TYPE_INDEX),
+            request_type_index=values.get("type_index", cfg.get("request_type_index", brsvc.DEFAULT_REQUEST_TYPE_INDEX)),
         )
     except brsvc.BrowserRecoveryError as e:
         raise HTTPException(status_code=400, detail=str(e))
