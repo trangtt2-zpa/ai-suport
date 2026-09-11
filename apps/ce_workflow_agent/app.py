@@ -1575,28 +1575,26 @@ OUTAPP_TC_CONFIG = {
                           "bấm ①②③ chạy TC này, rồi đổi lại giá trị cũ sau khi xong.",
     },
     "TC-16": {
-        # Biến thể của rule Low balance (TC-15) — mô tả từ người vận hành (2026-09-11), CHƯA
-        # verify thật, CHƯA thấy ghi trong Confluence. Khác TC-15 (đã eKYC): user Low balance
-        # (ví + MMF < 200.000đ) nhưng CHƯA eKYC. Kỳ vọng: vẫn chỉ 1 giai đoạn "Cung cấp đầy đủ
-        # hình ảnh" với 3 ảnh (CCCD 2 mặt + chân dung) như TC-15 — nhưng lần này màn hình CÓ hiện
-        # thêm field "Thiết bị từng giao dịch hoặc đăng nhập" (field mới của PCPOP-119250, xem
-        # TC-13/14) cần điền, dù không có khung ảnh bank nào (khác TC-13/14, nơi field này chỉ
-        # xuất hiện CÙNG với khung ảnh bank sau khi chọn "Có" ở câu hỏi Có/Không). Giả thuyết CHƯA
-        # verify: field này có thể xuất hiện độc lập với điều kiện bank liên kết, gắn với điều
-        # kiện eKYC thay vì Low balance/PCPOP-119250 thuần tuý — cần account thật để xác nhận.
-        # extra_fields vẫn an toàn nếu field không xuất hiện (_fill_extra_text_fields() bỏ qua
-        # nếu không tìm thấy trên form).
+        # Biến thể của rule Low balance (TC-15) — mô tả từ người vận hành, CHƯA thấy ghi trong
+        # Confluence. Verify thật 2026-09-11 (ticket 8211789120938417, UserID 260911000000013 —
+        # Low balance, CHƯA eKYC): hành vi GIỐNG HỆT TC-15 (đã eKYC) — chỉ 1 giai đoạn "Cung cấp
+        # đầy đủ hình ảnh" với đúng 3 ảnh (CCCD 2 mặt + chân dung), KHÔNG có field "Thiết bị từng
+        # giao dịch hoặc đăng nhập" nào xuất hiện. Giả thuyết ban đầu (field này xuất hiện cho user
+        # chưa eKYC) SAI — field đó chỉ gắn với nhánh câu hỏi Có/Không PCPOP-119250 (TC-13/14, khi
+        # CÓ bank liên kết), không liên quan gì tới điều kiện eKYC/Low balance. `extra_fields`
+        # dưới đây giữ lại vô hại (_fill_extra_text_fields() tự bỏ qua nếu không tìm thấy field
+        # trên form) — không xoá để tránh nhầm tưởng field chưa từng được thử.
         "request_type_label": "Xác minh chính chủ",
         "request_type_enum": "IDENTITY_VERIFICATION",
-        "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ mặc định — dự kiến tự bỏ qua (không tìm thấy)
-        "bank_binding_evidence_choice": "Có",  # phòng trường hợp câu hỏi Có/Không này vẫn xuất hiện (khác dự kiến của TC-15)
+        "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ mặc định — tự bỏ qua (không tìm thấy), xác nhận thật 2026-09-11
+        "bank_binding_evidence_choice": "Có",  # không ảnh hưởng — câu hỏi này không xuất hiện (xác nhận thật 2026-09-11)
         "extra_fields": {"Nhập thông tin thiết bị (VD: Iphone 17, ...)": "Iphone 18"},
         "expected_final_status": "Hoàn thành",
-        "pre_condition": "1 account MỚI: Low balance (ví + MMF < 200.000đ) nhưng CHƯA eKYC — "
-                          "chuẩn bị qua /data-test (tạo user gRPC + nạp ví nhỏ, KHÔNG gọi Set KYC/"
-                          "Set NFC) trước khi chạy. outapp-ticket chưa có cơ chế override UserID "
-                          "theo từng TC — cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID trong .env trước "
-                          "khi bấm ①②③, rồi đổi lại giá trị cũ sau khi xong.",
+        "pre_condition": "UserID 260911000000013 (SĐT 84900100382) — đã tạo + nạp ví 2.000đ THẬT "
+                          "qua /data-test (2026-09-11), KHÔNG Set KYC/Set NFC (chưa eKYC), đủ "
+                          "điều kiện Low balance. outapp-ticket chưa có cơ chế override UserID "
+                          "theo từng TC — cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID trong .env sang "
+                          "260911000000013 trước khi bấm ①②③, rồi đổi lại giá trị cũ sau khi xong.",
     },
 }
 
@@ -2378,9 +2376,6 @@ _OUTAPP_TESTDATA_RESOLVERS = {
     "image_path": lambda: str(bosvc.BANK_TEST_IMAGE_PATH),
     "new_phone": lambda: bosvc.DEFAULT_TEST_PHONE_NUMBER,
     "device_text": lambda: OUTAPP_TC_CONFIG["TC-13"]["extra_fields"][
-        "Nhập thông tin thiết bị (VD: Iphone 17, ...)"
-    ],
-    "device_text_tc16": lambda: OUTAPP_TC_CONFIG["TC-16"]["extra_fields"][
         "Nhập thông tin thiết bị (VD: Iphone 17, ...)"
     ],
 }
@@ -3240,62 +3235,75 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-16",
+            "verified": "2026-09-11",
             "summary": "Xác minh chính chủ — user Low balance (ví + MMF < 200.000đ) CHƯA eKYC",
             "highlight": "Low balance (ví + MMF < 200.000đ) CHƯA eKYC",
-            "pre_condition": "1 account MỚI: Low balance (ví + MMF < 200.000đ) nhưng CHƯA eKYC — "
-                              "chuẩn bị qua /data-test (tạo user gRPC + nạp ví nhỏ, KHÔNG gọi Set "
-                              "KYC/Set NFC) trước khi chạy. outapp-ticket CHƯA có cơ chế override "
-                              "UserID theo từng TC (khác freeze-balance/money-recovery/"
-                              "tpe-transaction) — cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID trong "
-                              ".env trước khi bấm ①②③ chạy TC này, rồi đổi lại giá trị cũ sau khi "
+            "pre_condition": "UserID 260911000000013 (SĐT 84900100382) — đã tạo + nạp ví 2.000đ "
+                              "THẬT qua /data-test (2026-09-11), KHÔNG Set KYC/Set NFC (chưa "
+                              "eKYC), đủ điều kiện Low balance (ví + MMF < 200.000đ). LƯU Ý: "
+                              "outapp-ticket CHƯA có cơ chế override UserID theo từng TC (khác "
+                              "freeze-balance/money-recovery/tpe-transaction) — mọi TC đều dùng "
+                              "chung OUTAPP_TICKET_TEST_USER_ID trong .env, nên để chạy lại "
+                              "TC-16, cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID sang "
+                              "260911000000013 trước khi bấm ①②③, rồi đổi lại giá trị cũ sau khi "
                               "xong.",
-            # Biến thể của TC-15 — mô tả từ người vận hành (2026-09-11), CHƯA verify thật, CHƯA
-            # thấy ghi trong Confluence. Khác TC-15 (đã eKYC): user Low balance nhưng CHƯA eKYC.
-            # Kỳ vọng: vẫn chỉ 1 giai đoạn "Cung cấp đầy đủ hình ảnh" với 3 ảnh (CCCD 2 mặt + chân
-            # dung) như TC-15 — nhưng lần này màn hình CÓ hiện thêm field "Thiết bị từng giao dịch
-            # hoặc đăng nhập" (field của PCPOP-119250, xem TC-13/14) cần điền "Iphone 18", dù
-            # không có khung ảnh bank nào (khác TC-13/14, nơi field này chỉ xuất hiện CÙNG khung
-            # ảnh bank sau khi chọn "Có" ở câu hỏi Có/Không). Giả thuyết CHƯA verify: field này có
-            # thể gắn với điều kiện eKYC (chưa eKYC) thay vì bank liên kết thuần tuý — cần account
-            # thật để xác nhận. Dùng CHUNG code create_ticket()/submit_documents()/
-            # approve_ticket() (xem OUTAPP_TC_CONFIG["TC-16"]) — không cần sửa automation, vì
-            # extra_fields tự bỏ qua an toàn nếu field không xuất hiện trên form.
+            # Verify thật 2026-09-11 (ticket 8211789120938417, chạy trọn ①②③ với UserID
+            # 260911000000013 — Low balance, CHƯA eKYC). Rule mô tả từ người vận hành — CHƯA thấy
+            # ghi trong Confluence. Kết quả THẬT khác giả thuyết ban đầu ("field Thiết bị xuất
+            # hiện cho user chưa eKYC"): hành vi GIỐNG HỆT TC-15 (đã eKYC) — chỉ 1 giai đoạn "Cung
+            # cấp đầy đủ hình ảnh" với đúng 3 ô (2 mặt CCCD + chân dung), KHÔNG có field "Thiết bị
+            # từng giao dịch hoặc đăng nhập" nào xuất hiện (kiểm tra debug HTML snapshot sau submit
+            # — không có text "Thiết bị"/"Iphone 18" nào, chỉ có màn xác nhận "Bổ sung thông tin
+            # thành công"). Kết luận: field "Thiết bị..." gắn với nhánh câu hỏi Có/Không
+            # PCPOP-119250 (chỉ TC-13/14, khi CÓ bank liên kết và chọn "Có"), KHÔNG liên quan tới
+            # điều kiện eKYC/Low balance như giả thuyết ban đầu — đã sửa lại comment/test_steps
+            # cho khớp thực tế, giữ extra_fields trong OUTAPP_TC_CONFIG để vô hại (tự bỏ qua) nếu
+            # field không xuất hiện, không cần xoá.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang account Low balance CHƯA eKYC để chạy TC này, xem pre_condition)", "key": "user_id"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000013 để chạy TC này, xem pre_condition)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
                 {"label": "Ảnh chứng từ (1 giai đoạn, 3 ô: CCCD 2 mặt + chân dung)", "value": "~/Downloads/bank_test.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
-                {"label": "Thiết bị từng giao dịch hoặc đăng nhập", "value": "Iphone 18", "key": "device_text_tc16"},
             ],
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → 'Tạo Link' → điền modal (UserId, Loại yêu cầu = "
                             "Xác minh chính chủ, Nguồn yêu cầu, SĐT nhận ZNS) → bấm 'Tạo'",
                     "expected": "Ticket sinh ra đúng status 'Tạo mới'",
-                    "status": "pending",
+                    "actual": "Ticket 8211789120938417 sinh ra đúng status 'Tạo mới', mở hash link "
+                              "thành công ở tab mới",
+                    "status": "pass",
                     "key": "create",
                 },
                 {
                     "step": "Mở hash link → verify chỉ 1 giai đoạn 'Cung cấp đầy đủ hình ảnh' với "
-                            "ĐÚNG 3 ô (2 mặt CCCD + chân dung, không có khung ảnh bank) → điền "
-                            "'Iphone 18' vào field 'Thiết bị từng giao dịch hoặc đăng nhập' (nếu "
-                            "field này xuất hiện) → upload 3 ảnh → 'Tiếp tục' (submit)",
-                    "expected": "Chỉ 1 giai đoạn hiện ra với 3 ô, field Thiết bị (nếu có) lưu đúng "
-                                "giá trị, ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
-                    "status": "pending",
+                            "ĐÚNG 3 ô (2 mặt CCCD + chân dung, không có khung ảnh bank), verify "
+                            "KHÔNG có field 'Thiết bị từng giao dịch hoặc đăng nhập' → upload 3 "
+                            "ảnh → 'Tiếp tục' (submit)",
+                    "expected": "Chỉ 1 giai đoạn hiện ra với 3 ô, ảnh upload SUCCESS, ticket "
+                                "chuyển 'Chờ xử lý'",
+                    "actual": "ĐÚNG như TC-15: chỉ 1 giai đoạn duy nhất, 3/3 ô, cả 3 ảnh upload "
+                              "SUCCESS, ticket chuyển 'Chờ xử lý'. KHÁC giả thuyết ban đầu: field "
+                              "'Thiết bị từng giao dịch hoặc đăng nhập' KHÔNG xuất hiện (kiểm tra "
+                              "debug HTML sau submit — không có, form giống hệt TC-15 dù account "
+                              "chưa eKYC) — field này chỉ gắn với nhánh PCPOP-119250 (TC-13/14).",
+                    "status": "pass",
                     "key": "submit",
                 },
                 {
                     "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
                     "expected": "Xử lý thành công, không báo lỗi",
-                    "status": "pending",
+                    "actual": "Loại yêu cầu: Xác minh chính chủ, Trạng thái trước duyệt: Chờ xử "
+                              "lý, có chứng từ: True, bình luận đã lưu: True",
+                    "status": "pass",
                     "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
                     "expected": "Status 'Hoàn thành'",
-                    "status": "pending",
+                    "actual": "Status 'Hoàn thành'",
+                    "status": "pass",
                     "key": "final",
                 },
             ],

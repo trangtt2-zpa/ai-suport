@@ -259,15 +259,15 @@ trong `.env`. Để chạy TC-15 thật với đúng account Low balance này, c
 `OUTAPP_TICKET_TEST_USER_ID` sang `260911000000012` trước khi bấm ①②③, rồi đổi lại giá trị cũ
 sau khi xong.
 
-**TC-16 (biến thể của TC-15, mô tả từ người vận hành, CHƯA verify thật)**: user Low balance
-(ví + MMF < 200.000đ) nhưng **CHƯA eKYC** (khác TC-15). Kỳ vọng vẫn chỉ 1 giai đoạn "Cung cấp đầy
-đủ hình ảnh" với 3 ảnh (CCCD 2 mặt + chân dung) như TC-15 — nhưng lần này màn hình được kỳ vọng
-CÓ hiện thêm field "Thiết bị từng giao dịch hoặc đăng nhập" (field của PCPOP-119250, xem TC-13/
-14) cần điền `Iphone 18`, dù không có khung ảnh bank nào (khác TC-13/14, nơi field này chỉ xuất
-hiện CÙNG khung ảnh bank sau khi chọn "Có" ở câu hỏi Có/Không). Giả thuyết CHƯA verify: field này
-có thể gắn với điều kiện chưa eKYC thay vì bank liên kết thuần tuý — cần 1 account thật (Low
-balance + chưa eKYC, chuẩn bị qua `/data-test` như TC-15 nhưng KHÔNG gọi Set KYC/Set NFC) để chạy
-live xác nhận.
+**TC-16 (biến thể của TC-15, mô tả từ người vận hành, verify thật 2026-09-11, ticket
+`8211789120938417`)**: user Low balance (ví + MMF < 200.000đ) nhưng **CHƯA eKYC** (khác TC-15) —
+kết quả THẬT **giống hệt TC-15**: vẫn chỉ 1 giai đoạn "Cung cấp đầy đủ hình ảnh" với đúng 3 ảnh
+(CCCD 2 mặt + chân dung), **KHÔNG có field "Thiết bị từng giao dịch hoặc đăng nhập" nào xuất
+hiện** (kiểm tra debug HTML snapshot sau submit — không có text field này, chỉ có màn xác nhận
+"Bổ sung thông tin thành công"). Giả thuyết ban đầu (field này gắn với điều kiện chưa eKYC) **sai**
+— field "Thiết bị..." chỉ gắn với nhánh câu hỏi Có/Không PCPOP-119250 (TC-13/14, khi CÓ bank liên
+kết và chọn "Có"), không liên quan gì tới eKYC/Low balance. `OUTAPP_TC_CONFIG["TC-16"]` vẫn giữ
+`extra_fields` để vô hại (tự bỏ qua nếu không tìm thấy field).
 
 Cũng đã sửa 1 bug liên quan trong `_run_document_stages()`: routing cũ coi HỄ trang có section
 "Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" là rẽ sang luồng 2-bước riêng của Trust Thẻ
@@ -405,7 +405,7 @@ Chạy lại khi có thay đổi ở `owl-out-app-ticket`, `owl-out-app-ticket-c
 
 - **Tạo ticket (link submit chứng từ) thành công cho từng loại trong 7 request type**: `RESET_PIN`, `PHONE_RECYCLING`, `ACCOUNT_REGISTER`, `LIQUIDATE_BALANCE`, `CLOSE_ACCOUNT`, `TRUST_CARD`, `IDENTITY_VERIFICATION` — mỗi loại tạo link qua CS Tool thành công, ticket khởi tạo đúng status **"Tạo mới"**, đúng metadata request type.
 - **User cung cấp chứng từ thành công cho từng loại trong 7 request type**: submit chứng từ qua hash link thành công cho cả 7 loại → ticket chuyển từ "Tạo mới" sang **"Chờ xử lý"**; riêng Thanh lý số dư sau đó CS chấp nhận sẽ chuyển tiếp sang "Chờ Thanh lý số dư", còn Reset PIN/Xác minh chính chủ đi thẳng lên "Hoàn thành" khi CS xử lý xong (không gọi API).
-- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15/16)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank; Low balance (ví + MMF < 200.000đ, TC-15 đã eKYC verify thật 2026-09-11, TC-16 chưa eKYC còn pending) bỏ hẳn giai đoạn xác minh nguồn gốc số dư nhưng vẫn cần đủ 3 ảnh CCCD/chân dung như bình thường; TC-16 còn kỳ vọng thêm field "Thiết bị từng giao dịch hoặc đăng nhập" xuất hiện dù không có ảnh bank.
+- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15/16)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank + field "Thiết bị từng giao dịch hoặc đăng nhập"; Low balance (ví + MMF < 200.000đ, TC-15 đã eKYC và TC-16 chưa eKYC, cả 2 verify thật 2026-09-11) đều bỏ hẳn giai đoạn xác minh nguồn gốc số dư (không có field Thiết bị) nhưng vẫn cần đủ 3 ảnh CCCD/chân dung như bình thường — field Thiết bị gắn với nhánh PCPOP-119250 (có bank liên kết), không liên quan tới eKYC/Low balance.
 - **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý đúng cho cả 7 loại, không bị kẹt hoặc nhảy sai bước.
 - **Bàn giao sang Thu hồi tiền**: case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
 - **Race condition Thanh lý về Bank (IBFT)**: độ trễ ~10s chờ update status vẫn được xử lý đúng nếu CS thao tác lại hoặc user F5/thoát trang giữa chừng.
