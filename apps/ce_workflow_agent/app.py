@@ -7217,6 +7217,32 @@ def _tpe_status_label(status_value):
     return text.rsplit(" - ", 1)[-1].strip() if " - " in text else text.strip()
 
 
+# Đính chính 2026-09-11 (TC-10): file export KHÔNG dùng lại label tiếng Anh của UI ("SUCCESS")
+# cho Trạng thái — dùng cụm tiếng Việt riêng. Người vận hành xác nhận thấy trong PDF có các cụm
+# "Giao dịch thành công"/"Giao dịch thất bại"/"Mã lỗi khác" (không rõ cụm nào ứng với dòng giao
+# dịch cụ thể đang verify — GIẢ ĐỊNH dựa trên duy nhất 1 ví dụ quan sát được, ánh xạ theo tên
+# label tiếng Anh phổ biến, "Mã lỗi khác" dùng làm fallback cho code không khớp map). Có thể
+# thiếu case khác (VD "PENDING"/"PROCESSING"), cần bổ sung nếu gặp thêm khi verify sống.
+_TPE_STATUS_PDF_TRANSLATIONS = {
+    "success": "Giao dịch thành công",
+    "fail": "Giao dịch thất bại",
+    "failed": "Giao dịch thất bại",
+    "failure": "Giao dịch thất bại",
+}
+
+
+def _tpe_status_match_variants(status_label):
+    """Danh sách các biến thể text có thể chấp nhận khi so khớp Trạng thái trong file export —
+    gồm chính label gốc (phòng khi file vẫn dùng tiếng Anh) + bản dịch tiếng Việt đã biết (xem
+    _TPE_STATUS_PDF_TRANSLATIONS) hoặc "Mã lỗi khác" cho label không nằm trong map."""
+    if not status_label:
+        return []
+    key = str(status_label).strip().lower()
+    variants = [str(status_label)]
+    variants.append(_TPE_STATUS_PDF_TRANSLATIONS.get(key, "Mã lỗi khác"))
+    return variants
+
+
 def _tpe_excel_export_steps(result):
     ui_rows = result.get("ui_total_rows") or 0
     file_rows_count = result.get("file_total_rows")
@@ -7238,7 +7264,10 @@ def _tpe_excel_export_steps(result):
     row_found = matched_row is not None
     status_match = False
     if row_found and ui_status_label:
-        status_match = any(ui_status_label.lower() in str(cell).lower() for cell in matched_row)
+        variants = _tpe_status_match_variants(ui_status_label)
+        status_match = any(
+            v.lower() in str(cell).lower() for v in variants for cell in matched_row
+        )
     row_count_ok = file_rows_count is not None and file_rows_count >= ui_rows
     verify_ok = row_count_ok and row_found and status_match
     return {
@@ -7262,7 +7291,8 @@ def _tpe_pdf_export_steps(result):
     ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
     ui_status_label = _tpe_status_label(ui_status)
     userid_found = str(ui_userid) in file_text if ui_userid else False
-    status_found = ui_status_label.lower() in file_text.lower() if ui_status_label else False
+    status_variants = _tpe_status_match_variants(ui_status_label)
+    status_found = any(v.lower() in file_text.lower() for v in status_variants)
     file_rows = result.get("file_total_rows")
     row_note = f"{file_rows}" if file_rows is not None else "không trích được bảng, bỏ qua so sánh số dòng"
     return {

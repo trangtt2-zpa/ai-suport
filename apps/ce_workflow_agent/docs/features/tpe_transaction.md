@@ -235,9 +235,20 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
   "code - label" để so khớp khoan dung hơn (áp dụng cho cả PDF và Excel); (2)
   `search_and_export_excel()` giờ trả về TOÀN BỘ các dòng data (`file_rows`, không chỉ dòng đầu),
   `_tpe_excel_export_steps()` tự tìm đúng dòng có UserID khớp trong toàn bộ file thay vì giả định
-  dòng đầu. **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi
+  dòng đầu.
+
+  **Đính chính lần 4 (2026-09-11)**: sau lần sửa 3, số dòng + UserID đã khớp cho cả 2 TC, nhưng
+  Trạng thái vẫn fail — hoá ra `_tpe_status_label()` (tách "SUCCESS" khỏi "1 - SUCCESS") vẫn
+  không đủ, vì file export **KHÔNG dùng lại label tiếng Anh "SUCCESS" của UI** — dùng hẳn cụm
+  tiếng Việt riêng ("Giao dịch thành công"/"Giao dịch thất bại"/"Mã lỗi khác", theo mô tả người
+  vận hành). Đã thêm `_TPE_STATUS_PDF_TRANSLATIONS` (map label tiếng Anh phổ biến →
+  cụm tiếng Việt tương ứng, dùng `_tpe_status_match_variants()` để so khớp với CẢ 2 dạng — label
+  gốc lẫn bản dịch) cho cả PDF và Excel. **GIẢ ĐỊNH dựa trên duy nhất 1 ví dụ quan sát được** —
+  có thể còn thiếu case khác (VD "PENDING"), cần bổ sung nếu gặp khi verify sống tiếp.
+  **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi
   chú trong `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`/
-  `_tpe_search_ui_data()` và `app.py`'s `_tpe_status_label()`/`_tpe_excel_export_steps()`).
+  `_tpe_search_ui_data()` và `app.py`'s `_tpe_status_label()`/`_tpe_status_match_variants()`/
+  `_tpe_excel_export_steps()`).
 
 # Nguồn tài liệu
 

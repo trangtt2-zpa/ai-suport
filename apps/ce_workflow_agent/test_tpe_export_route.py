@@ -54,6 +54,25 @@ class TpeStatusLabelTest(unittest.TestCase):
         self.assertIsNone(webapp._tpe_status_label(None))
 
 
+class TpeStatusMatchVariantsTest(unittest.TestCase):
+    def test_success_includes_vietnamese_translation(self):
+        variants = webapp._tpe_status_match_variants("SUCCESS")
+        self.assertIn("SUCCESS", variants)
+        self.assertIn("Giao dịch thành công", variants)
+
+    def test_fail_includes_vietnamese_translation(self):
+        variants = webapp._tpe_status_match_variants("FAIL")
+        self.assertIn("Giao dịch thất bại", variants)
+
+    def test_unknown_label_falls_back_to_generic_error_phrase(self):
+        variants = webapp._tpe_status_match_variants("SOME_UNKNOWN_CODE")
+        self.assertIn("Mã lỗi khác", variants)
+
+    def test_empty_label_returns_no_variants(self):
+        self.assertEqual(webapp._tpe_status_match_variants(None), [])
+        self.assertEqual(webapp._tpe_status_match_variants(""), [])
+
+
 class TpeExcelExportStepsTest(unittest.TestCase):
     def test_matching_data_passes_all_steps(self):
         result = {
@@ -74,6 +93,18 @@ class TpeExcelExportStepsTest(unittest.TestCase):
             "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
             "file_total_rows": 5, "file_headers": ["UserID", "Trạng thái"],
             "file_rows": [["other1", "1 - SUCCESS"], ["other2", "1 - SUCCESS"], ["u1", "SUCCESS"]],
+            "export_file_size": 1234,
+        }
+        steps = webapp._tpe_excel_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "pass")
+
+    def test_vietnamese_translated_status_matches_excel(self):
+        # Live bug (2026-09-11): Excel status column may use the same Vietnamese translation as
+        # the PDF export instead of the UI's English "SUCCESS".
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 5, "file_headers": ["Mã Định Danh(UserID)", "Trạng Thái"],
+            "file_rows": [["u1", "Giao dịch thành công"]],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
@@ -170,6 +201,17 @@ class TpePdfExportStepsTest(unittest.TestCase):
         result = {
             "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
             "file_total_rows": 5, "file_text": "some header\nu1 SUCCESS 2026-01-01\n",
+            "export_file_size": 999,
+        }
+        steps = webapp._tpe_pdf_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "pass")
+
+    def test_vietnamese_translated_status_matches_pdf(self):
+        # Live bug (2026-09-11, TC-10 round 2): PDF doesn't use the English "SUCCESS" at all —
+        # it shows the Vietnamese phrase "Giao dịch thành công" instead.
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 5, "file_text": "some header\nu1 Giao dịch thành công 2026-01-01\n",
             "export_file_size": 999,
         }
         steps = webapp._tpe_pdf_export_steps(result)
