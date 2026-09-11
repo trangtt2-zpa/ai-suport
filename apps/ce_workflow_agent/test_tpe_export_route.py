@@ -43,11 +43,23 @@ class TpeExportScaffoldStepsTest(unittest.TestCase):
             self.assertNotIn("actual", step)
 
 
+class TpeStatusLabelTest(unittest.TestCase):
+    def test_strips_code_prefix(self):
+        self.assertEqual(webapp._tpe_status_label("1 - SUCCESS"), "SUCCESS")
+
+    def test_keeps_value_without_separator(self):
+        self.assertEqual(webapp._tpe_status_label("SUCCESS"), "SUCCESS")
+
+    def test_handles_none(self):
+        self.assertIsNone(webapp._tpe_status_label(None))
+
+
 class TpeExcelExportStepsTest(unittest.TestCase):
     def test_matching_data_passes_all_steps(self):
         result = {
-            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "SUCCESS"],
-            "file_total_rows": 5, "file_headers": ["UserID", "Trạng thái"], "file_first_row": ["u1", "SUCCESS"],
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 5, "file_headers": ["Mã Định Danh(UserID)", "Trạng Thái Giao Dịch"],
+            "file_rows": [["u1", "SUCCESS"]],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
@@ -55,19 +67,33 @@ class TpeExcelExportStepsTest(unittest.TestCase):
         self.assertEqual(steps["export"]["status"], "pass")
         self.assertEqual(steps["verify_match"]["status"], "pass")
 
+    def test_matches_row_anywhere_in_file_not_just_first(self):
+        # The exported file can have more rows than the UI shows (unpaginated) and in a different
+        # order — the matching transaction may not be file_rows[0].
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 5, "file_headers": ["UserID", "Trạng thái"],
+            "file_rows": [["other1", "1 - SUCCESS"], ["other2", "1 - SUCCESS"], ["u1", "SUCCESS"]],
+            "export_file_size": 1234,
+        }
+        steps = webapp._tpe_excel_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "pass")
+
     def test_mismatched_row_count_fails_verify_match(self):
         result = {
             "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "SUCCESS"],
-            "file_total_rows": 3, "file_headers": ["UserID", "Trạng thái"], "file_first_row": ["u1", "SUCCESS"],
+            "file_total_rows": 3, "file_headers": ["UserID", "Trạng thái"],
+            "file_rows": [["u1", "SUCCESS"]],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
         self.assertEqual(steps["verify_match"]["status"], "fail")
 
-    def test_mismatched_userid_fails_verify_match(self):
+    def test_userid_not_found_in_any_row_fails_verify_match(self):
         result = {
             "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "SUCCESS"],
-            "file_total_rows": 5, "file_headers": ["UserID", "Trạng thái"], "file_first_row": ["u2", "SUCCESS"],
+            "file_total_rows": 5, "file_headers": ["UserID", "Trạng thái"],
+            "file_rows": [["u2", "SUCCESS"]],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
@@ -79,19 +105,19 @@ class TpeExcelExportStepsTest(unittest.TestCase):
         # false-fail on exact equality.
         result = {
             "ui_total_rows": 20, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "SUCCESS"],
-            "file_total_rows": 47, "file_headers": ["UserID", "Trạng thái"], "file_first_row": ["u1", "SUCCESS"],
+            "file_total_rows": 47, "file_headers": ["UserID", "Trạng thái"],
+            "file_rows": [["u1", "SUCCESS"]],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
         self.assertEqual(steps["verify_match"]["status"], "pass")
 
-    def test_missing_userid_and_status_columns_fails_verify_match(self):
-        # If neither UI nor file has a UserID/Trạng thái column, _tpe_find_cell() returns None on
-        # both sides — str(None) == str(None) must not be allowed to pass verify_match on
-        # row-count alone.
+    def test_missing_userid_column_fails_verify_match(self):
+        # If the UI itself has no UserID column, ui_userid is None — must not match on that basis.
         result = {
             "ui_total_rows": 5, "ui_headers": ["Something Else"], "ui_first_row": ["x"],
-            "file_total_rows": 5, "file_headers": ["Something Else"], "file_first_row": ["x"],
+            "file_total_rows": 5, "file_headers": ["Something Else"],
+            "file_rows": [["x"]],
             "export_file_size": 1234,
         }
         steps = webapp._tpe_excel_export_steps(result)
@@ -100,7 +126,7 @@ class TpeExcelExportStepsTest(unittest.TestCase):
     def test_empty_file_fails_export_step(self):
         result = {
             "ui_total_rows": 5, "ui_headers": ["UserID"], "ui_first_row": ["u1"],
-            "file_total_rows": 0, "file_headers": [], "file_first_row": [],
+            "file_total_rows": 0, "file_headers": [], "file_rows": [],
             "export_file_size": 0,
         }
         steps = webapp._tpe_excel_export_steps(result)
@@ -138,6 +164,17 @@ class TpePdfExportStepsTest(unittest.TestCase):
         self.assertIn("không trích được bảng", steps["verify_match"]["actual"])
         self.assertEqual(steps["verify_match"]["status"], "pass")
 
+    def test_composite_status_matches_pdf_showing_only_label_part(self):
+        # Live bug (2026-09-11, TC-10): UI shows "1 - SUCCESS" but the PDF only contains
+        # "SUCCESS" (no numeric code prefix) — must still pass via _tpe_status_label().
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 5, "file_text": "some header\nu1 SUCCESS 2026-01-01\n",
+            "export_file_size": 999,
+        }
+        steps = webapp._tpe_pdf_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "pass")
+
 
 class TpeExportRegressionRunDispatchTest(unittest.IsolatedAsyncioTestCase):
     async def test_tc10_dispatches_to_pdf_export(self):
@@ -158,7 +195,7 @@ class TpeExportRegressionRunDispatchTest(unittest.IsolatedAsyncioTestCase):
         async def fake_search_and_export_excel(user_id):
             return {
                 "ui_total_rows": 1, "ui_headers": ["UserID"], "ui_first_row": ["u1"],
-                "file_total_rows": 1, "file_headers": ["UserID"], "file_first_row": ["u1"],
+                "file_total_rows": 1, "file_headers": ["UserID"], "file_rows": [["u1"]],
                 "export_file_size": 10,
             }
 

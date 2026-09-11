@@ -330,7 +330,11 @@ async def search_and_export_excel(user_id):
     TIMEOUT 30s (0 phần tử khớp) dù nút tồn tại — nghi do icon ảnh hưởng accessible name tính
     toán từ role, nên đổi sang `page.locator("button", has_text=...)` (khớp theo text content
     thật của button, không phụ thuộc accessible-name computation) + chờ tường minh nút chuyển
-    sang enabled trước khi click, thay vì click ngay."""
+    sang enabled trước khi click, thay vì click ngay.
+
+    Xác nhận sống thêm 2026-09-11: file export có thể có NHIỀU dòng hơn UI (không giới hạn theo
+    trang) — trả về TOÀN BỘ `file_rows` (không chỉ dòng đầu) để app.py tự tìm đúng dòng khớp
+    UserID thay vì giả định dòng đầu file = dòng đầu UI."""
     await _session.ensure_ready()
     page = _session.page
 
@@ -355,16 +359,20 @@ async def search_and_export_excel(user_id):
         wb = openpyxl.load_workbook(str(export_path))
         ws = wb.active
         file_headers = [str(c.value) if c.value is not None else "" for c in ws[1]]
-        file_data_rows = list(ws.iter_rows(min_row=2, values_only=True))
-        file_first_row = (
-            [str(v) if v is not None else "" for v in file_data_rows[0]] if file_data_rows else []
-        )
+        # Trả về TOÀN BỘ các dòng data (không chỉ dòng đầu) — verify sống 2026-09-11: file export
+        # có thể có NHIỀU dòng hơn UI (không giới hạn theo trang như bảng UI), nên dòng đầu tiên
+        # trong file KHÔNG chắc là cùng giao dịch với dòng đầu tiên trên UI. app.py cần tự tìm
+        # đúng dòng khớp UserID thay vì giả định thẳng dòng đầu.
+        file_rows = [
+            [str(v) if v is not None else "" for v in row]
+            for row in ws.iter_rows(min_row=2, values_only=True)
+        ]
 
         await _session.save_state()
         return {
             "ui_total_rows": ui_total_rows, "ui_headers": ui_headers, "ui_first_row": ui_first_row,
-            "file_total_rows": len(file_data_rows), "file_headers": file_headers,
-            "file_first_row": file_first_row, "export_file_size": export_file_size,
+            "file_total_rows": len(file_rows), "file_headers": file_headers,
+            "file_rows": file_rows, "export_file_size": export_file_size,
         }
 
     try:

@@ -7206,29 +7206,50 @@ def _tpe_reftransid_detail_steps(result):
     return steps
 
 
+def _tpe_status_label(status_value):
+    """"1 - SUCCESS" → "SUCCESS" (giữ nguyên nếu không có dấu " - "). File export có thể chỉ hiện
+    1 trong 2 phần (code hoặc label) của status thay vì chuỗi ghép "code - label" như UI — dùng
+    hàm này để so khớp khoan dung hơn (xác nhận 2026-09-11, TC-10: PDF không chứa nguyên văn
+    "1 - SUCCESS" dù có chứa "SUCCESS")."""
+    if not status_value:
+        return status_value
+    text = str(status_value)
+    return text.rsplit(" - ", 1)[-1].strip() if " - " in text else text.strip()
+
+
 def _tpe_excel_export_steps(result):
     ui_rows = result.get("ui_total_rows") or 0
-    file_rows = result.get("file_total_rows")
+    file_rows_count = result.get("file_total_rows")
     file_size = result.get("export_file_size") or 0
+    file_headers = result.get("file_headers") or []
+    file_rows = result.get("file_rows") or []
     ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
-    file_userid = _tpe_find_cell(result.get("file_headers") or [], result.get("file_first_row") or [], "userid")
     ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
-    file_status = _tpe_find_cell(result.get("file_headers") or [], result.get("file_first_row") or [], "trạng thái")
-    # ui_total_rows is a page-capped DOM count of the current results page, not necessarily the
-    # true total — the exported file, unpaginated, may legitimately contain more rows than the UI
-    # shows, so require "at least as many" rather than an exact match.
-    row_match = (
-        file_rows is not None and file_rows >= ui_rows
-        and ui_userid is not None and ui_status is not None
-        and str(ui_userid) == str(file_userid) and str(ui_status) == str(file_status)
-    )
+    ui_status_label = _tpe_status_label(ui_status)
+    # File export có thể có NHIỀU dòng hơn UI (không giới hạn theo trang) — dòng đầu tiên trong
+    # file KHÔNG chắc là cùng giao dịch với dòng đầu UI, nên tìm đúng dòng có UserID khớp thay vì
+    # giả định dòng đầu file = dòng đầu UI (xác nhận 2026-09-11, TC-11).
+    matched_row = None
+    if ui_userid is not None:
+        for row in file_rows:
+            if any(str(cell) == str(ui_userid) for cell in row):
+                matched_row = row
+                break
+    row_found = matched_row is not None
+    status_match = False
+    if row_found and ui_status_label:
+        status_match = any(ui_status_label.lower() in str(cell).lower() for cell in matched_row)
+    row_count_ok = file_rows_count is not None and file_rows_count >= ui_rows
+    verify_ok = row_count_ok and row_found and status_match
     return {
         "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
         "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File Excel tải về {file_size} bytes"},
         "verify_match": {
-            "status": "pass" if row_match else "fail",
-            "actual": f"Số dòng UI={ui_rows}/file={file_rows}, UserID UI={ui_userid}/file={file_userid}, "
-                      f"Trạng thái UI={ui_status}/file={file_status}",
+            "status": "pass" if verify_ok else "fail",
+            "actual": f"Số dòng UI={ui_rows}/file={file_rows_count} ({'khớp' if row_count_ok else 'LỆCH'}); "
+                      f"UserID '{ui_userid}' {'tìm thấy' if row_found else 'KHÔNG tìm thấy'} trong file "
+                      f"(cột file: {file_headers}); Trạng thái '{ui_status}' "
+                      f"{'khớp' if status_match else 'KHÔNG khớp'} ở dòng đã tìm thấy",
         },
     }
 
@@ -7239,8 +7260,9 @@ def _tpe_pdf_export_steps(result):
     file_text = result.get("file_text") or ""
     ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
     ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
+    ui_status_label = _tpe_status_label(ui_status)
     userid_found = str(ui_userid) in file_text if ui_userid else False
-    status_found = str(ui_status) in file_text if ui_status else False
+    status_found = ui_status_label.lower() in file_text.lower() if ui_status_label else False
     file_rows = result.get("file_total_rows")
     row_note = f"{file_rows}" if file_rows is not None else "không trích được bảng, bỏ qua so sánh số dòng"
     return {
@@ -7249,7 +7271,7 @@ def _tpe_pdf_export_steps(result):
         "verify_match": {
             "status": "pass" if (userid_found and status_found) else "fail",
             "actual": f"Số dòng UI={ui_rows}/file={row_note}; UserID '{ui_userid}' "
-                      f"{'có' if userid_found else 'KHÔNG'} xuất hiện trong PDF; Trạng thái '{ui_status}' "
+                      f"{'có' if userid_found else 'KHÔNG'} xuất hiện trong PDF; Trạng thái '{ui_status_label}' "
                       f"{'có' if status_found else 'KHÔNG'} xuất hiện trong PDF",
         },
     }

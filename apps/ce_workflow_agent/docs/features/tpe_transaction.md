@@ -223,8 +223,21 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
   poll số dòng tới khi ổn định (2 lần đọc liên tiếp giống nhau) thay vì chờ cố định. Riêng PDF
   còn thêm: file có thể vẫn đang được server sinh ra ngay khi tab preview vừa load xong — đã sửa
   để thử tải lại tối đa 5 lần nếu response chưa phải PDF thật (kiểm tra magic bytes `%PDF`).
-  **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi chú trong
-  `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`/`_tpe_search_ui_data()`).
+
+  **Đính chính lần 3 (2026-09-11)**: sau khi sửa lần 2, số dòng và UserID đã khớp cho cả 2 TC,
+  nhưng verify_match vẫn fail — 2 vấn đề khác nhau. **TC-10 (PDF)**: UI hiển thị Trạng thái dạng
+  "1 - SUCCESS" (ghép code + label), nhưng PDF chỉ chứa "SUCCESS" (không có phần code) — so
+  khớp nguyên văn chuỗi ghép luôn fail dù ý nghĩa giống nhau. **TC-11 (Excel)**: header cột UserID
+  thật là "Mã Định Danh(UserID)" (không phải "UserID" trơn — vẫn khớp được vì có chứa "UserID"
+  dạng substring), nhưng file có NHIỀU dòng hơn UI (xem đính chính lần 1) nên **dòng đầu tiên
+  trong file KHÔNG chắc là cùng giao dịch với dòng đầu UI** — so sánh cứng theo vị trí dòng đầu
+  là sai cách tiếp cận. Đã sửa: (1) thêm `_tpe_status_label()` tách phần "label" khỏi chuỗi
+  "code - label" để so khớp khoan dung hơn (áp dụng cho cả PDF và Excel); (2)
+  `search_and_export_excel()` giờ trả về TOÀN BỘ các dòng data (`file_rows`, không chỉ dòng đầu),
+  `_tpe_excel_export_steps()` tự tìm đúng dòng có UserID khớp trong toàn bộ file thay vì giả định
+  dòng đầu. **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi
+  chú trong `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`/
+  `_tpe_search_ui_data()` và `app.py`'s `_tpe_status_label()`/`_tpe_excel_export_steps()`).
 
 # Nguồn tài liệu
 
