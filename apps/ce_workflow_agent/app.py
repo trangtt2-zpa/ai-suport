@@ -1577,18 +1577,21 @@ OUTAPP_TC_CONFIG = {
     "TC-16": {
         # Biến thể của rule Low balance (TC-15) — mô tả từ người vận hành, CHƯA thấy ghi trong
         # Confluence. Verify thật 2026-09-11 (ticket 8211789120938417, UserID 260911000000013 —
-        # Low balance, CHƯA eKYC): hành vi GIỐNG HỆT TC-15 (đã eKYC) — chỉ 1 giai đoạn "Cung cấp
-        # đầy đủ hình ảnh" với đúng 3 ảnh (CCCD 2 mặt + chân dung), KHÔNG có field "Thiết bị từng
-        # giao dịch hoặc đăng nhập" nào xuất hiện. Giả thuyết ban đầu (field này xuất hiện cho user
-        # chưa eKYC) SAI — field đó chỉ gắn với nhánh câu hỏi Có/Không PCPOP-119250 (TC-13/14, khi
-        # CÓ bank liên kết), không liên quan gì tới điều kiện eKYC/Low balance. `extra_fields`
-        # dưới đây giữ lại vô hại (_fill_extra_text_fields() tự bỏ qua nếu không tìm thấy field
-        # trên form) — không xoá để tránh nhầm tưởng field chưa từng được thử.
+        # Low balance, CHƯA eKYC): giống TC-15 ở phần chỉ 1 giai đoạn "Cung cấp đầy đủ hình ảnh"
+        # với đúng 3 ảnh (CCCD 2 mặt + chân dung) — nhưng CÓ THÊM field "Thiết bị từng giao dịch
+        # hoặc đăng nhập" xuất hiện trên màn hình đó (xác nhận qua quan sát trực tiếp cửa sổ
+        # Chromium lúc chạy, ĐÚNG như giả thuyết ban đầu), điền thành công "Iphone 18" qua
+        # extra_fields. (Kết luận trước đó "field không xuất hiện" là SAI, dựa nhầm vào
+        # _debug_outapp.html — file này chụp SAU KHI hết giai đoạn upload, tức màn xác nhận cuối,
+        # không phải màn upload còn field này — đã sửa lại comment/test_steps.) CHƯA xác nhận
+        # field này có xuất hiện cho TC-15 (đã eKYC) hay không, vì TC-15 không cấu hình
+        # extra_fields — nếu field có mặt ở đó mà không bắt buộc, vẫn submit được mà không ai
+        # điền/nhận ra.
         "request_type_label": "Xác minh chính chủ",
         "request_type_enum": "IDENTITY_VERIFICATION",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ mặc định — tự bỏ qua (không tìm thấy), xác nhận thật 2026-09-11
         "bank_binding_evidence_choice": "Có",  # không ảnh hưởng — câu hỏi này không xuất hiện (xác nhận thật 2026-09-11)
-        "extra_fields": {"Nhập thông tin thiết bị (VD: Iphone 17, ...)": "Iphone 18"},
+        "extra_fields": {"Nhập thông tin thiết bị (VD: Iphone 17, ...)": "Iphone 18"},  # field CÓ xuất hiện, điền thành công (xác nhận thật 2026-09-11)
         "expected_final_status": "Hoàn thành",
         "pre_condition": "UserID 260911000000013 (SĐT 84900100382) — đã tạo + nạp ví 2.000đ THẬT "
                           "qua /data-test (2026-09-11), KHÔNG Set KYC/Set NFC (chưa eKYC), đủ "
@@ -2376,6 +2379,9 @@ _OUTAPP_TESTDATA_RESOLVERS = {
     "image_path": lambda: str(bosvc.BANK_TEST_IMAGE_PATH),
     "new_phone": lambda: bosvc.DEFAULT_TEST_PHONE_NUMBER,
     "device_text": lambda: OUTAPP_TC_CONFIG["TC-13"]["extra_fields"][
+        "Nhập thông tin thiết bị (VD: Iphone 17, ...)"
+    ],
+    "device_text_tc16": lambda: OUTAPP_TC_CONFIG["TC-16"]["extra_fields"][
         "Nhập thông tin thiết bị (VD: Iphone 17, ...)"
     ],
 }
@@ -3249,22 +3255,25 @@ REGRESSION_CASES = {
                               "xong.",
             # Verify thật 2026-09-11 (ticket 8211789120938417, chạy trọn ①②③ với UserID
             # 260911000000013 — Low balance, CHƯA eKYC). Rule mô tả từ người vận hành — CHƯA thấy
-            # ghi trong Confluence. Kết quả THẬT khác giả thuyết ban đầu ("field Thiết bị xuất
-            # hiện cho user chưa eKYC"): hành vi GIỐNG HỆT TC-15 (đã eKYC) — chỉ 1 giai đoạn "Cung
-            # cấp đầy đủ hình ảnh" với đúng 3 ô (2 mặt CCCD + chân dung), KHÔNG có field "Thiết bị
-            # từng giao dịch hoặc đăng nhập" nào xuất hiện (kiểm tra debug HTML snapshot sau submit
-            # — không có text "Thiết bị"/"Iphone 18" nào, chỉ có màn xác nhận "Bổ sung thông tin
-            # thành công"). Kết luận: field "Thiết bị..." gắn với nhánh câu hỏi Có/Không
-            # PCPOP-119250 (chỉ TC-13/14, khi CÓ bank liên kết và chọn "Có"), KHÔNG liên quan tới
-            # điều kiện eKYC/Low balance như giả thuyết ban đầu — đã sửa lại comment/test_steps
-            # cho khớp thực tế, giữ extra_fields trong OUTAPP_TC_CONFIG để vô hại (tự bỏ qua) nếu
-            # field không xuất hiện, không cần xoá.
+            # ghi trong Confluence. ĐÍNH CHÍNH (người vận hành xem trực tiếp cửa sổ Chromium lúc
+            # chạy): field "Thiết bị từng giao dịch hoặc đăng nhập" CÓ xuất hiện trên màn "Cung
+            # cấp đầy đủ hình ảnh" (đúng như giả thuyết ban đầu), và được điền đúng "Iphone 18"
+            # qua extra_fields — KHÔNG như kết luận trước đó của assistant ("không xuất hiện"),
+            # vốn dựa trên _debug_outapp.html chụp SAU KHI hết giai đoạn upload (đã qua màn xác
+            # nhận cuối "Bổ sung thông tin thành công", không phải màn upload còn field này) —
+            # bằng chứng sai, không phải field thật sự không có. `slots_found`/`slots_set` của
+            # _run_document_stages() cũng chỉ đếm input[type=file], không phản ánh field text này
+            # có mặt hay không — không dùng được để suy luận. CHƯA xác nhận lại liệu field này có
+            # xuất hiện cho TC-15 (đã eKYC) hay không — TC-15 không cấu hình extra_fields nên nếu
+            # field có mặt ở đó, nó đã bị bỏ trống mà vẫn submit được (field không bắt buộc), cần
+            # xem lại riêng nếu muốn xác nhận chắc chắn.
             "test_data": [
                 {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000013 để chạy TC này, xem pre_condition)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
                 {"label": "Ảnh chứng từ (1 giai đoạn, 3 ô: CCCD 2 mặt + chân dung)", "value": "~/Downloads/bank_test.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
+                {"label": "Thiết bị từng giao dịch hoặc đăng nhập", "value": "Iphone 18", "key": "device_text_tc16"},
             ],
             "test_steps": [
                 {
@@ -3278,16 +3287,18 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Mở hash link → verify chỉ 1 giai đoạn 'Cung cấp đầy đủ hình ảnh' với "
-                            "ĐÚNG 3 ô (2 mặt CCCD + chân dung, không có khung ảnh bank), verify "
-                            "KHÔNG có field 'Thiết bị từng giao dịch hoặc đăng nhập' → upload 3 "
-                            "ảnh → 'Tiếp tục' (submit)",
-                    "expected": "Chỉ 1 giai đoạn hiện ra với 3 ô, ảnh upload SUCCESS, ticket "
-                                "chuyển 'Chờ xử lý'",
-                    "actual": "ĐÚNG như TC-15: chỉ 1 giai đoạn duy nhất, 3/3 ô, cả 3 ảnh upload "
-                              "SUCCESS, ticket chuyển 'Chờ xử lý'. KHÁC giả thuyết ban đầu: field "
-                              "'Thiết bị từng giao dịch hoặc đăng nhập' KHÔNG xuất hiện (kiểm tra "
-                              "debug HTML sau submit — không có, form giống hệt TC-15 dù account "
-                              "chưa eKYC) — field này chỉ gắn với nhánh PCPOP-119250 (TC-13/14).",
+                            "ĐÚNG 3 ô (2 mặt CCCD + chân dung, không có khung ảnh bank), verify CÓ "
+                            "field 'Thiết bị từng giao dịch hoặc đăng nhập' → điền 'Iphone 18' → "
+                            "upload 3 ảnh → 'Tiếp tục' (submit)",
+                    "expected": "Chỉ 1 giai đoạn hiện ra với 3 ô + field Thiết bị, ảnh upload "
+                                "SUCCESS, ticket chuyển 'Chờ xử lý'",
+                    "actual": "ĐÚNG như kỳ vọng ban đầu: chỉ 1 giai đoạn duy nhất, 3/3 ô, CÓ field "
+                              "'Thiết bị từng giao dịch hoặc đăng nhập' xuất hiện và điền đúng "
+                              "'Iphone 18' qua extra_fields (quan sát trực tiếp cửa sổ Chromium "
+                              "lúc chạy) — đính chính lại kết luận trước đó của assistant (dựa "
+                              "nhầm vào debug HTML chụp SAU màn upload, không phải lúc màn upload "
+                              "còn hiện field này). Cả 3 ảnh upload SUCCESS, ticket chuyển 'Chờ "
+                              "xử lý'.",
                     "status": "pass",
                     "key": "submit",
                 },
