@@ -7287,22 +7287,40 @@ def _tpe_pdf_export_steps(result):
     ui_rows = result.get("ui_total_rows") or 0
     file_size = result.get("export_file_size") or 0
     file_text = result.get("file_text") or ""
+    file_rows = result.get("file_rows") or []
     ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
     ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
     ui_status_label = _tpe_status_label(ui_status)
-    userid_found = str(ui_userid) in file_text if ui_userid else False
     status_variants = _tpe_status_match_variants(ui_status_label)
-    status_found = any(v.lower() in file_text.lower() for v in status_variants)
-    file_rows = result.get("file_total_rows")
-    row_note = f"{file_rows}" if file_rows is not None else "không trích được bảng, bỏ qua so sánh số dòng"
+
+    # Ưu tiên so khớp THEO TỪNG DÒNG (đã bỏ 3 dòng đầu header/text phụ — xem
+    # search_and_export_pdf()) — an toàn hơn substring trên toàn text, vì text phụ ở đầu bảng có
+    # thể vô tình chứa 1 trong các cụm Trạng thái (VD liệt kê "Giao dịch thành công") dù không
+    # thuộc dòng đang verify. Chỉ fallback về substring toàn text khi KHÔNG trích được dòng nào
+    # (PDF không có bảng thật để đọc theo cấu trúc).
+    if file_rows and ui_userid is not None:
+        matched_row = next(
+            (row for row in file_rows if any(str(cell) == str(ui_userid) for cell in row)), None,
+        )
+        userid_found = matched_row is not None
+        status_found = (
+            matched_row is not None and ui_status_label
+            and any(v.lower() in str(cell).lower() for v in status_variants for cell in matched_row)
+        )
+    else:
+        userid_found = str(ui_userid) in file_text if ui_userid else False
+        status_found = any(v.lower() in file_text.lower() for v in status_variants)
+
+    file_rows_count = result.get("file_total_rows")
+    row_note = f"{file_rows_count}" if file_rows_count is not None else "không trích được bảng, bỏ qua so sánh số dòng"
     return {
         "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
         "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File PDF tải về {file_size} bytes"},
         "verify_match": {
             "status": "pass" if (userid_found and status_found) else "fail",
             "actual": f"Số dòng UI={ui_rows}/file={row_note}; UserID '{ui_userid}' "
-                      f"{'có' if userid_found else 'KHÔNG'} xuất hiện trong PDF; Trạng thái '{ui_status_label}' "
-                      f"{'có' if status_found else 'KHÔNG'} xuất hiện trong PDF",
+                      f"{'tìm thấy' if userid_found else 'KHÔNG tìm thấy'} trong PDF; Trạng thái '{ui_status_label}' "
+                      f"{'khớp' if status_found else 'KHÔNG khớp'}",
         },
     }
 

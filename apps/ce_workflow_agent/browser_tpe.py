@@ -407,12 +407,14 @@ async def search_and_export_excel(user_id):
 
 
 async def search_and_export_pdf(user_id):
-    """Giống search_and_export_excel() nhưng bấm 'Xuất PDF', đọc lại bằng pdfplumber. KHÔNG
-    assume PDF có cấu trúc bảng ổn định để trích cell theo vị trí — chỉ trích TOÀN BỘ text các
-    trang, verify bằng substring match (xem _tpe_pdf_export_steps() ở app.py). Nếu
-    page.extract_table() trả về 1 bảng thật, file_total_rows = số dòng bảng trừ 1 dòng header;
-    nếu không trích được bảng nào, file_total_rows = None và app.py bỏ qua so sánh số dòng cho
-    nhánh PDF.
+    """Giống search_and_export_excel() nhưng bấm 'Xuất PDF', đọc lại bằng pdfplumber. Trích bảng
+    thật qua `page.extract_table()`, BỎ 3 dòng đầu (header/text phụ — xác nhận sống 2026-09-11,
+    xem ghi chú ngay dưới `_do_search_and_export()`'s phần đọc pdfplumber), trả về `file_rows`
+    (list of list of str, đã qua str() từng cell) để app.py tự tìm đúng dòng khớp UserID
+    (`_tpe_pdf_export_steps()`), giống hệt cách Excel đã làm — không còn chỉ dựa vào substring
+    match trên toàn bộ text (dễ khớp nhầm với text phụ không thuộc về giao dịch đang verify). Vẫn
+    trả thêm `file_text` (toàn bộ text các trang) làm fallback khi `extract_table()` không trích
+    được bảng nào (`file_rows` rỗng, `file_total_rows=None`).
 
     Xác nhận sống 2026-09-11: KHÁC Excel — bấm "Xuất PDF" KHÔNG tải file trực tiếp, mà MỞ 1 TAB
     MỚI để preview PDF (thường là PDF viewer gốc của Chromium). Vì vậy KHÔNG dùng
@@ -459,12 +461,22 @@ async def search_and_export_pdf(user_id):
         with pdfplumber.open(str(export_path)) as pdf:
             full_text = "\n".join(p.extract_text() or "" for p in pdf.pages)
             table = pdf.pages[0].extract_table() if pdf.pages else None
-        file_total_rows = (len(table) - 1) if table else None
+        # Xác nhận sống 2026-09-11 (người vận hành): 3 dòng đầu của bảng PDF là tiêu đề/text phụ
+        # (VD chú thích các giá trị Trạng thái có thể có) — KHÔNG phải data thật, data thật bắt
+        # đầu từ dòng thứ 4 (index 3, 0-indexed) trở đi. Dùng dòng đã bỏ qua header này để so
+        # khớp theo TỪNG DÒNG (giống Excel) thay vì chỉ search substring trên toàn bộ text — an
+        # toàn hơn vì text phụ ở 3 dòng đầu (VD liệt kê "Giao dịch thành công") có thể VÔ TÌNH
+        # khớp search dù không thuộc về giao dịch đang verify.
+        file_rows = (
+            [[str(cell) if cell is not None else "" for cell in row] for row in table[3:]]
+            if table and len(table) > 3 else []
+        )
+        file_total_rows = len(file_rows) if table else None
 
         await _session.save_state()
         return {
             "ui_total_rows": ui_total_rows, "ui_headers": ui_headers, "ui_first_row": ui_first_row,
-            "file_total_rows": file_total_rows, "file_text": full_text,
+            "file_total_rows": file_total_rows, "file_rows": file_rows, "file_text": full_text,
             "export_file_size": export_file_size,
         }
 

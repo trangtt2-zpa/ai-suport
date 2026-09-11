@@ -245,10 +245,19 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
   cụm tiếng Việt tương ứng, dùng `_tpe_status_match_variants()` để so khớp với CẢ 2 dạng — label
   gốc lẫn bản dịch) cho cả PDF và Excel. **GIẢ ĐỊNH dựa trên duy nhất 1 ví dụ quan sát được** —
   có thể còn thiếu case khác (VD "PENDING"), cần bổ sung nếu gặp khi verify sống tiếp.
-  **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi
+
+  **Đính chính lần 5 (2026-09-11), người vận hành xác nhận thêm**: bảng PDF trích qua
+  `extract_table()` có **3 dòng đầu là header/text phụ** (VD chú thích liệt kê các giá trị
+  Trạng thái có thể có, "Giao dịch thành công / Giao dịch thất bại / Mã lỗi khác") — data thật
+  bắt đầu từ dòng thứ 4 trở đi. So khớp bằng substring trên TOÀN BỘ text PDF (cách cũ) có nguy cơ
+  khớp nhầm với đúng những cụm trong phần text phụ này dù không thuộc dòng giao dịch đang verify.
+  Đã sửa `search_and_export_pdf()` để bỏ 3 dòng đầu, trả về `file_rows` (data thật, dạng list các
+  dòng) — `_tpe_pdf_export_steps()` giờ ưu tiên so khớp THEO TỪNG DÒNG (tìm đúng dòng có UserID
+  khớp, giống hệt cách Excel đã làm), chỉ fallback về substring toàn text khi không trích được
+  bảng nào. **Vẫn cần chạy lại thật 1 lần nữa để xác nhận các sửa này hoạt động đúng** (xem ghi
   chú trong `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`/
   `_tpe_search_ui_data()` và `app.py`'s `_tpe_status_label()`/`_tpe_status_match_variants()`/
-  `_tpe_excel_export_steps()`).
+  `_tpe_pdf_export_steps()`/`_tpe_excel_export_steps()`).
 
 # Nguồn tài liệu
 

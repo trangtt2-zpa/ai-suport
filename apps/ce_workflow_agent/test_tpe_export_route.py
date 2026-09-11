@@ -217,6 +217,32 @@ class TpePdfExportStepsTest(unittest.TestCase):
         steps = webapp._tpe_pdf_export_steps(result)
         self.assertEqual(steps["verify_match"]["status"], "pass")
 
+    def test_uses_row_based_match_when_file_rows_available(self):
+        # Live fix (2026-09-11, round 4): prefer structured row matching (post header-skip) over
+        # whole-text substring search when file_rows is available.
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 1, "file_rows": [["u1", "Giao dịch thành công"]],
+            "file_text": "irrelevant legend text\n",
+            "export_file_size": 999,
+        }
+        steps = webapp._tpe_pdf_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "pass")
+
+    def test_legend_text_in_file_text_does_not_cause_false_pass_when_row_data_available(self):
+        # The PDF's leading header/legend rows can literally contain "Giao dịch thành công" (as
+        # a caption listing all possible status values) even when the ACTUAL transaction row
+        # shows something else — row-based matching must not be fooled by this like a flat
+        # substring search on file_text would be.
+        result = {
+            "ui_total_rows": 5, "ui_headers": ["UserID", "Trạng thái"], "ui_first_row": ["u1", "1 - SUCCESS"],
+            "file_total_rows": 1, "file_rows": [["u1", "Giao dịch thất bại"]],
+            "file_text": "Giao dịch thành công  Giao dịch thất bại  Mã lỗi khác\nu1 Giao dịch thất bại\n",
+            "export_file_size": 999,
+        }
+        steps = webapp._tpe_pdf_export_steps(result)
+        self.assertEqual(steps["verify_match"]["status"], "fail")
+
 
 class TpeExportRegressionRunDispatchTest(unittest.IsolatedAsyncioTestCase):
     async def test_tc10_dispatches_to_pdf_export(self):
