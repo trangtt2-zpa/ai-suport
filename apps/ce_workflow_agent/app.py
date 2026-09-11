@@ -1552,11 +1552,24 @@ OUTAPP_TC_CONFIG = {
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ nguyên mặc định — dự kiến sẽ tự bỏ qua (không tìm thấy) với user low-balance
         "bank_binding_evidence_choice": "Có",  # không ảnh hưởng nếu câu hỏi này không xuất hiện (dự kiến)
         "expected_final_status": "Hoàn thành",
-        "pre_condition": "1 account MỚI: tạo user → đi eKYC → nạp ví 2.000đ (để tổng ví + MMF "
-                          "chắc chắn < 200.000đ) — CHƯA có account test nào thoả điều kiện Low "
-                          "balance này, cần chuẩn bị THỦ CÔNG trước khi chạy TC (automation trong "
-                          "repo này KHÔNG tạo user/eKYC/nạp ví được, đó là luồng phía app khách "
-                          "hàng, ngoài phạm vi CS Tool).",
+        # Chuẩn bị account THẬT qua trang /data-test (2026-09-11) — KHÔNG còn "ngoài phạm vi" như
+        # ghi trước đó, repo này CÓ automation thật (gRPC UserLifeCycle/UserEkycNfc + HTTP
+        # bookkeeping-proxy, xem service_grpc_user_life_cycle.py/service_grpc_user_ekyc_nfc.py/
+        # service_http_bookkeeping.py). Đã tạo UserID 260911000000012 (SĐT 84317073730) qua
+        # RegisterByPhone, Set KYC (SetIdentityProfile, số giấy tờ 107241865224), Set NFC
+        # (SetUserNFC) — CẢ 3 THÀNH CÔNG THẬT. Bước nạp ví 2.000đ (POST /data-test/push-money)
+        # BỊ CHẶN: add-cash-bookkeeping trả "returncode: -17, returnmessage: INVALID_CLIENT_
+        # SIGNATURE" — vì BOOKKEEPING_HASH_KEY trong .env vẫn là giá trị sig MẪU cũ
+        # ("c7fcc2..."), đúng lỗi lịch sử đã ghi trong docstring service_http_bookkeeping.py,
+        # CHƯA từng được thay bằng secret key thật. Người vận hành tự xin key thật từ team
+        # bookkeeping-proxy, cập nhật .env, rồi gọi lại push-money cho UserID này (amount=2000) —
+        # account chỉ đủ điều kiện Low balance SAU bước đó.
+        "pre_condition": "UserID 260911000000012 (SĐT 84317073730, số giấy tờ 107241865224) — đã "
+                          "tạo + Set KYC + Set NFC thật qua /data-test (2026-09-11). CÒN THIẾU: "
+                          "nạp ví 2.000đ — hiện bị chặn bởi BOOKKEEPING_HASH_KEY sai trong .env "
+                          "(xem ghi chú OUTAPP_TC_CONFIG['TC-15'] và service_http_bookkeeping.py). "
+                          "Cần nạp thành công (POST /data-test/push-money, amount=2000) trước khi "
+                          "account này đủ điều kiện Low balance để chạy TC.",
     },
 }
 
@@ -3122,22 +3135,30 @@ REGRESSION_CASES = {
             "summary": "Xác minh chính chủ — user Low balance (ví + MMF < 200.000đ) đã eKYC chỉ "
                        "cần submit 2 chứng từ (CCCD + chân dung)",
             "highlight": "Low balance — 2 chứng từ",
-            "pre_condition": "1 account MỚI: tạo user → đi eKYC → nạp ví 2.000đ (đảm bảo tổng ví + "
-                              "MMF < 200.000đ) — chuẩn bị THỦ CÔNG trước khi chạy (automation ở "
-                              "đây không tạo user/eKYC/nạp ví được, đó là luồng phía app khách "
-                              "hàng, ngoài phạm vi CS Tool).",
+            "pre_condition": "UserID 260911000000012 (SĐT 84317073730, số giấy tờ 107241865224) — "
+                              "đã tạo + Set KYC + Set NFC thật qua /data-test (2026-09-11). CÒN "
+                              "THIẾU: nạp ví 2.000đ, hiện bị chặn bởi BOOKKEEPING_HASH_KEY sai "
+                              "trong .env (xem OUTAPP_TC_CONFIG['TC-15']/service_http_bookkeeping.py). "
+                              "QUAN TRỌNG: outapp-ticket CHƯA có cơ chế override UserID theo từng "
+                              "TC (khác freeze-balance/money-recovery/tpe-transaction) — mọi TC "
+                              "đều dùng chung OUTAPP_TICKET_TEST_USER_ID trong .env "
+                              "(_require_test_user_id()), nên để chạy TC-15 thật với đúng account "
+                              "Low balance này, cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID sang "
+                              "260911000000012 trước khi bấm ①②③, rồi đổi lại giá trị cũ sau khi "
+                              "xong (vì TC-01..14 khác vẫn cần account dùng chung ban đầu).",
             # Rule mô tả từ người vận hành (2026-09-11) — CHƯA thấy ghi trong Confluence, CHƯA
-            # verify thật qua CS Tool (chưa có account low-balance+eKYC nào để chạy). Kỳ vọng:
-            # form "Submit chứng từ" BỎ HẲN màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/
-            # Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như TC-01/12) → vào thẳng
-            # "Cung cấp đầy đủ hình ảnh" với ĐÚNG 2 khung: CCCD/VNEID + 1 ảnh chân dung — không có
-            # khung ảnh bank nào. Dùng CHUNG code create_ticket()/submit_documents()/
-            # approve_ticket() đã verify ở TC-01 (xem OUTAPP_TC_CONFIG["TC-15"]) — không cần sửa
-            # automation, vì submit_documents() đã tự bỏ qua bước chọn nguồn/câu hỏi Có-Không nếu
-            # không tìm thấy trên form, và _run_document_stages() tự đếm đúng số khung form thật
-            # hiển thị thay vì giả định cố định.
+            # verify thật qua CS Tool (account low-balance vừa tạo còn thiếu bước nạp ví, xem
+            # pre_condition). Kỳ vọng: form "Submit chứng từ" BỎ HẲN màn "Xác minh nguồn gốc số dư
+            # Ví" (không câu hỏi Có/Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như
+            # TC-01/12) → vào thẳng "Cung cấp đầy đủ hình ảnh" với ĐÚNG 2 khung: CCCD/VNEID + 1
+            # ảnh chân dung — không có khung ảnh bank nào. Dùng CHUNG code create_ticket()/
+            # submit_documents()/approve_ticket() đã verify ở TC-01 (xem
+            # OUTAPP_TC_CONFIG["TC-15"]) — không cần sửa automation, vì submit_documents() đã tự
+            # bỏ qua bước chọn nguồn/câu hỏi Có-Không nếu không tìm thấy trên form, và
+            # _run_document_stages() tự đếm đúng số khung form thật hiển thị thay vì giả định cố
+            # định.
             "test_data": [
-                {"label": "UserId", "value": "CẦN tạo mới qua eKYC — điền sau khi có account test", "key": "user_id"},
+                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000012 để chạy TC này, xem pre_condition)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},

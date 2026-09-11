@@ -230,8 +230,25 @@ dư Ví" (không câu hỏi Có/Không PCPOP-119250 ở trên, không 3-option n
 Không cần sửa `browser_outapp.py`: `submit_documents()`/`_select_bank_binding_evidence_choice()`
 đã tự bỏ qua an toàn nếu bước tương ứng không xuất hiện trên form, và `_run_document_stages()` tự
 đếm đúng số khung thật thay vì giả định cố định — chỉ cần 1 account low-balance+eKYC thật để chạy
-live xác nhận. Precondition (tạo user mới → eKYC → nạp ví 2.000đ) phải chuẩn bị **thủ công**,
-ngoài phạm vi automation trong repo này (không thao tác được phía app khách hàng).
+live xác nhận.
+
+**Chuẩn bị account (2026-09-11)** — KHÁC với ghi chú ban đầu ("ngoài phạm vi automation"): repo
+này thực ra CÓ automation thật cho việc này, qua trang **`/data-test`** (gRPC `UserLifeCycle`/
+`UserEkycNfc` + HTTP `bookkeeping-proxy`, xem `service_grpc_user_life_cycle.py`/
+`service_grpc_user_ekyc_nfc.py`/`service_http_bookkeeping.py`). Đã tạo qua trang này: UserID
+`260911000000012` (SĐT `84317073730`) — `RegisterByPhone` + Set KYC (`SetIdentityProfile`, số
+giấy tờ `107241865224`) + Set NFC (`SetUserNFC`) đều THÀNH CÔNG THẬT. Bước cuối — nạp ví 2.000đ
+(`/data-test/push-money`) — **BỊ CHẶN**: `add-cash-bookkeeping` trả `returncode: -17,
+returnmessage: INVALID_CLIENT_SIGNATURE`, vì `BOOKKEEPING_HASH_KEY` trong `.env` vẫn là giá trị
+`sig` mẫu cũ (`c7fcc2...`), đúng lỗi lịch sử đã ghi trong docstring `service_http_bookkeeping.py`
+— CHƯA từng được thay bằng secret key thật. Cần secret key thật từ team quản lý bookkeeping-proxy
+trước khi nạp được.
+
+Ngoài ra, outapp-ticket **CHƯA có cơ chế override UserID theo từng TC** (khác freeze-balance/
+money-recovery/tpe-transaction) — mọi TC (TC-01..14) đều dùng chung `OUTAPP_TICKET_TEST_USER_ID`
+trong `.env`. Để chạy TC-15 thật với đúng account Low balance này, cần **tạm đổi**
+`OUTAPP_TICKET_TEST_USER_ID` sang `260911000000012` trước khi bấm ①②③, rồi đổi lại giá trị cũ
+sau khi xong.
 
 Cũng đã sửa 1 bug liên quan trong `_run_document_stages()`: routing cũ coi HỄ trang có section
 "Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" là rẽ sang luồng 2-bước riêng của Trust Thẻ
