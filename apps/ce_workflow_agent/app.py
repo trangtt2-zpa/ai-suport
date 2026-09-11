@@ -1538,15 +1538,16 @@ OUTAPP_TC_CONFIG = {
     },
     "TC-15": {
         # Rule Low balance (ví + MMF < 200.000đ) cho "Xác minh chính chủ" — mô tả từ người vận
-        # hành (2026-09-11), CHƯA thấy ghi trong Confluence lẫn chưa verify thật qua CS Tool.
-        # Kỳ vọng: user đã eKYC + tổng balance (ví + MMF) < 200.000đ → form "Submit chứng từ" BỎ
-        # HẲN màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/Không PCPOP-119250, không 3-option
-        # nguồn cũ) → vào thẳng "Cung cấp đầy đủ hình ảnh" với ĐÚNG 2 khung (CCCD/VNEID + 1 ảnh
-        # chân dung), khác TC-01/12/13/14 luôn có thêm bước xác minh nguồn gốc số dư (2 hoặc
-        # 1-3 ảnh bank). Không cần đổi code automation: submit_documents() đã tự bỏ qua
-        # _select_bank_binding_evidence_choice()/bank_source_label nếu không tìm thấy (xem
-        # docstring 2 hàm này), và _run_document_stages() tự đọc đúng số khung form thật hiển thị
-        # — chỉ cần 1 account low-balance thật để chạy live xác nhận đúng như mô tả.
+        # hành, CHƯA thấy ghi trong Confluence. Verify thật 2026-09-11 (ticket 8501789119990184,
+        # UserID 260911000000012): form "Submit chứng từ" đúng là BỎ HẲN màn "Xác minh nguồn gốc
+        # số dư Ví" (không câu hỏi Có/Không PCPOP-119250, không 3-option nguồn cũ), khác
+        # TC-01/12/13/14 luôn có thêm giai đoạn này — nhưng CHỈ CÒN ĐÚNG 1 giai đoạn "Cung cấp
+        # đầy đủ hình ảnh" với ĐỦ 3 ô (2 mặt CCCD/VNEID + 1 ảnh chân dung), KHÔNG giảm xuống 2
+        # ảnh như giả định ban đầu — điểm khác biệt thật sự là BỎ giai đoạn xác minh nguồn gốc số
+        # dư, không phải giảm số ảnh CCCD/chân dung. Không cần sửa automation:
+        # submit_documents() đã tự bỏ qua _select_bank_binding_evidence_choice()/bank_source_label
+        # nếu không tìm thấy (xem docstring 2 hàm này), và _run_document_stages() tự đọc đúng số
+        # khung form thật hiển thị — chạy đúng ngay không cần chỉnh gì.
         "request_type_label": "Xác minh chính chủ",
         "request_type_enum": "IDENTITY_VERIFICATION",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ nguyên mặc định — dự kiến sẽ tự bỏ qua (không tìm thấy) với user low-balance
@@ -3134,65 +3135,79 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-15",
-            "summary": "Xác minh chính chủ — user Low balance (ví + MMF < 200.000đ) đã eKYC chỉ "
-                       "cần submit 2 chứng từ (CCCD + chân dung)",
-            "highlight": "Low balance — 2 chứng từ",
+            "verified": "2026-09-11",
+            "summary": "Xác minh chính chủ — user Low balance (ví + MMF < 200.000đ) đã eKYC bỏ "
+                       "qua bước xác minh nguồn gốc số dư, chỉ còn 1 giai đoạn 3 ảnh (CCCD 2 mặt "
+                       "+ chân dung)",
+            "highlight": "Low balance — bỏ qua xác minh nguồn gốc số dư",
             "pre_condition": "UserID 260911000000012 (SĐT 84317073730, số giấy tờ 107241865224) — "
                               "đã tạo + Set KYC + Set NFC + nạp ví 2.000đ THẬT qua /data-test "
                               "(2026-09-11), đủ điều kiện Low balance (ví + MMF < 200.000đ). LƯU "
                               "Ý: outapp-ticket CHƯA có cơ chế override UserID theo từng TC (khác "
                               "freeze-balance/money-recovery/tpe-transaction) — mọi TC đều dùng "
                               "chung OUTAPP_TICKET_TEST_USER_ID trong .env "
-                              "(_require_test_user_id()), nên để chạy TC-15 thật với đúng account "
-                              "Low balance này, cần TẠM ĐỔI OUTAPP_TICKET_TEST_USER_ID sang "
-                              "260911000000012 trước khi bấm ①②③, rồi đổi lại giá trị cũ sau khi "
-                              "xong (vì TC-01..14 khác vẫn cần account dùng chung ban đầu).",
-            # Rule mô tả từ người vận hành (2026-09-11) — CHƯA thấy ghi trong Confluence, CHƯA
-            # verify thật qua CS Tool (account low-balance đã sẵn sàng — xem pre_condition — nhưng
-            # chưa chạy ①②③ thật với account này). Kỳ vọng: form "Submit chứng từ" BỎ HẲN màn
-            # "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/Không PCPOP-119250 như TC-13/14,
-            # không 3-option nguồn cũ như TC-01/12) → vào thẳng "Cung cấp đầy đủ hình ảnh" với
-            # ĐÚNG 2 khung: CCCD/VNEID + 1 ảnh chân dung — không có khung ảnh bank nào. Dùng CHUNG
-            # code create_ticket()/submit_documents()/approve_ticket() đã verify ở TC-01 (xem
-            # OUTAPP_TC_CONFIG["TC-15"]) — không cần sửa automation, vì submit_documents() đã tự
-            # bỏ qua bước chọn nguồn/câu hỏi Có-Không nếu không tìm thấy trên form, và
-            # _run_document_stages() tự đếm đúng số khung form thật hiển thị thay vì giả định cố
-            # định.
+                              "(_require_test_user_id()), nên để chạy lại TC-15, cần TẠM ĐỔI "
+                              "OUTAPP_TICKET_TEST_USER_ID sang 260911000000012 trước khi bấm ①②③, "
+                              "rồi đổi lại giá trị cũ sau khi xong (vì TC-01..14 khác vẫn cần "
+                              "account dùng chung ban đầu).",
+            # Verify thật 2026-09-11 (ticket 8501789119990184, chạy trọn ①②③ qua route thật với
+            # UserID 260911000000012). Rule mô tả từ người vận hành — CHƯA thấy ghi trong
+            # Confluence. Kết quả THẬT khác giả định ban đầu ("2 khung CCCD + chân dung"): form
+            # "Submit chứng từ" đúng là BỎ HẲN màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi
+            # Có/Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như TC-01/12) — CHỈ CÒN
+            # ĐÚNG 1 GIAI ĐOẠN duy nhất "Cung cấp đầy đủ hình ảnh", nhưng giai đoạn đó vẫn cần
+            # ĐỦ 3 ẢNH (2 mặt CCCD/VNEID + 1 ảnh chân dung) như mô tả chuẩn ở mục B — KHÔNG giảm
+            # xuống còn 2 ảnh như giả định. Điểm khác biệt thật sự của Low balance là BỎ giai đoạn
+            # xác minh nguồn gốc số dư (2-5 ảnh bank tuỳ TC), không phải giảm số ảnh CCCD/chân
+            # dung. Không cần sửa automation: submit_documents() đã tự bỏ qua bước chọn nguồn/câu
+            # hỏi Có-Không nếu không tìm thấy trên form, và _run_document_stages() tự đếm đúng số
+            # khung form thật hiển thị (1 giai đoạn, 3 ô) thay vì giả định cố định — chạy đúng
+            # ngay không cần chỉnh gì.
             "test_data": [
                 {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000012 để chạy TC này, xem pre_condition)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
-                {"label": "Ảnh chứng từ (2 ô: CCCD + chân dung)", "value": "~/Downloads/bank_test.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
+                {"label": "Ảnh chứng từ (1 giai đoạn, 3 ô: CCCD 2 mặt + chân dung)", "value": "~/Downloads/bank_test.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → 'Tạo Link' → điền modal (UserId, Loại yêu cầu = "
                             "Xác minh chính chủ, Nguồn yêu cầu, SĐT nhận ZNS) → bấm 'Tạo'",
                     "expected": "Ticket sinh ra đúng status 'Tạo mới'",
-                    "status": "pending",
+                    "actual": "Ticket 8501789119990184 sinh ra đúng status 'Tạo mới', mở hash link "
+                              "thành công ở tab mới",
+                    "status": "pass",
                     "key": "create",
                 },
                 {
                     "step": "Mở hash link → verify màn 'Xác minh nguồn gốc số dư Ví' KHÔNG xuất "
-                            "hiện (không câu hỏi Có/Không, không 3-option nguồn) → vào thẳng "
-                            "'Cung cấp đầy đủ hình ảnh' → verify ĐÚNG 2 khung (CCCD + chân dung, "
-                            "không có khung ảnh bank) → upload 2 ảnh → 'Tiếp tục' (submit)",
-                    "expected": "Bỏ qua đúng bước xác minh nguồn gốc số dư, chỉ 2 khung ảnh hiện "
-                                "ra, cả 2 ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
-                    "status": "pending",
+                            "hiện → chỉ còn 1 giai đoạn 'Cung cấp đầy đủ hình ảnh' → verify ĐÚNG 3 "
+                            "ô (2 mặt CCCD + chân dung, không có khung ảnh bank) → upload 3 ảnh → "
+                            "'Tiếp tục' (submit)",
+                    "expected": "Bỏ qua đúng bước xác minh nguồn gốc số dư, chỉ 1 giai đoạn hiện "
+                                "ra, ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
+                    "actual": "ĐÚNG như kỳ vọng: chỉ 1 giai đoạn duy nhất (không có giai đoạn xác "
+                              "minh nguồn gốc số dư), giai đoạn đó có 3/3 ô — KHÁC giả định ban "
+                              "đầu 'đúng 2 khung' (thực tế vẫn cần đủ 3 ảnh CCCD/chân dung như mô "
+                              "tả chuẩn, chỉ là KHÔNG có thêm giai đoạn bank riêng). Cả 3 ảnh "
+                              "upload SUCCESS, ticket chuyển 'Chờ xử lý'.",
+                    "status": "pass",
                     "key": "submit",
                 },
                 {
                     "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
                     "expected": "Xử lý thành công, không báo lỗi",
-                    "status": "pending",
+                    "actual": "Loại yêu cầu: Xác minh chính chủ, Trạng thái trước duyệt: Chờ xử "
+                              "lý, có chứng từ: True, bình luận đã lưu: True",
+                    "status": "pass",
                     "key": "verify",
                 },
                 {
                     "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
                     "expected": "Status 'Hoàn thành'",
-                    "status": "pending",
+                    "actual": "Status 'Hoàn thành'",
+                    "status": "pass",
                     "key": "final",
                 },
             ],

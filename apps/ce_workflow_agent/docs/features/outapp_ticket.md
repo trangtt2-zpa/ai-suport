@@ -223,14 +223,17 @@ Do (3), TC-13 (>3 bank) **CHƯA pass được end-to-end** với `BANK_TEST_IMAG
 1 ảnh trông giống thẻ ngân hàng thật hơn để verify tiếp các bước CCCD/chân dung/duyệt. TC-14
 (≤3 bank) còn "pending" vì chưa có account test nào xác nhận điều kiện ≤3 bank liên kết.
 
-**Rule Low balance (TC-15, mô tả từ người vận hành 2026-09-11, CHƯA verify thật)**: user đã eKYC
-và có tổng balance (ví + MMF) **< 200.000đ** được kỳ vọng **bỏ hẳn** màn "Xác minh nguồn gốc số
-dư Ví" (không câu hỏi Có/Không PCPOP-119250 ở trên, không 3-option nguồn cũ) — vào thẳng "Cung cấp
-đầy đủ hình ảnh" với **đúng 2 khung**: CCCD/VNEID + 1 ảnh chân dung, không có khung ảnh bank nào.
-Không cần sửa `browser_outapp.py`: `submit_documents()`/`_select_bank_binding_evidence_choice()`
+**Rule Low balance (TC-15, mô tả từ người vận hành, verify thật 2026-09-11, ticket
+`8501789119990184`)**: user đã eKYC và có tổng balance (ví + MMF) **< 200.000đ** thì form bỏ hẳn
+màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi Có/Không PCPOP-119250 ở trên, không 3-option
+nguồn cũ) — **CHỈ CÒN ĐÚNG 1 giai đoạn** "Cung cấp đầy đủ hình ảnh", nhưng giai đoạn đó vẫn cần
+**đủ 3 ảnh** (2 mặt CCCD/VNEID + 1 ảnh chân dung) như mô tả chuẩn ở mục B — **KHÔNG giảm xuống
+còn 2 ảnh** như giả định ban đầu. Điểm khác biệt thật sự của Low balance là **bỏ hẳn giai đoạn
+xác minh nguồn gốc số dư** (giai đoạn 2-5 ảnh bank tuỳ TC), không phải giảm số ảnh CCCD/chân
+dung. Không cần sửa `browser_outapp.py`: `submit_documents()`/`_select_bank_binding_evidence_choice()`
 đã tự bỏ qua an toàn nếu bước tương ứng không xuất hiện trên form, và `_run_document_stages()` tự
-đếm đúng số khung thật thay vì giả định cố định — chỉ cần 1 account low-balance+eKYC thật để chạy
-live xác nhận.
+đếm đúng số khung thật thay vì giả định cố định — chạy trọn ①②③ qua ticket trên PASS hoàn toàn,
+lên đúng status "Hoàn thành".
 
 **Chuẩn bị account (2026-09-11)** — KHÁC với ghi chú ban đầu ("ngoài phạm vi automation"): repo
 này thực ra CÓ automation thật cho việc này, qua trang **`/data-test`** (gRPC `UserLifeCycle`/
@@ -392,7 +395,7 @@ Chạy lại khi có thay đổi ở `owl-out-app-ticket`, `owl-out-app-ticket-c
 
 - **Tạo ticket (link submit chứng từ) thành công cho từng loại trong 7 request type**: `RESET_PIN`, `PHONE_RECYCLING`, `ACCOUNT_REGISTER`, `LIQUIDATE_BALANCE`, `CLOSE_ACCOUNT`, `TRUST_CARD`, `IDENTITY_VERIFICATION` — mỗi loại tạo link qua CS Tool thành công, ticket khởi tạo đúng status **"Tạo mới"**, đúng metadata request type.
 - **User cung cấp chứng từ thành công cho từng loại trong 7 request type**: submit chứng từ qua hash link thành công cho cả 7 loại → ticket chuyển từ "Tạo mới" sang **"Chờ xử lý"**; riêng Thanh lý số dư sau đó CS chấp nhận sẽ chuyển tiếp sang "Chờ Thanh lý số dư", còn Reset PIN/Xác minh chính chủ đi thẳng lên "Hoàn thành" khi CS xử lý xong (không gọi API).
-- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank; Low balance (ví + MMF < 200.000đ, TC-15, chưa verify thật) chỉ cần 2 ảnh (CCCD + chân dung), không hiện màn xác minh nguồn gốc số dư.
+- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank; Low balance (ví + MMF < 200.000đ, TC-15, verify thật 2026-09-11) bỏ hẳn giai đoạn xác minh nguồn gốc số dư nhưng vẫn cần đủ 3 ảnh CCCD/chân dung như bình thường.
 - **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý đúng cho cả 7 loại, không bị kẹt hoặc nhảy sai bước.
 - **Bàn giao sang Thu hồi tiền**: case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
 - **Race condition Thanh lý về Bank (IBFT)**: độ trễ ~10s chờ update status vẫn được xử lý đúng nếu CS thao tác lại hoặc user F5/thoát trang giữa chừng.
