@@ -1548,6 +1548,14 @@ OUTAPP_TC_CONFIG = {
         # submit_documents() đã tự bỏ qua _select_bank_binding_evidence_choice()/bank_source_label
         # nếu không tìm thấy (xem docstring 2 hàm này), và _run_document_stages() tự đọc đúng số
         # khung form thật hiển thị — chạy đúng ngay không cần chỉnh gì.
+        # Verify lại lần 2 (2026-09-11, ticket 8351789122212671) riêng cho field "Thiết bị từng
+        # giao dịch hoặc đăng nhập" — dùng snapshot chụp NGAY TRƯỚC _run_document_stages() (xem
+        # browser_outapp.py::submit_documents(), _debug_outapp_before_upload.html/.png), KHÔNG
+        # phải _debug_outapp.html cũ (chụp SAU khi hết giai đoạn, dễ đọc nhầm màn xác nhận cuối
+        # thành màn upload — bài học từ lần đọc sai của TC-16). Kết quả: field này KHÔNG xuất
+        # hiện cho account đã eKYC — khác TC-16 (chưa eKYC) CÓ field này. Kết luận: field "Thiết
+        # bị..." gắn với điều kiện eKYC (chưa eKYC → có field), không phải Low balance/
+        # PCPOP-119250 thuần tuý.
         "request_type_label": "Xác minh chính chủ",
         "request_type_enum": "IDENTITY_VERIFICATION",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ nguyên mặc định — dự kiến sẽ tự bỏ qua (không tìm thấy) với user low-balance
@@ -1583,10 +1591,10 @@ OUTAPP_TC_CONFIG = {
         # Chromium lúc chạy, ĐÚNG như giả thuyết ban đầu), điền thành công "Iphone 18" qua
         # extra_fields. (Kết luận trước đó "field không xuất hiện" là SAI, dựa nhầm vào
         # _debug_outapp.html — file này chụp SAU KHI hết giai đoạn upload, tức màn xác nhận cuối,
-        # không phải màn upload còn field này — đã sửa lại comment/test_steps.) CHƯA xác nhận
-        # field này có xuất hiện cho TC-15 (đã eKYC) hay không, vì TC-15 không cấu hình
-        # extra_fields — nếu field có mặt ở đó mà không bắt buộc, vẫn submit được mà không ai
-        # điền/nhận ra.
+        # không phải màn upload còn field này — đã sửa lại comment/test_steps.) Verify lại TC-15
+        # (đã eKYC, snapshot đúng thời điểm — xem OUTAPP_TC_CONFIG["TC-15"]) xác nhận field này
+        # KHÔNG xuất hiện ở đó — kết luận: field "Thiết bị..." gắn với điều kiện eKYC (chưa eKYC
+        # → có field), không phải Low balance/PCPOP-119250 thuần tuý.
         "request_type_label": "Xác minh chính chủ",
         "request_type_enum": "IDENTITY_VERIFICATION",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ mặc định — tự bỏ qua (không tìm thấy), xác nhận thật 2026-09-11
@@ -3176,19 +3184,25 @@ REGRESSION_CASES = {
                               "OUTAPP_TICKET_TEST_USER_ID sang 260911000000012 trước khi bấm ①②③, "
                               "rồi đổi lại giá trị cũ sau khi xong (vì TC-01..14 khác vẫn cần "
                               "account dùng chung ban đầu).",
-            # Verify thật 2026-09-11 (ticket 8501789119990184, chạy trọn ①②③ qua route thật với
-            # UserID 260911000000012). Rule mô tả từ người vận hành — CHƯA thấy ghi trong
-            # Confluence. Kết quả THẬT khác giả định ban đầu ("2 khung CCCD + chân dung"): form
-            # "Submit chứng từ" đúng là BỎ HẲN màn "Xác minh nguồn gốc số dư Ví" (không câu hỏi
-            # Có/Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như TC-01/12) — CHỈ CÒN
-            # ĐÚNG 1 GIAI ĐOẠN duy nhất "Cung cấp đầy đủ hình ảnh", nhưng giai đoạn đó vẫn cần
-            # ĐỦ 3 ẢNH (2 mặt CCCD/VNEID + 1 ảnh chân dung) như mô tả chuẩn ở mục B — KHÔNG giảm
-            # xuống còn 2 ảnh như giả định. Điểm khác biệt thật sự của Low balance là BỎ giai đoạn
-            # xác minh nguồn gốc số dư (2-5 ảnh bank tuỳ TC), không phải giảm số ảnh CCCD/chân
-            # dung. Không cần sửa automation: submit_documents() đã tự bỏ qua bước chọn nguồn/câu
-            # hỏi Có-Không nếu không tìm thấy trên form, và _run_document_stages() tự đếm đúng số
-            # khung form thật hiển thị (1 giai đoạn, 3 ô) thay vì giả định cố định — chạy đúng
-            # ngay không cần chỉnh gì.
+            # Verify thật 2026-09-11 (ticket 8501789119990184, sau đó tạo lại ticket
+            # 8351789122212671 để verify riêng phần field "Thiết bị..." bằng snapshot ĐÚNG thời
+            # điểm — xem _debug_outapp_before_upload.html/.png, chụp NGAY TRƯỚC
+            # _run_document_stages(), khác _debug_outapp.html chụp SAU khi hết giai đoạn — chạy
+            # trọn ①②③ qua route thật với UserID 260911000000012). Rule mô tả từ người vận hành —
+            # CHƯA thấy ghi trong Confluence. Kết quả THẬT khác giả định ban đầu ("2 khung CCCD +
+            # chân dung"): form "Submit chứng từ" đúng là BỎ HẲN màn "Xác minh nguồn gốc số dư Ví"
+            # (không câu hỏi Có/Không PCPOP-119250 như TC-13/14, không 3-option nguồn cũ như
+            # TC-01/12) — CHỈ CÒN ĐÚNG 1 GIAI ĐOẠN duy nhất "Cung cấp đầy đủ hình ảnh", nhưng giai
+            # đoạn đó vẫn cần ĐỦ 3 ẢNH (2 mặt CCCD/VNEID + 1 ảnh chân dung) như mô tả chuẩn ở mục B
+            # — KHÔNG giảm xuống còn 2 ảnh như giả định. Điểm khác biệt thật sự của Low balance là
+            # BỎ giai đoạn xác minh nguồn gốc số dư (2-5 ảnh bank tuỳ TC), không phải giảm số ảnh
+            # CCCD/chân dung. XÁC NHẬN (snapshot trước upload, đối chiếu với TC-16): field "Thiết
+            # bị từng giao dịch hoặc đăng nhập" KHÔNG xuất hiện ở đây (khác TC-16 — chưa eKYC — CÓ
+            # field này) — vậy field đó gắn với điều kiện eKYC (chưa eKYC → có field), không phải
+            # Low balance/PCPOP-119250 thuần tuý. Không cần sửa automation: submit_documents() đã
+            # tự bỏ qua bước chọn nguồn/câu hỏi Có-Không nếu không tìm thấy trên form, và
+            # _run_document_stages() tự đếm đúng số khung form thật hiển thị (1 giai đoạn, 3 ô)
+            # thay vì giả định cố định — chạy đúng ngay không cần chỉnh gì.
             "test_data": [
                 {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000012 để chạy TC này, xem pre_condition)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
@@ -3201,23 +3215,26 @@ REGRESSION_CASES = {
                     "step": "Đăng nhập CS Tool → 'Tạo Link' → điền modal (UserId, Loại yêu cầu = "
                             "Xác minh chính chủ, Nguồn yêu cầu, SĐT nhận ZNS) → bấm 'Tạo'",
                     "expected": "Ticket sinh ra đúng status 'Tạo mới'",
-                    "actual": "Ticket 8501789119990184 sinh ra đúng status 'Tạo mới', mở hash link "
-                              "thành công ở tab mới",
+                    "actual": "Ticket 8351789122212671 sinh ra đúng status 'Tạo mới', mở hash "
+                              "link thành công ở tab mới",
                     "status": "pass",
                     "key": "create",
                 },
                 {
                     "step": "Mở hash link → verify màn 'Xác minh nguồn gốc số dư Ví' KHÔNG xuất "
                             "hiện → chỉ còn 1 giai đoạn 'Cung cấp đầy đủ hình ảnh' → verify ĐÚNG 3 "
-                            "ô (2 mặt CCCD + chân dung, không có khung ảnh bank) → upload 3 ảnh → "
-                            "'Tiếp tục' (submit)",
+                            "ô (2 mặt CCCD + chân dung, KHÔNG có khung ảnh bank, KHÔNG có field "
+                            "'Thiết bị từng giao dịch hoặc đăng nhập') → upload 3 ảnh → 'Tiếp tục' "
+                            "(submit)",
                     "expected": "Bỏ qua đúng bước xác minh nguồn gốc số dư, chỉ 1 giai đoạn hiện "
-                                "ra, ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
+                                "ra với đúng 3 ô, không field phụ, ảnh upload SUCCESS, ticket "
+                                "chuyển 'Chờ xử lý'",
                     "actual": "ĐÚNG như kỳ vọng: chỉ 1 giai đoạn duy nhất (không có giai đoạn xác "
-                              "minh nguồn gốc số dư), giai đoạn đó có 3/3 ô — KHÁC giả định ban "
-                              "đầu 'đúng 2 khung' (thực tế vẫn cần đủ 3 ảnh CCCD/chân dung như mô "
-                              "tả chuẩn, chỉ là KHÔNG có thêm giai đoạn bank riêng). Cả 3 ảnh "
-                              "upload SUCCESS, ticket chuyển 'Chờ xử lý'.",
+                              "minh nguồn gốc số dư), giai đoạn đó có 3/3 ô, KHÔNG có field "
+                              "'Thiết bị...' (xác nhận qua snapshot chụp NGAY TRƯỚC lúc upload —"
+                              " xem _debug_outapp_before_upload.png, chỉ có 3 nút 'Chọn hình' + "
+                              "'Tiếp tục', không có input text nào) — khác TC-16 (chưa eKYC) CÓ "
+                              "field này. Cả 3 ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'.",
                     "status": "pass",
                     "key": "submit",
                 },

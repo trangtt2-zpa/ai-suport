@@ -233,7 +233,11 @@ xác minh nguồn gốc số dư** (giai đoạn 2-5 ảnh bank tuỳ TC), khôn
 dung. Không cần sửa `browser_outapp.py`: `submit_documents()`/`_select_bank_binding_evidence_choice()`
 đã tự bỏ qua an toàn nếu bước tương ứng không xuất hiện trên form, và `_run_document_stages()` tự
 đếm đúng số khung thật thay vì giả định cố định — chạy trọn ①②③ qua ticket trên PASS hoàn toàn,
-lên đúng status "Hoàn thành".
+lên đúng status "Hoàn thành". Verify lại lần 2 (ticket `8351789122212671`) riêng cho field "Thiết
+bị từng giao dịch hoặc đăng nhập" bằng snapshot chụp NGAY TRƯỚC lúc upload
+(`_debug_outapp_before_upload.html`/`.png` trong `browser_outapp.py::submit_documents()`, khác
+`_debug_outapp.html` cũ vốn chụp SAU khi hết giai đoạn — dễ đọc nhầm màn xác nhận cuối thành màn
+upload, xem TC-16 bên dưới): field này **KHÔNG** xuất hiện cho account đã eKYC.
 
 **Chuẩn bị account (2026-09-11)** — KHÁC với ghi chú ban đầu ("ngoài phạm vi automation"): repo
 này thực ra CÓ automation thật cho việc này, qua trang **`/data-test`** (gRPC `UserLifeCycle`/
@@ -267,9 +271,11 @@ sát trực tiếp cửa sổ Chromium lúc chạy, ĐÚNG như giả thuyết b
 qua `extra_fields`. (Kết luận trước đó ghi ở đây — "field không xuất hiện" — là SAI, dựa nhầm vào
 `_debug_outapp.html` chụp SAU KHI hết giai đoạn upload, tức màn xác nhận cuối "Bổ sung thông tin
 thành công", không phải màn upload lúc field này còn hiện; `slots_found`/`slots_set` cũng chỉ đếm
-`input[type=file]`, không phản ánh field text này.) CHƯA xác nhận field này có xuất hiện cho
-TC-15 (đã eKYC) hay không — TC-15 không cấu hình `extra_fields` nên nếu field có mặt mà không bắt
-buộc, vẫn submit được mà không ai nhận ra.
+`input[type=file]`, không phản ánh field text này.) Verify lại TC-15 (đã eKYC) bằng snapshot đúng
+thời điểm xác nhận field này **KHÔNG** xuất hiện ở đó (xem mục trên) — **kết luận cuối**: field
+"Thiết bị từng giao dịch hoặc đăng nhập" gắn với điều kiện **eKYC** (chưa eKYC → có field, đã
+eKYC → không có), không phải Low balance hay nhánh PCPOP-119250 (bank liên kết) như 2 giả thuyết
+trước đó.
 
 Cũng đã sửa 1 bug liên quan trong `_run_document_stages()`: routing cũ coi HỄ trang có section
 "Hình ảnh thẻ/tài khoản ngân hàng đang liên kết" là rẽ sang luồng 2-bước riêng của Trust Thẻ
@@ -407,7 +413,7 @@ Chạy lại khi có thay đổi ở `owl-out-app-ticket`, `owl-out-app-ticket-c
 
 - **Tạo ticket (link submit chứng từ) thành công cho từng loại trong 7 request type**: `RESET_PIN`, `PHONE_RECYCLING`, `ACCOUNT_REGISTER`, `LIQUIDATE_BALANCE`, `CLOSE_ACCOUNT`, `TRUST_CARD`, `IDENTITY_VERIFICATION` — mỗi loại tạo link qua CS Tool thành công, ticket khởi tạo đúng status **"Tạo mới"**, đúng metadata request type.
 - **User cung cấp chứng từ thành công cho từng loại trong 7 request type**: submit chứng từ qua hash link thành công cho cả 7 loại → ticket chuyển từ "Tạo mới" sang **"Chờ xử lý"**; riêng Thanh lý số dư sau đó CS chấp nhận sẽ chuyển tiếp sang "Chờ Thanh lý số dư", còn Reset PIN/Xác minh chính chủ đi thẳng lên "Hoàn thành" khi CS xử lý xong (không gọi API).
-- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15/16)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank + field "Thiết bị từng giao dịch hoặc đăng nhập"; Low balance (ví + MMF < 200.000đ, TC-15 đã eKYC và TC-16 chưa eKYC, cả 2 verify thật 2026-09-11) đều bỏ hẳn giai đoạn xác minh nguồn gốc số dư nhưng vẫn cần đủ 3 ảnh CCCD/chân dung như bình thường — TC-16 (chưa eKYC) xác nhận CÓ thêm field Thiết bị; TC-15 (đã eKYC) chưa xác nhận field này có xuất hiện hay không.
+- **Số chứng từ cần submit theo điều kiện user (Xác minh chính chủ, TC-01/12/13/14/15/16)**: đúng số khung ảnh hiển thị theo điều kiện thật — có bank liên kết ≤3/>3 (PCPOP-119250) vẫn cần thêm ảnh bank; Low balance (ví + MMF < 200.000đ, TC-15 đã eKYC và TC-16 chưa eKYC, cả 2 verify thật 2026-09-11) đều bỏ hẳn giai đoạn xác minh nguồn gốc số dư nhưng vẫn cần đủ 3 ảnh CCCD/chân dung như bình thường; field "Thiết bị từng giao dịch hoặc đăng nhập" gắn với điều kiện eKYC (chưa eKYC → có field — TC-16; đã eKYC → không có — TC-15), không liên quan tới Low balance hay bank liên kết.
 - **Kiểm tra trạng thái ticket**: ticket chuyển qua trạng thái chờ xử lý đúng cho cả 7 loại, không bị kẹt hoặc nhảy sai bước.
 - **Bàn giao sang Thu hồi tiền**: case "Thanh lý về Ví mới / Từ bỏ số dư" vẫn tự tạo đúng 1 link Thu hồi, UserID/số tiền vẫn khớp đúng giữa 2 ticket — đây là điểm nối trực tiếp với [[money_recovery]], cần test lại cả 2 chiều nếu 1 trong 2 đổi luồng.
 - **Race condition Thanh lý về Bank (IBFT)**: độ trễ ~10s chờ update status vẫn được xử lý đúng nếu CS thao tác lại hoặc user F5/thoát trang giữa chừng.

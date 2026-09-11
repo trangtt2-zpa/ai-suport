@@ -782,6 +782,19 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch s�
             except Exception:
                 pass  # loại request type này có thể không có bước chọn nguồn — không chặn luồng
 
+        # Chụp lại màn "Cung cấp đầy đủ hình ảnh" TRƯỚC KHI upload — khác _debug_outapp.html bên
+        # dưới (chụp SAU khi hết giai đoạn, có thể đã qua màn xác nhận cuối). Cần snapshot này để
+        # biết chính xác field nào (vd "Thiết bị từng giao dịch hoặc đăng nhập") thực sự có trên
+        # form TẠI THỜI ĐIỂM upload, không suy luận qua slots_found/slots_set (chỉ đếm
+        # input[type=file], không phản ánh field text) — bài học từ lần đọc sai debug_outapp.html
+        # của TC-16 (2026-09-11).
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_outapp_before_upload.png"), full_page=True)
+            (debug_dir / "_debug_outapp_before_upload.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+
         results["stages"] = await _run_document_stages(page, extra_fields=extra_fields)
         # Luôn chụp lại trang submit ngay sau khi hết giai đoạn upload (0 file input nữa) — có
         # thể trang vẫn CHƯA thực sự xong (vd. Thanh lý số dư còn 1 bước chọn phương án Bank/
