@@ -120,14 +120,18 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
     để app.py đối chiếu với `search_value` (giao dịch tra bằng RefTransID=X thì TransID hiển thị
     trong Detail cũng phải = X, xác nhận 2026-09-11).
 
-    Đính chính 2026-09-11 (verify sống lần 1 — kết quả ban đầu là `detail_trans_id=None` vì đoán
-    sai cấu trúc modal là antd Descriptions): modal thật hiển thị 1 bảng HTML thường
-    (`<table><tbody><tr><td>`), MỖI `<tr>` chỉ có ĐÚNG 1 `<td>` chứa cả label lẫn value dạng
-    "Label: Value" (VD "TransID: 260907000000662"), KHÔNG phải cấu trúc antd Descriptions
-    (`.ant-descriptions-item-container`) như
-    `browser_userquery.py._read_all_description_fields()` — xác nhận qua XPath thật
-    `/html/body/div[7]/.../table/tbody/tr[6]/td`. Đọc bằng cách duyệt từng `<td>`, tách theo dấu
-    ":" ĐẦU TIÊN để lấy label/value, so khớp label (không phân biệt hoa/thường) với "transid".
+    Đính chính 2026-09-11, lần 2 (verify sống lần 1 trả về `detail_trans_id=None`; đính chính lần
+    1 — đoán "1 <td> gộp label+value dạng Label: Value" — CŨNG SAI, xác nhận qua
+    `outerHTML` thật của cả modal): modal thật LÀ antd Descriptions (`.ant-descriptions-bordered`
+    trong `.ant-modal-content` > `.ant-modal-body`), nhưng KHÔNG có div bọc
+    `.ant-descriptions-item-container` như `browser_userquery.py._read_all_description_fields()`
+    giả định — mỗi field là 1 `<tr class="ant-descriptions-row">` chứa `<th
+    class="ant-descriptions-item-label">` (label, chữ thường VD "transid") và `<td
+    class="ant-descriptions-item-content">` (value) làm 2 Ô SIBLING ngay trong `<tr>` đó, không
+    cần tìm container cha. Đọc bằng cách duyệt từng `tr.ant-descriptions-row`, lấy label/value
+    trực tiếp từ 2 con của nó. Nút đóng modal thật là icon "X" (`.ant-modal-close`) — nút "OK" có
+    tồn tại trong DOM nhưng bị ẩn (`style="display:none"`), click vào đó sẽ treo/lỗi, nên KHÔNG
+    dùng `get_by_role("button", name="OK")` để đóng.
 
     "Loại thông tin" không có id ổn định trên DOM thật (antd sinh id tự động `rc_select_N`, đổi
     theo số Select đã mount trước đó trên trang) — click qua `.ant-form-item-row` chứa đúng
@@ -202,23 +206,26 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
                 modal = page.locator(".ant-modal:visible")
                 await modal.wait_for(state="visible", timeout=8000)
                 await page.wait_for_timeout(300)
-                # Modal là 1 bảng HTML thường (<table><tbody><tr><td>), mỗi <tr> chỉ có 1 <td>
-                # chứa cả label lẫn value dạng "Label: Value" — verify sống 2026-09-11 (xem
-                # docstring hàm này). Tách theo dấu ":" ĐẦU TIÊN (partition, không phải split)
-                # để value vẫn giữ nguyên nếu tự nó chứa dấu ":".
-                detail_cells = modal.locator("table tbody tr td")
-                detail_cell_count = await detail_cells.count()
-                for i in range(detail_cell_count):
-                    cell_text = (await detail_cells.nth(i).inner_text()).strip()
-                    label, sep, value = cell_text.partition(":")
-                    if sep and label.strip().lower() == "transid":
-                        detail_trans_id = value.strip()
+                # Modal là antd Descriptions — mỗi field là 1 <tr class="ant-descriptions-row">
+                # chứa <th class="ant-descriptions-item-label"> (label) và
+                # <td class="ant-descriptions-item-content"> (value) làm 2 ô sibling ngay trong
+                # <tr> đó (verify sống 2026-09-11 lần 2, xem docstring hàm này).
+                detail_rows = modal.locator("tr.ant-descriptions-row")
+                detail_row_count = await detail_rows.count()
+                for i in range(detail_row_count):
+                    row = detail_rows.nth(i)
+                    label_el = row.locator(".ant-descriptions-item-label")
+                    if await label_el.count() == 0:
+                        continue
+                    label = (await label_el.inner_text()).strip()
+                    if label.lower() == "transid":
+                        detail_trans_id = (
+                            await row.locator(".ant-descriptions-item-content").inner_text()
+                        ).strip()
                         break
-                close_button = modal.get_by_role("button", name="OK", exact=True)
-                if await close_button.count():
-                    await close_button.first.click()
-                else:
-                    await modal.locator(".ant-modal-close").click()
+                # Nút "OK" tồn tại trong DOM nhưng bị ẩn (display:none) — dùng icon "X"
+                # (.ant-modal-close), luôn hiển thị, để đóng modal.
+                await modal.locator(".ant-modal-close").click()
                 await page.wait_for_timeout(200)
 
         await _session.save_state()

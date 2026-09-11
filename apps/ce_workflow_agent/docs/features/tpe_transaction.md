@@ -129,13 +129,17 @@ tương lai.
 chiếu với chính RefTransID đã search (`260907000000662`) — 2 giá trị này phải khớp nhau
 (`search_transactions()`'s `verify_ref_detail` param, `browser_tpe.py`).
 
-**Đính chính sau lần verify sống đầu tiên (2026-09-11)**: giả định ban đầu modal dùng antd
-Descriptions (đọc theo class `ant-descriptions-item-container`) là **SAI** — kết quả thật lần
-đầu trả về `detail_trans_id=None` vì modal thật không có cấu trúc này. Đã xác nhận lại: modal
-hiển thị 1 bảng HTML thường (`<table><tbody><tr><td>`), mỗi `<tr>` chỉ có 1 `<td>` chứa cả label
-lẫn value dạng "TransID: 260907000000662" (label+value chung 1 ô, cách nhau bởi dấu `:`) — đã
-sửa `search_transactions()` để đọc đúng cấu trúc này (duyệt từng `<td>`, tách theo dấu `:` đầu
-tiên). **Vẫn cần chạy lại thật 1 lần nữa để xác nhận bản sửa này đọc đúng.**
+**Đính chính sau 2 lần verify sống (2026-09-11)**: giả định lần 1 (antd Descriptions, đọc theo
+class `ant-descriptions-item-container`) và giả định lần 2 ("1 `<td>` gộp chung label+value dạng
+'TransID: 260907000000662'") đều **SAI** — cả 2 lần đều trả về `detail_trans_id=None`. Đã đọc
+`outerHTML` thật của cả modal (`.ant-modal-content`) để xác nhận cấu trúc chính xác: modal LÀ
+antd Descriptions, nhưng label/value là 2 ô SIBLING `<th class="ant-descriptions-item-label">`/
+`<td class="ant-descriptions-item-content">` ngay trong cùng 1 `<tr class="ant-descriptions-row">`
+— không có div bọc `.ant-descriptions-item-container`, và label/value KHÔNG gộp chung 1 ô. Cũng
+phát hiện thêm: nút "OK" của modal tồn tại trong DOM nhưng bị ẩn (`style="display:none"`), phải
+đóng modal bằng icon "X" (`.ant-modal-close`) thay vì tìm nút OK/Cancel theo text. Modal có thêm
+1 nút toggle "JSON" (chưa dùng — automation chỉ đọc view Descriptions mặc định). Đã sửa
+`search_transactions()` theo đúng cấu trúc này — **vẫn cần chạy lại thật 1 lần nữa để xác nhận.**
 
 **Phone (Cổng)/Email (Cổng) đã bỏ khỏi checklist tự động** (2026-09-10, không cần dùng) — 2 loại
 thông tin này không khớp cột nào có sẵn trong bảng kết quả đã thấy, chưa tìm được cách lấy giá
