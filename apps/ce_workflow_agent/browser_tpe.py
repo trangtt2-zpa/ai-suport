@@ -7,7 +7,11 @@ tên "tpe") — không tự launch Chromium/context riêng nữa."""
 
 import asyncio
 import os
+import tempfile
 from pathlib import Path
+
+import openpyxl
+import pdfplumber
 
 import browser_shared_session as shared_session
 import browser_trace
@@ -177,5 +181,173 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
         except Exception:
             pass
         raise BrowserTpeError(f"Lỗi khi tra cứu giao dịch qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+async def _tpe_search_ui_data(page, user_id):
+    """Shared inline search step for both export functions below — always searches by
+    info_type="UserID" (export TCs don't need the info_type flexibility search_transactions()
+    has), and returns the same shape of UI data (total_rows/headers/first_row) that
+    search_transactions() extracts, so app.py's step-builders can reuse _tpe_find_cell() on it
+    identically to how the lookup TCs already do."""
+    await _ensure_logged_in(page)
+
+    row = page.locator(".ant-row.ant-form-item-row", has_text="Loại thông tin")
+    await row.locator(".ant-select-selector").click(force=True)
+    await page.wait_for_timeout(400)
+    option = page.locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+        has_text="UserID",
+    ).first
+    await option.wait_for(state="visible", timeout=10000)
+    await option.click(force=True)
+    await page.wait_for_timeout(200)
+
+    await page.locator('[id="infoValues"]').fill(str(user_id))
+    await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
+
+    result_rows = page.locator(".ant-table-tbody tr.ant-table-row")
+    try:
+        await result_rows.first.wait_for(state="visible", timeout=15000)
+    except Exception:
+        raise BrowserTpeError(
+            f"Không tìm thấy giao dịch nào cho UserID={user_id!r} — kiểm tra lại UserID hoặc "
+            "khoảng thời gian filter mặc định."
+        )
+    await page.wait_for_timeout(500)
+
+    total_rows = await result_rows.count()
+    first_row_cells = await result_rows.first.locator("td").all_inner_texts()
+    header_cells = await page.locator(".ant-table-thead th.ant-table-cell").all_inner_texts()
+    return total_rows, header_cells, first_row_cells
+
+
+async def search_and_export_excel(user_id):
+    """Tra cứu theo UserID (info_type cố định "UserID", xem _tpe_search_ui_data()), bấm 'Xuất
+    Excel', tải file, đọc lại bằng openpyxl, trả về cả dữ liệu UI và dữ liệu file để app.py đối
+    chiếu (_tpe_excel_export_steps()). CHƯA verify sống — tên nút "Xuất Excel" và định dạng file
+    .xlsx là GIẢ ĐỊNH theo quy ước đặt tên đã thấy ở nơi khác trong CS Tool, cần xác nhận lại khi
+    chạy thật lần đầu (xem Global Constraints trong plan)."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_search_and_export():
+        ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id)
+
+        export_btn = page.get_by_role("button", name="Xuất Excel", exact=True)
+        async with page.expect_download() as download_info:
+            await export_btn.click()
+        download = await download_info.value
+        export_path = Path(tempfile.gettempdir()) / f"tpe_export_{os.getpid()}.xlsx"
+        await download.save_as(str(export_path))
+        export_file_size = export_path.stat().st_size
+
+        wb = openpyxl.load_workbook(str(export_path))
+        ws = wb.active
+        file_headers = [str(c.value) if c.value is not None else "" for c in ws[1]]
+        file_data_rows = list(ws.iter_rows(min_row=2, values_only=True))
+        file_first_row = (
+            [str(v) if v is not None else "" for v in file_data_rows[0]] if file_data_rows else []
+        )
+
+        await _session.save_state()
+        return {
+            "ui_total_rows": ui_total_rows, "ui_headers": ui_headers, "ui_first_row": ui_first_row,
+            "file_total_rows": len(file_data_rows), "file_headers": file_headers,
+            "file_first_row": file_first_row, "export_file_size": export_file_size,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="tpe-search_and_export_excel",
+            debug_path=Path(__file__).resolve().parent / "_debug_tpe_export_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search_and_export(), timeout=SEARCH_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_tpe.png"), full_page=True)
+            (debug_dir / "_debug_tpe.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserTpeError(
+            f"Timeout sau {SEARCH_TIMEOUT_S}s khi xuất Excel — cửa sổ Chromium có thể đang bị "
+            "che/mất focus khiến action bị treo. Kiểm tra cửa sổ trực tiếp."
+        ) from e
+    except BrowserTpeError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_tpe.png"), full_page=True)
+            (debug_dir / "_debug_tpe.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserTpeError(f"Lỗi khi xuất Excel qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+async def search_and_export_pdf(user_id):
+    """Giống search_and_export_excel() nhưng bấm 'Xuất PDF', đọc lại bằng pdfplumber. KHÔNG
+    assume PDF có cấu trúc bảng ổn định để trích cell theo vị trí — chỉ trích TOÀN BỘ text các
+    trang, verify bằng substring match (xem _tpe_pdf_export_steps() ở app.py). Nếu
+    page.extract_table() trả về 1 bảng thật, file_total_rows = số dòng bảng trừ 1 dòng header;
+    nếu không trích được bảng nào, file_total_rows = None và app.py bỏ qua so sánh số dòng cho
+    nhánh PDF. CHƯA verify sống — xem docstring search_and_export_excel() cho lưu ý tương tự."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do_search_and_export():
+        ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id)
+
+        export_btn = page.get_by_role("button", name="Xuất PDF", exact=True)
+        async with page.expect_download() as download_info:
+            await export_btn.click()
+        download = await download_info.value
+        export_path = Path(tempfile.gettempdir()) / f"tpe_export_{os.getpid()}.pdf"
+        await download.save_as(str(export_path))
+        export_file_size = export_path.stat().st_size
+
+        with pdfplumber.open(str(export_path)) as pdf:
+            full_text = "\n".join(p.extract_text() or "" for p in pdf.pages)
+            table = pdf.pages[0].extract_table() if pdf.pages else None
+        file_total_rows = (len(table) - 1) if table else None
+
+        await _session.save_state()
+        return {
+            "ui_total_rows": ui_total_rows, "ui_headers": ui_headers, "ui_first_row": ui_first_row,
+            "file_total_rows": file_total_rows, "file_text": full_text,
+            "export_file_size": export_file_size,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="tpe-search_and_export_pdf",
+            debug_path=Path(__file__).resolve().parent / "_debug_tpe_export_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_search_and_export(), timeout=SEARCH_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_tpe.png"), full_page=True)
+            (debug_dir / "_debug_tpe.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserTpeError(
+            f"Timeout sau {SEARCH_TIMEOUT_S}s khi xuất PDF — cửa sổ Chromium có thể đang bị "
+            "che/mất focus khiến action bị treo. Kiểm tra cửa sổ trực tiếp."
+        ) from e
+    except BrowserTpeError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_tpe.png"), full_page=True)
+            (debug_dir / "_debug_tpe.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserTpeError(f"Lỗi khi xuất PDF qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()
