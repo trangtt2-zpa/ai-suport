@@ -7159,9 +7159,66 @@ def _tpe_lookup_steps(result, include_login):
     return steps
 
 
+def _tpe_excel_export_steps(result):
+    ui_rows = result.get("ui_total_rows") or 0
+    file_rows = result.get("file_total_rows")
+    file_size = result.get("export_file_size") or 0
+    ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
+    file_userid = _tpe_find_cell(result.get("file_headers") or [], result.get("file_first_row") or [], "userid")
+    ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
+    file_status = _tpe_find_cell(result.get("file_headers") or [], result.get("file_first_row") or [], "trạng thái")
+    row_match = (file_rows == ui_rows) and str(ui_userid) == str(file_userid) and str(ui_status) == str(file_status)
+    return {
+        "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
+        "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File Excel tải về {file_size} bytes"},
+        "verify_match": {
+            "status": "pass" if row_match else "fail",
+            "actual": f"Số dòng UI={ui_rows}/file={file_rows}, UserID UI={ui_userid}/file={file_userid}, "
+                      f"Trạng thái UI={ui_status}/file={file_status}",
+        },
+    }
+
+
+def _tpe_pdf_export_steps(result):
+    ui_rows = result.get("ui_total_rows") or 0
+    file_size = result.get("export_file_size") or 0
+    file_text = result.get("file_text") or ""
+    ui_userid = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "userid")
+    ui_status = _tpe_find_cell(result.get("ui_headers") or [], result.get("ui_first_row") or [], "trạng thái")
+    userid_found = str(ui_userid) in file_text if ui_userid else False
+    status_found = str(ui_status) in file_text if ui_status else False
+    file_rows = result.get("file_total_rows")
+    row_note = f"{file_rows}" if file_rows is not None else "không trích được bảng, bỏ qua so sánh số dòng"
+    return {
+        "search": {"status": "pass" if ui_rows > 0 else "fail", "actual": f"UI trả về {ui_rows} dòng giao dịch"},
+        "export": {"status": "pass" if file_size > 0 else "fail", "actual": f"File PDF tải về {file_size} bytes"},
+        "verify_match": {
+            "status": "pass" if (userid_found and status_found) else "fail",
+            "actual": f"Số dòng UI={ui_rows}/file={row_note}; UserID '{ui_userid}' "
+                      f"{'có' if userid_found else 'KHÔNG'} xuất hiện trong PDF; Trạng thái '{ui_status}' "
+                      f"{'có' if status_found else 'KHÔNG'} xuất hiện trong PDF",
+        },
+    }
+
+
 # ── TPE - Thông tin giao dịch — cùng pattern "run" 1 hành động, hành động ĐỌC thuần như User Query.
 @app.post("/features/tpe-transaction/regression/{tc_id}/run")
 async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require_login)):
+    if tc_id in TPE_EXPORT_TC_CONFIG:
+        export_values = _resolve_override_values("tpe-transaction", tc_id)
+        export_user_id = export_values.get("user_id") or _require_test_user_id()
+        export_format = TPE_EXPORT_TC_CONFIG[tc_id]
+        try:
+            if export_format == "pdf":
+                result = await btpesvc.search_and_export_pdf(export_user_id)
+                result["steps"] = _tpe_pdf_export_steps(result)
+            else:
+                result = await btpesvc.search_and_export_excel(export_user_id)
+                result["steps"] = _tpe_excel_export_steps(result)
+        except btpesvc.BrowserTpeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return result
+
     cfg = TPE_TC_CONFIG.get(tc_id)
     if cfg is None:
         raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")

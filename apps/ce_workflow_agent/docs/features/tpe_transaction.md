@@ -169,6 +169,12 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
 - **Endpoint public cho chatbot** (`/chat-assistant/trans-log/{info_type}/{info_values}/search:read`): vẫn **không yêu cầu Bearer token** như thiết kế, nhưng verify không vô tình trả thêm field nhạy cảm mới khi có thay đổi ở response chung với endpoint có auth.
 - **Risk/Fraud**: gửi fraud log lên Helios + ghi note Freshdesk (`fraud-freshdesk:create`) vẫn hoạt động đúng; tra kết quả điều tra (`investigate:read`) vẫn trả đúng trạng thái.
 - **Đối chiếu với Transaction History** (domain User, TiDB): dữ liệu vẫn nhất quán giữa 2 nguồn khi cùng hiển thị 1 giao dịch — kiểm tra lại nếu có thay đổi ở tầng đồng bộ dữ liệu.
+- **Xuất file (TC-10/TC-11)**: TC-10 xuất PDF, TC-11 xuất Excel — verify số dòng và dữ liệu dòng
+  đầu (UserID, Trạng thái) khớp giữa UI và file đã xuất. So sánh Excel là exact-match (đọc cấu
+  trúc bảng thật qua openpyxl); so sánh PDF là substring-match (kiểm tra giá trị UI có xuất hiện
+  trong text trích từ PDF hay không, khoan dung hơn vì PDF có thể không phải bảng thật) — **CHƯA
+  verify sống**, cần chạy thật 1 lần trước khi tin tưởng kết quả (xem ghi chú trong
+  `browser_tpe.py`'s `search_and_export_pdf()`/`search_and_export_excel()`).
 
 # Nguồn tài liệu
 
