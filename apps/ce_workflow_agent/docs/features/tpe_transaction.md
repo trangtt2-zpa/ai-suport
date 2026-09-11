@@ -115,6 +115,13 @@ lệ là **SAI**, đã xác nhận lại giao dịch này CÓ RefTransID hợp l
 AppTransID/AppUser/Description (đối chiếu cột tương ứng của giao dịch TC-05, giống cách TC-02
 lấy TransID từ TC-01).
 
+**TC-06 cần chọn đúng khoảng thời gian filter (2026-09-11)**: giao dịch RefTransID `260907000000662`
+thực hiện đúng ngày **07/09/2026** — filter thời gian mặc định của trang KHÔNG phủ đúng ngày này,
+search sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước chọn ngày filter = 07/09/2026 - 07/09/2026
+(dù `search_value` đúng). Automation (`search_transactions()`'s `date_from`/`date_to` params,
+xem `browser_tpe.py`) đã được sửa để tự chọn đúng khoảng thời gian này khi chạy TC-06 — **CHƯA
+verify sống** cách chọn ngày trên picker thật, cần chạy thật 1 lần để xác nhận.
+
 **Phone (Cổng)/Email (Cổng) đã bỏ khỏi checklist tự động** (2026-09-10, không cần dùng) — 2 loại
 thông tin này không khớp cột nào có sẵn trong bảng kết quả đã thấy, chưa tìm được cách lấy giá
 trị test. Vẫn là 2 option thật trên dropdown "Loại thông tin", QC có thể tự test tay nếu cần.

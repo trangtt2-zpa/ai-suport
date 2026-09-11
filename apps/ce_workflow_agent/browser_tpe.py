@@ -97,13 +97,22 @@ async def _ensure_logged_in(page):
     )
 
 
-async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None):
+async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None,
+                               date_from=None, date_to=None):
     """Mở/điều khiển cửa sổ thật, tra cứu log giao dịch theo `info_type` (mặc định UserID), trả
     về tổng số dòng kết quả + dữ liệu dòng đầu tiên.
 
     `search_value` (mặc định = `user_id` nếu không truyền): giá trị THẬT điền vào ô tra cứu —
     tách riêng khỏi `user_id` để hỗ trợ tra theo field KHÁC UserID (VD "TransID") mà vẫn verify
     được kết quả đúng thuộc `user_id` nào (đối chiếu cột UserID của dòng kết quả).
+
+    `date_from`/`date_to` (tuỳ chọn, định dạng ISO "YYYY-MM-DD", truyền cả 2 hoặc không truyền
+    gì): chọn khoảng thời gian filter TRƯỚC khi bấm 'Tìm kiếm'. Cần thiết cho các giao dịch mà
+    filter thời gian mặc định của trang KHÔNG phủ đúng ngày giao dịch thật xảy ra — search sẽ ra
+    "không tìm thấy giao dịch" dù `search_value` đúng nếu bỏ qua bước này (xem TC-06 trong
+    TPE_TC_CONFIG, app.py — xác nhận 2026-09-11 cần filter đúng ngày giao dịch thật). CHƯA verify
+    sống cách chọn ngày trên picker thật — xem ghi chú "CHƯA verify sống" ngay trong
+    `_do_search()` bên dưới.
 
     "Loại thông tin" không có id ổn định trên DOM thật (antd sinh id tự động `rc_select_N`, đổi
     theo số Select đã mount trước đó trên trang) — click qua `.ant-form-item-row` chứa đúng
@@ -126,6 +135,29 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
         await option.wait_for(state="visible", timeout=10000)
         await option.click(force=True)
         await page.wait_for_timeout(200)
+
+        if date_from and date_to:
+            # CHƯA verify sống — giả định theo quy ước antd RangePicker chuẩn (label field
+            # "Thời gian", xác nhận qua người vận hành 2026-09-11): click vào field "Thời gian"
+            # để mở popup lịch, rồi bấm 2 lần vào cell có title="{date_from}"/"{date_to}" (title
+            # antd luôn ở định dạng ISO YYYY-MM-DD dù text hiển thị theo locale khác — đây là
+            # chỗ DUY NHẤT trong hàm này chưa được xác nhận qua chạy thật). Người vận hành xác
+            # nhận đây là 1 ô range picker (từ ngày - đến ngày) cần bấm chọn ô ngày trên lịch,
+            # KHÔNG gõ trực tiếp được vào input. Nếu locator/class thật khác giả định này, cần dò
+            # lại DOM sống (xem skill automating-antd-apps) và sửa lại.
+            time_row = page.locator(".ant-row.ant-form-item-row", has_text="Thời gian")
+            await time_row.locator(".ant-picker").click(force=True)
+            await page.wait_for_timeout(300)
+            from_cell = page.locator(
+                f'td.ant-picker-cell[title="{date_from}"] .ant-picker-cell-inner'
+            ).first
+            await from_cell.click(force=True)
+            await page.wait_for_timeout(200)
+            to_cell = page.locator(
+                f'td.ant-picker-cell[title="{date_to}"] .ant-picker-cell-inner'
+            ).first
+            await to_cell.click(force=True)
+            await page.wait_for_timeout(200)
 
         await page.locator('[id="infoValues"]').fill(str(search_value))
         await page.get_by_role("button", name="Tìm kiếm", exact=True).click()

@@ -1754,7 +1754,12 @@ TPE_TC_CONFIG = {
     "TC-03": {"info_type": "AppUser", "search_value": "demo"},
     "TC-04": {"info_type": "AppTransID", "search_value": "260818_123020_1787025705980"},
     "TC-05": {"info_type": "Phone number", "search_value": "0332154460"},
-    "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662"},
+    # date_from/date_to (2026-09-11, người vận hành xác nhận): giao dịch RefTransID này thực
+    # hiện đúng ngày 07/09/2026 — filter thời gian mặc định của trang KHÔNG phủ đúng ngày này,
+    # search sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước chọn ngày (xem
+    # search_transactions()'s date_from/date_to trong browser_tpe.py).
+    "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662",
+              "date_from": "2026-09-07", "date_to": "2026-09-07"},
     "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
 }
 
@@ -5005,12 +5010,19 @@ REGRESSION_CASES = {
             # có RefTransID hợp lệ — SAI, đã xác nhận lại giao dịch này CÓ RefTransID hợp lệ.
             # Cùng nguồn dữ liệu với TC-03/04/09 (đối chiếu cột tương ứng trong bảng kết quả
             # TC-05, giống cách TC-02 lấy TransID từ TC-01) — không cần chạy TC-01 nữa.
+            # Đính chính 2026-09-11: giao dịch này thực hiện đúng ngày 07/09/2026 — PHẢI chọn
+            # filter thời gian đúng ngày này khi search, filter mặc định của trang không phủ
+            # đúng ngày nên sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước này (xem
+            # TPE_TC_CONFIG["TC-06"]'s date_from/date_to).
             "pre_condition": "Cần biết trước 1 giá trị RefTransID thật — lấy từ cột 'RefTransID' "
                               "của 1 dòng kết quả TC-05 (bấm 'Detail' để xem chi tiết nếu cột "
-                              "không hiện thẳng giá trị).",
+                              "không hiện thẳng giá trị). Giao dịch này thực hiện ngày 07/09/2026 "
+                              "— PHẢI chọn đúng khoảng thời gian filter này khi search tay, nếu "
+                              "không sẽ không ra data.",
             "test_data": [
                 {"label": "RefTransID", "value": "260907000000662 (lấy từ cột \"RefTransID\" của TC-05)", "key": "search_value"},
                 {"label": "Loại thông tin", "value": "RefTransID"},
+                {"label": "Khoảng thời gian", "value": "07/09/2026 - 07/09/2026 (BẮT BUỘC — giao dịch thực hiện đúng ngày này, filter mặc định không phủ đúng ngày)"},
             ],
             "test_steps": _tpe_scaffold_test_steps("RefTransID"),
             "automated": "single",
@@ -7244,7 +7256,9 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
     search_value = values.get("search_value", cfg["search_value"])
     try:
         result = await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
-                                                     search_value=search_value)
+                                                     search_value=search_value,
+                                                     date_from=cfg.get("date_from"),
+                                                     date_to=cfg.get("date_to"))
     except btpesvc.BrowserTpeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

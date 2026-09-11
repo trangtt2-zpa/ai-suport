@@ -160,7 +160,7 @@ class TpeSaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
 
 class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
     async def test_tc02_run_uses_overridden_search_value(self):
-        async def fake_search_transactions(user_id, info_type=None, search_value=None):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
             self.assertEqual(search_value, "099999999999")
             return {"total_rows": 1, "headers": [], "first_row": []}
 
@@ -174,7 +174,7 @@ class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
             await webapp.tpe_transaction_regression_run("TC-02", user="qe")
 
     async def test_tc02_run_falls_back_to_default_when_no_override(self):
-        async def fake_search_transactions(user_id, info_type=None, search_value=None):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
             self.assertEqual(search_value, "260730000001405")
             return {"total_rows": 1, "headers": [], "first_row": []}
 
@@ -183,7 +183,7 @@ class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
             await webapp.tpe_transaction_regression_run("TC-02", user="qe")
 
     async def test_tc01_run_uses_overridden_user_id(self):
-        async def fake_search_transactions(user_id, info_type=None, search_value=None):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
             self.assertEqual(user_id, "999999999999999")
             return {"total_rows": 1, "headers": [], "first_row": []}
 
@@ -195,6 +195,27 @@ class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
             await webapp.tpe_transaction_regression_run("TC-01", user="qe")
+
+    async def test_tc06_run_passes_date_filter_matching_transaction_date(self):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
+            self.assertEqual(date_from, "2026-09-07")
+            self.assertEqual(date_to, "2026-09-07")
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.tpe_transaction_regression_run("TC-06", user="qe")
+
+    async def test_tc02_run_passes_no_date_filter(self):
+        # Only TC-06 needs a date filter — confirm this wiring doesn't leak into other TCs.
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None):
+            self.assertIsNone(date_from)
+            self.assertIsNone(date_to)
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.tpe_transaction_regression_run("TC-02", user="qe")
 
 
 class BuildTestDataOverrideRowsTest(unittest.TestCase):
