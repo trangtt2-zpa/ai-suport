@@ -15,8 +15,6 @@ import os
 import tempfile
 from pathlib import Path
 
-import openpyxl
-
 import browser_shared_session as shared_session
 import browser_trace
 
@@ -39,6 +37,12 @@ DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
 # nhưng vì cả 3 field đều bắt buộc và chỉ có đúng 1 bộ option này để chọn, tự động hoá chọn
 # theo INDEX (không theo text, vì text không phân biệt được field nào "nên" có nghĩa gì).
 DEFAULT_OPTION_INDEX = int(os.getenv("FREEZE_BALANCE_TEST_OPTION_INDEX", "1"))  # "Lỗi phát sinh nội bộ"
+# File Excel CỐ ĐỊNH dùng để upload trực tiếp cho TC-04 (bulk) — người vận hành xác nhận
+# 2026-09-11 test thật thành công với file này, thay cho cách cũ (tải template thật rồi tự điền
+# qua openpyxl, xem GIỚI HẠN ĐÃ BIẾT trong docstring create_bulk()).
+FREEZE_BULK_TEST_FILE = os.getenv(
+    "FREEZE_BULK_TEST_FILE", str(Path.home() / "Downloads" / "filetest_Phong toa hang loat.xlsx"),
+)
 
 
 class BrowserFreezeError(Exception):
@@ -423,45 +427,27 @@ async def _select_bulk_blockade_type(page, modal, label):
     await page.wait_for_timeout(200)
 
 
-async def create_bulk(rows, blockade_type_label="Chỉ phong toả số dư ví"):
+async def create_bulk(blockade_type_label="Chỉ phong toả số dư ví"):
     """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu phong tỏa HÀNG LOẠT qua modal "Tạo yêu cầu phong
     toả hàng loạt": bấm nút "Tạo hàng loạt" (nút toolbar, KHÁC "Tạo yêu cầu" của modal đơn lẻ) →
-    đọc `Bulk Id` tự sinh (dạng `FBT_...`, readonly) → tải template THẬT qua
-    `page.expect_download()` (link `<a>` thật tên "Chọn để tải về", KHÔNG phải nút JS — verify
-    DOM 2026-09-04: có tới 3 form ẩn khác nhau cùng mang chữ "Chọn để tải về" y hệt trong DOM
-    cùng lúc, get_by_text không scope theo modal sẽ dính strict-mode violation, PHẢI scope qua
-    locator `modal` riêng của form bulk) → đọc cột thật bằng `openpyxl.load_workbook()` (KHÔNG
-    đoán tên cột — verify thật: 2 sheet `"Freeze Balance"` (data, có sẵn 1 dòng ví dụ ở dòng 2 từ
-    lần dùng trước) + `"ENUM"` (rỗng ở lần verify này); cột thật đọc được ở `sheet[1]`:
-    `["User ID", "Số tiền yêu cầu", "Đóng băng trong(ngày)", "Loại yêu cầu", "Nguồn tiếp nhận",
-    "Lý do", "Mô tả chi tiết", "Gửi zms khi phong toả", "Gửi zms khi mở phong toả"]` — KHÁC hẳn
-    tên cột đoán ban đầu trong brief (`"UserID"`/`"Số tiền đóng băng"`)) → ghi `rows` (list[dict],
-    mỗi dict dùng ĐÚNG tên cột thật ở trên làm khoá) vào 1 file tạm bằng openpyxl, chỉ ghi đè các
-    cột có mặt trong `rows`, GIỮ NGUYÊN giá trị mẫu sẵn có ở các cột khác của template (các cột
-    "Loại yêu cầu"/"Nguồn tiếp nhận"/"Lý do" trong file thật là ID tham chiếu bảng
-    `Type`/`Department`/`Reason` thật — KHÁC hẳn index 0-based dùng ở dropdown modal đơn lẻ —
-    không tự đoán giá trị, cứ giữ nguyên mẫu có sẵn từ template) → `set_input_files()` file vừa
-    ghi vào input thật `bulkFreezeTicketForm_requestDataFile` (id thật, verify DOM 2026-09-04;
-    KHÔNG cần bấm nút "Chọn để tải lên" trước — set thẳng vào input ẩn vẫn kích hoạt đúng onChange
-    của antd Upload) → chọn `blockade_type_label` ở dropdown `bulkFreezeTicketForm_blockadeType`
+    đọc `Bulk Id` tự sinh (dạng `FBT_...`, readonly) → `set_input_files()` thẳng file CỐ ĐỊNH
+    `FREEZE_BULK_TEST_FILE` vào input thật `bulkFreezeTicketForm_requestDataFile` (id thật, verify
+    DOM 2026-09-04) → chọn `blockade_type_label` ở dropdown `bulkFreezeTicketForm_blockadeType`
     (id thật, KHÁC id `blockadeType` của modal đơn lẻ — xem `_select_bulk_blockade_type()`) → bấm
     nút "Tạo" (scope trong `modal`, KHÔNG dùng `page.get_by_role` không scope vì trùng chữ "Tạo"
     với 2 nút toolbar "Tạo hàng loạt"/"Tạo yêu cầu").
 
-    QUAN TRỌNG — GIỚI HẠN ĐÃ BIẾT (live-verify 2026-09-04, KHÔNG PHẢI lỗi automation): request
-    thật `POST .../freeze-balance/bulk-ticket:create` bắt được qua `page.expect_response()`
-    LUÔN LUÔN trả về **HTTP 500, body text thuần "Failed to upload file"** (không phải JSON) ở
-    môi trường QC tại thời điểm verify — đã thử LẶP LẠI với: (1) file template gốc tải về KHÔNG
-    sửa gì; (2) file đã điền `rows` qua openpyxl; (3) có/không đính kèm thêm "Chứng từ đính kèm"
-    (`bulkFreezeTicketForm_attachment`); (4) chọn tường minh lại "Loại phong toả" dù giá trị mặc
-    định đã đúng — CẢ 4 biến thể đều lỗi giống hệt nhau, kèm toast UI thật "Lỗi — Tạo ticket hàng
-    loạt chưa thành công". Kết luận: đây là lỗi/giới hạn phía backend hoặc môi trường QC của
-    riêng endpoint `bulk-ticket:create` tại thời điểm verify, KHÔNG phải do nội dung file hay
-    logic automation ở đây — phần tải template thật + đọc cột thật bằng openpyxl + điền + upload
-    file đều xác nhận hoạt động đúng (browser nhận file, hiển thị tên file đã đính kèm, Bulk Id
-    tự sinh đúng). Hàm này vẫn raise `BrowserFreezeError` với message gốc (status + body thật,
-    không giả định JSON) khi response lỗi, để nếu backend được sửa sau này, hàm vẫn hoạt động
-    đúng mà không cần sửa lại logic bắt lỗi.
+    Đính chính 2026-09-11 (theo yêu cầu người vận hành): cách cũ (tải template thật qua
+    `page.expect_download()`, đọc cột bằng `openpyxl.load_workbook()`, tự điền dữ liệu test rồi
+    ghi lại file, upload file đã điền) luôn gặp GIỚI HẠN ĐÃ BIẾT — request thật `POST
+    .../freeze-balance/bulk-ticket:create` LUÔN LUÔN trả về HTTP 500 "Failed to upload file" ở
+    môi trường QC (live-verify 2026-09-04, thử cả file gốc không sửa lẫn file đã điền, có/không
+    đính kèm chứng từ, đều lỗi giống hệt nhau). Người vận hành đã test thật và xác nhận: upload
+    THẲNG 1 file cố định riêng (`FREEZE_BULK_TEST_FILE`, không qua bước tải-template-rồi-điền)
+    THÀNH CÔNG — nghi ngờ việc `openpyxl` ghi lại file làm hỏng 1 phần metadata/format nội bộ mà
+    backend validate nghiêm ngặt. Từ giờ hàm này KHÔNG còn tải template/đọc cột/tự điền dữ liệu
+    nữa — chỉ upload thẳng file cố định. Tham số `rows` (trước đây dùng để điền template) đã bị
+    XOÁ khỏi signature vì không còn cần thiết.
 
     Bọc toàn bộ trong `asyncio.wait_for(..., timeout=CREATE_TICKET_TIMEOUT_S)` giống
     `create_ticket()`."""
@@ -471,6 +457,13 @@ async def create_bulk(rows, blockade_type_label="Chỉ phong toả số dư ví"
     async def _do_create_bulk():
         await _ensure_logged_in(page)
 
+        upload_path = Path(FREEZE_BULK_TEST_FILE).expanduser()
+        if not upload_path.exists():
+            raise BrowserFreezeError(
+                f"Không tìm thấy file test cố định để upload: {upload_path} — kiểm tra lại biến "
+                "môi trường FREEZE_BULK_TEST_FILE hoặc đặt file đúng vị trí mặc định."
+            )
+
         await page.get_by_role("button", name="Tạo hàng loạt", exact=True).click()
         await page.wait_for_timeout(800)
 
@@ -479,25 +472,8 @@ async def create_bulk(rows, blockade_type_label="Chỉ phong toả số dư ví"
         bulk_id_field = modal.locator('[id="bulkFreezeTicketForm_bulkId"]')
         bulk_id = (await bulk_id_field.input_value()).strip() if await bulk_id_field.count() else None
 
-        async with page.expect_download() as download_info:
-            await modal.get_by_role("link", name="Chọn để tải về", exact=True).click()
-        download = await download_info.value
-        template_path = Path(tempfile.gettempdir()) / f"freeze_bulk_template_{os.getpid()}.xlsx"
-        await download.save_as(str(template_path))
-
-        wb = openpyxl.load_workbook(str(template_path))
-        sheet = wb.worksheets[0]
-        header_row = [cell.value for cell in sheet[1]]
-
-        filled_path = Path(tempfile.gettempdir()) / f"freeze_bulk_filled_{os.getpid()}.xlsx"
-        for i, row_data in enumerate(rows, start=2):
-            for col_idx, col_name in enumerate(header_row, start=1):
-                if col_name in row_data:
-                    sheet.cell(row=i, column=col_idx, value=row_data[col_name])
-        wb.save(str(filled_path))
-
         upload_input = modal.locator('[id="bulkFreezeTicketForm_requestDataFile"]')
-        await upload_input.set_input_files(str(filled_path))
+        await upload_input.set_input_files(str(upload_path))
         await page.wait_for_timeout(1200)
 
         await _select_bulk_blockade_type(page, modal, blockade_type_label)
@@ -525,7 +501,7 @@ async def create_bulk(rows, blockade_type_label="Chỉ phong toả số dư ví"
 
         return {
             "bulk_id": bulk_id,
-            "template_columns": header_row,
+            "upload_file_path": str(upload_path),
             "upload_response": create_body,
         }
 

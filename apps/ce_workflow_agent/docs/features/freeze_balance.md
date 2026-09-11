@@ -153,14 +153,18 @@ modal đóng.
 5. Sau khi xử lý xong → popup kết quả tạo yêu cầu hiển thị, đồng thời gửi **file kết quả qua email** (theo format file gốc + cột kết quả: thành công/thất bại + mã lỗi kèm tên service).
 
 **Verify qua browser automation thật (2026-09-04)** — xem `browser_freeze.py::create_bulk()`,
-chạy qua TC-04 ở tab Regression test: tool tự tải template thật, đọc đúng cột bằng `openpyxl`,
-điền 1 dòng test data, upload lại — không cần chuẩn bị file mẫu tay. Cột template thật đọc được:
-`User ID`, `Số tiền yêu cầu`, `Đóng băng trong(ngày)`, `Loại yêu cầu`, `Nguồn tiếp nhận`, `Lý
-do`, `Mô tả chi tiết`, `Gửi zms khi phong toả`, `Gửi zms khi mở phong toả`. Phần tải
-template/đọc cột/điền/upload file đều xác nhận hoạt động đúng; giới hạn đã biết (không phải lỗi
-automation): request thật `bulk-ticket:create` luôn trả HTTP 500 "Failed to upload file" ở môi
-trường QC tại thời điểm verify (đã thử cả file gốc không sửa lẫn file đã điền, có/không đính kèm
-chứng từ, đều lỗi giống nhau) — xem docstring `create_bulk()` cho chi tiết.
+chạy qua TC-04 ở tab Regression test: cách cũ tự tải template thật, đọc cột bằng `openpyxl`, điền
+1 dòng test data rồi upload lại — GIỚI HẠN ĐÃ BIẾT (không phải lỗi automation): request thật
+`bulk-ticket:create` luôn trả HTTP 500 "Failed to upload file" ở môi trường QC (đã thử cả file
+gốc không sửa lẫn file đã điền, có/không đính kèm chứng từ, đều lỗi giống nhau).
+
+**Đính chính 2026-09-11**: người vận hành test thật và xác nhận upload THẲNG 1 file Excel cố định
+(không qua bước tải template + tự điền) THÀNH CÔNG. `create_bulk()` đã được sửa để upload thẳng
+file cố định này (mặc định `~/Downloads/filetest_Phong toa hang loat.xlsx`, cấu hình qua env
+`FREEZE_BULK_TEST_FILE`), bỏ hẳn bước tải template/đọc cột/tự điền dữ liệu qua `openpyxl` — nghi
+ngờ nguyên nhân lỗi 500 cũ là do `openpyxl` re-save làm hỏng metadata/format mà backend validate
+chặt. **Chưa verify sống lại với cách upload mới** qua tab Regression test — xem docstring
+`create_bulk()` cho chi tiết đầy đủ.
 
 ### C. Mở phong tỏa & Duyệt mở phong tỏa
 
@@ -206,7 +210,7 @@ không rỗng.
 Chạy lại khi có thay đổi ở `owl-freeze-balance`, `cxm-transaction`, hoặc `zas-blockade` (kể cả thay đổi phục vụ **Thu hồi tiền**, vì 2 nghiệp vụ dùng chung `cxm-transaction` và liên hệ trực tiếp với nhau).
 
 - **Tạo/mở phong tỏa đơn lẻ** (TC-01 tạo dương, TC-02 tạo âm, TC-03 mở & duyệt — đã tự động hoá): validate phong tỏa dương/âm theo đúng số dư hiện tại — không bị lệch ngưỡng sau khi sửa logic tính số dư hoặc gọi `user-asset`.
-- **Bulk phong tỏa/mở phong tỏa** (TC-04 — đã tự động hoá, hiện đang fail do bug backend HTTP 500 "Failed to upload file" ở `bulk-ticket:create`, không phải lỗi automation): 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
+- **Bulk phong tỏa/mở phong tỏa** (TC-04 — đã tự động hoá, kể từ 2026-09-11 upload thẳng 1 file Excel cố định thay vì tải template + tự điền qua `openpyxl`, xem mục B phía trên): 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
 - **Duyệt mở phong tỏa**: trạng thái ticket vẫn chuyển đúng thứ tự Chờ phong tỏa → Đã phong tỏa → Chờ mở phong tỏa → Đã mở/Từ chối.
 - **ZMS thông báo**: vẫn gửi đúng thời điểm đã chọn (khi phong tỏa/khi mở phong tỏa), không gửi trùng/thiếu sau khi refactor `owl-notification`.
 - **Liên hệ với Thu hồi tiền**: khi ticket phong tỏa đang bị 1 ticket thu hồi tham chiếu (`recallUnfreezeBalance`) — verify sửa Freeze Balance không làm sai luồng "mở toàn bộ → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch" phía Thu hồi tiền (xem [[money_recovery]]).

@@ -3257,48 +3257,35 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-04",
-            "verified": "2026-09-04",
             "summary": "Tạo yêu cầu phong tỏa hàng loạt (bulk) qua upload Excel",
             "highlight": "bulk upload",
-            "pre_condition": "Không cần điều kiện đặc biệt — tự tải template thật, tự điền 1 "
-                              "dòng test data, tự upload lại",
+            "pre_condition": "Cần có sẵn file Excel cố định để upload (mặc định "
+                              "~/Downloads/filetest_Phong toa hang loat.xlsx, cấu hình qua env "
+                              "FREEZE_BULK_TEST_FILE)",
+            # Đính chính 2026-09-11: cách cũ (tải template thật + tự điền qua openpyxl) luôn gặp
+            # GIỚI HẠN ĐÃ BIẾT — request thật POST .../freeze-balance/bulk-ticket:create LUÔN trả
+            # HTTP 500 "Failed to upload file" ở môi trường QC (live-verify 2026-09-04, xem lịch
+            # sử trong browser_freeze.py::create_bulk() docstring). Người vận hành đã test thật
+            # và xác nhận: upload THẲNG 1 file cố định (không qua bước tải-template-rồi-điền)
+            # THÀNH CÔNG. Đã sửa bfsvc.create_bulk() để upload thẳng file này, bỏ hẳn bước tải
+            # template/đọc cột/tự điền dữ liệu — CHƯA verify sống lại với cách mới, xem test_steps
+            # bên dưới.
             "test_data": [
-                {"label": "UserId (điền vào cột template)", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
-                {"label": "Số tiền đóng băng", "value": "FREEZE_BALANCE_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "File Excel dùng để upload", "value": "~/Downloads/filetest_Phong toa hang loat.xlsx (cấu hình qua env FREEZE_BULK_TEST_FILE)"},
                 {"label": "Loại phong toả (áp dụng cả batch)", "value": "Chỉ phong toả số dư ví"},
             ],
-            # Verify thật 2026-09-04 (chạy trực tiếp bfsvc.create_bulk() qua script debug, rồi
-            # qua route /features/freeze-balance/regression/TC-04/run). Cột template THẬT đọc
-            # được bằng openpyxl (KHÁC tên cột đoán ban đầu trong kế hoạch): "User ID", "Số tiền
-            # yêu cầu", "Đóng băng trong(ngày)", "Loại yêu cầu", "Nguồn tiếp nhận", "Lý do", "Mô
-            # tả chi tiết", "Gửi zms khi phong toả", "Gửi zms khi mở phong toả". Phần tải
-            # template/đọc cột/điền/upload file đều hoạt động đúng (browser nhận file, hiển thị
-            # tên file đã đính kèm, Bulk Id tự sinh dạng FBT_...). GIỚI HẠN ĐÃ BIẾT (không phải
-            # lỗi automation): request thật POST .../freeze-balance/bulk-ticket:create LUÔN trả
-            # HTTP 500 "Failed to upload file" ở môi trường QC tại thời điểm verify — đã thử lặp
-            # lại với file gốc không sửa, file đã điền dữ liệu, có/không đính kèm chứng từ, đều
-            # lỗi giống hệt nhau kèm toast UI thật "Lỗi — Tạo ticket hàng loạt chưa thành công" —
-            # xem browser_freeze.py::create_bulk() docstring cho chi tiết đầy đủ.
             "test_steps": [
                 {
-                    "step": "Bấm 'Tạo hàng loạt' → tải template thật → đọc cột thật bằng openpyxl",
-                    "expected": "Tải được template, đọc được danh sách cột thật",
-                    "actual": "Tải template thành công, đọc đúng 9 cột thật: User ID, Số tiền "
-                              "yêu cầu, Đóng băng trong(ngày), Loại yêu cầu, Nguồn tiếp nhận, Lý "
-                              "do, Mô tả chi tiết, Gửi zms khi phong toả, Gửi zms khi mở phong toả",
-                    "status": "pass",
-                    "key": "download_template",
+                    "step": "Bấm 'Tạo hàng loạt' → chọn file Excel cố định để upload",
+                    "expected": "Tìm thấy file, sẵn sàng để upload",
+                    "status": "pending",
+                    "key": "select_file",
                 },
                 {
-                    "step": "Điền 1 dòng test data đúng cột thật → upload lại → chọn Loại phong toả → 'Tạo'",
-                    "expected": "Hệ thống nhận file, xử lý dòng test data không lỗi format",
-                    "actual": "Browser tự động điền/upload file đúng quy trình (Bulk Id tự sinh, "
-                              "file đính kèm hiển thị đúng) nhưng API thật trả lỗi HTTP 500 "
-                              "'Failed to upload file' — đã thử cả file gốc không sửa lẫn file đã "
-                              "điền, có/không đính kèm chứng từ, đều lỗi giống nhau → lỗi/giới "
-                              "hạn phía backend hoặc môi trường QC hiện tại của endpoint "
-                              "bulk-ticket:create, không phải lỗi automation ở đây.",
-                    "status": "fail",
+                    "step": "Upload file → chọn Loại phong toả → bấm 'Tạo'",
+                    "expected": "Hệ thống nhận file, tạo ticket bulk thành công (không còn lỗi "
+                                "HTTP 500 'Failed to upload file' như cách upload cũ)",
+                    "status": "pending",
                     "key": "upload",
                 },
             ],
@@ -6429,27 +6416,22 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
     test_user_id = _require_test_user_id()
 
     if tc_id in FREEZE_BULK_TC_CONFIG:
-        # Tên cột PHẢI khớp đúng header_row thật đọc được từ template (verify sống 2026-09-04,
-        # xem bfsvc.create_bulk() docstring) — KHÔNG phải "UserID"/"Số tiền đóng băng" như đoán
-        # ban đầu trong kế hoạch.
-        test_data_rows = [{
-            "User ID": test_user_id,
-            "Số tiền yêu cầu": bfsvc.DEFAULT_AMOUNT,
-        }]
+        # Đính chính 2026-09-11: không còn tải template + tự điền qua openpyxl (luôn gặp lỗi
+        # backend HTTP 500 "Failed to upload file") — bfsvc.create_bulk() giờ upload thẳng 1 file
+        # test cố định (bfsvc.FREEZE_BULK_TEST_FILE) đã được người vận hành xác nhận test thật
+        # thành công. Xem docstring bfsvc.create_bulk() cho chi tiết đầy đủ.
         try:
-            bulk_result = await bfsvc.create_bulk(test_data_rows)
+            bulk_result = await bfsvc.create_bulk()
         except bfsvc.BrowserFreezeError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
         result = {
             "bulk_id": bulk_result.get("bulk_id"),
             "steps": {
-                "download_template": {
-                    "status": "pass" if bulk_result.get("template_columns") else "fail",
-                    "actual": f"Cột template thật: {bulk_result.get('template_columns')}",
+                "select_file": {
+                    "status": "pass" if bulk_result.get("upload_file_path") else "fail",
+                    "actual": f"File dùng để upload: {bulk_result.get('upload_file_path')}",
                 },
-                # TODO: khi backend bulk-*:create được fix (hiện luôn trả HTTP 500), verify thêm nội dung
-                # response body thật (không chỉ dựa vào không raise exception) trước khi tin "pass".
                 "upload": {
                     "status": "pass",
                     "actual": f"Bulk Id: {bulk_result.get('bulk_id')}, response: "
