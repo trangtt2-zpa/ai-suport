@@ -1878,7 +1878,7 @@ MONEY_RECOVERY_TC_OVERRIDE_FIELDS = {
         {"key": "type_index", "label": "Loại yêu cầu", "default": lambda: brsvc.DEFAULT_REQUEST_TYPE_INDEX},
         {"key": "department", "label": "Bộ phận tạo yêu cầu", "default": lambda: brsvc.DEFAULT_DEPARTMENT},
         {"key": "amount", "label": "Số tiền thu hồi", "default": lambda: brsvc.DEFAULT_AMOUNT},
-        {"key": "money_source", "label": "Nguồn tiền cần thu hồi (⚠ chọn \"MMF\" phải tự đổi luôn Loại yêu cầu/type_index sang index 0, không tự kiểm tra/tự điều chỉnh)", "default": lambda: brsvc.DEFAULT_MONEY_SOURCE},
+        {"key": "money_source", "label": "Nguồn tiền cần thu hồi (⚠ MMF cần type_index=0)", "default": lambda: brsvc.DEFAULT_MONEY_SOURCE},
     ],
     "TC-02": [
         {"key": "trans_id", "label": "TransID",
@@ -2408,6 +2408,7 @@ _MONEY_RECOVERY_TESTDATA_RESOLVERS = {
     "type_index": lambda: brsvc.DEFAULT_REQUEST_TYPE_INDEX,
     "department": lambda: brsvc.DEFAULT_DEPARTMENT,
     "amount": lambda: brsvc.DEFAULT_AMOUNT,
+    "money_source": lambda: brsvc.DEFAULT_MONEY_SOURCE,
     "attachment_path": lambda: str(brsvc.ATTACHMENT_PATH),
 }
 _TPE_TESTDATA_RESOLVERS = {

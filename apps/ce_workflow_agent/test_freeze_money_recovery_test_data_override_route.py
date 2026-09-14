@@ -66,6 +66,34 @@ class MoneyRecoveryOverrideConfigTest(unittest.TestCase):
     def test_only_tc01_tc02_have_schema_entries(self):
         self.assertEqual(set(webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS.keys()), {"TC-01", "TC-02"})
 
+    def test_money_source_label_warns_about_mmf(self):
+        # Task 3's safety fix: an operator picking money_source="MMF" without also switching
+        # type_index to the compatible value (0) would hang/timeout with no warning — the label
+        # itself must keep carrying that warning so it doesn't silently regress.
+        fields = {f["key"]: f for f in webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-01"]}
+        self.assertIn("MMF", fields["money_source"]["label"])
+
+
+class MoneyRecoveryRegressionCasesHaveMmfWarningRowTest(unittest.TestCase):
+    def test_tc01_test_data_has_keyless_mmf_type_index_warning_row(self):
+        # Task 3 also added a keyless row to TC-01's static test_data — keyless so
+        # _with_current_test_data()'s key-based override lookup can never overwrite it. Confirm
+        # the row exists, is genuinely keyless, and actually mentions both MMF and the
+        # type_index/index-0 requirement (not just any MMF-related row).
+        cases = {tc["id"]: tc for tc in webapp.REGRESSION_CASES["money-recovery"]}
+        tc01 = cases["TC-01"]
+        matches = [
+            e for e in tc01["test_data"]
+            if "MMF" in e.get("value", "")
+            and ("type_index" in e.get("value", "") or "index 0" in e.get("value", ""))
+        ]
+        self.assertTrue(
+            matches,
+            "Expected a test_data row whose value mentions both MMF and the type_index/index 0 requirement",
+        )
+        for entry in matches:
+            self.assertNotIn("key", entry, f"Row must stay keyless to survive overrides: {entry}")
+
 
 class OverrideFieldsBySlugDispatchTest(unittest.TestCase):
     def test_dispatch_dict_has_both_new_slugs(self):

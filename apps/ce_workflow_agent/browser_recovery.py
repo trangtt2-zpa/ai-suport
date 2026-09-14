@@ -35,6 +35,10 @@ DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
 # (xem create_bulk() docstring): "Ví" (gộp các loại thu hồi cũ, hành vi mặc định trước khi field
 # này tồn tại) / "MMF" (thu hồi do giao dịch số dư sinh lời).
 DEFAULT_MONEY_SOURCE = os.getenv("MONEY_RECOVERY_TEST_MONEY_SOURCE", "Ví")
+# ⚠ Đừng set MONEY_RECOVERY_TEST_MONEY_SOURCE=MMF trong .env — TC-02 dùng request_type_index=8
+# (không overridable, xem MONEY_RECOVERY_TC_CONFIG trong app.py) và index 8 không tồn tại dưới
+# "MMF" (chỉ còn 1 option), sẽ làm hỏng luôn cả TC-01 mặc định lẫn TC-02; xem docstring
+# create_request() (2 RÀNG BUỘC THẬT) để biết chi tiết đầy đủ.
 # Loại yêu cầu (RecallType) verify thật 2026-07-30 — dropdown thật có 10 option, text khác chút
 # so với tên enum ngắn trong docs/features/money_recovery.md. Chọn theo INDEX, mặc định index 3
 # = "Xử lý giao dịch lỗi do nội bộ" (RT_FROM_INTERNAL) — loại trung tính, không đụng tới luồng
@@ -145,6 +149,13 @@ async def _select_by_index(page, field_id, index):
         ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
     )
     await options.first.wait_for(state="visible", timeout=10000)
+    option_count = await options.count()
+    if index >= option_count:
+        raise BrowserRecoveryError(
+            f"Field '{field_id}': không có option ở index {index} (dropdown hiện chỉ có "
+            f"{option_count} option) — kiểm tra lại tổ hợp money_source/request_type_index "
+            "tương thích thay vì chờ timeout."
+        )
     await options.nth(index).click(force=True)
     await page.wait_for_timeout(200)
 

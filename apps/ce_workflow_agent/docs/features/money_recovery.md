@@ -185,14 +185,10 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/req
 2. Nhập **mã giao dịch (transID)** (có thể để trống → không hiện diễn giải mặc định).
 3. Trường **Diễn giải** mặc định điền "Thu hồi cho giao dịch {transid}" (chỉ khi transid ≠ 0), cho phép edit, **bắt buộc** — field này truyền vào `description` khi tạo order qua PE và hiển thị trên Trans History.
 4. Tick **"Loại thu hồi không hoàn trả"** (mặc định tick sẵn) nếu áp dụng.
-5. Chọn **loại thu hồi** (`RecallType`) đúng theo tình huống thực tế (xem bảng enum ở phần Knowledge).
-6. Chọn **Nguồn tiền cần thu hồi**: **Ví** (gộp các loại thu hồi cũ đang có — mặc định) hoặc
-   **MMF** (thu hồi do giao dịch số dư sinh lời). Field này cùng ý nghĩa với cột "Nguồn tiền cần
-   thu hồi" đã có ở template bulk (mục B) — không phải 2 khái niệm khác nhau, chỉ khác chỗ xuất
-   hiện (modal đơn lẻ vs Excel). **Lưu ý thứ tự thật**: verify DOM thật cho thấy phải chọn field
-   này TRƯỚC khi chọn Loại yêu cầu ở bước 5 — Loại yêu cầu bị disable/thu hẹp option (chọn "MMF"
-   chỉ còn 1 option thay vì 10 như thường) cho tới khi Nguồn tiền cần thu hồi có giá trị, dù 2
-   field cùng 1 dòng (trái/phải) không có gợi ý rõ thứ tự trên UI.
+5. Chọn **Nguồn tiền cần thu hồi**: **Ví** (mặc định) hoặc **MMF** — **phải chọn field này
+   TRƯỚC khi chọn Loại yêu cầu ở bước 6** (xem lý do ở đoạn "Đính chính 2026-09-14" bên dưới).
+6. Chọn **loại thu hồi** (`RecallType`) đúng theo tình huống thực tế (xem bảng enum ở phần
+   Knowledge) — chỉ chọn được sau khi Nguồn tiền cần thu hồi ở bước 5 đã có giá trị.
 7. Submit → kỳ vọng: ticket ở status `INIT`, bắt đầu luồng phê duyệt đa cấp.
 
 **Verify qua browser automation thật (2026-07-31)** — xem `browser_recovery.py`, chạy qua nút
@@ -316,12 +312,15 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 - Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
 - Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
 - Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản"/TPE) cho
-  chọn TC-01 hoặc TC-02 (dropdown) để đổi UserId/Loại yêu cầu/Bộ phận/Số tiền thu hồi (TC-01) hoặc
-  TransID (TC-02) mà tab Regression sẽ dùng khi bấm Run, không cần sửa code. Giá trị mặc định
-  (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…" để quay về bất cứ lúc
-  nào. "Chứng từ đính kèm" KHÔNG có trong tab này — chưa có cách truyền đường dẫn file tuỳ chỉnh
-  vào automation, vẫn chỉ hiển thị giá trị hiện tại (read-only). Không áp dụng cho TC-03/04
-  (bulk/filter) — các TC này vẫn dùng giá trị mặc định cứng như trước.
+  chọn TC-01 hoặc TC-02 (dropdown) để đổi UserId/Loại yêu cầu/Bộ phận/Số tiền thu hồi/**Nguồn
+  tiền cần thu hồi** (TC-01) hoặc TransID (TC-02) mà tab Regression sẽ dùng khi bấm Run, không
+  cần sửa code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng
+  trước đây…" để quay về bất cứ lúc nào. **Lưu ý khi đổi "Nguồn tiền cần thu hồi" sang "MMF"**:
+  phải đồng thời đổi luôn "Loại yêu cầu" sang index 0 — 2 field override độc lập nhau ở tab này,
+  không tự kiểm tra/tự đồng bộ cặp giá trị, chọn sai kết hợp sẽ treo/timeout khi Run thật (xem
+  "Đính chính 2026-09-14" ở mục A). "Chứng từ đính kèm" KHÔNG có trong tab này — chưa có cách
+  truyền đường dẫn file tuỳ chỉnh vào automation, vẫn chỉ hiển thị giá trị hiện tại (read-only).
+  Không áp dụng cho TC-03/04 (bulk/filter) — các TC này vẫn dùng giá trị mặc định cứng như trước.
 
 
 # Regression test
