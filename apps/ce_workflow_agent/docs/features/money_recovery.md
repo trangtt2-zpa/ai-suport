@@ -186,7 +186,14 @@ PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/req
 3. Trường **Diễn giải** mặc định điền "Thu hồi cho giao dịch {transid}" (chỉ khi transid ≠ 0), cho phép edit, **bắt buộc** — field này truyền vào `description` khi tạo order qua PE và hiển thị trên Trans History.
 4. Tick **"Loại thu hồi không hoàn trả"** (mặc định tick sẵn) nếu áp dụng.
 5. Chọn **loại thu hồi** (`RecallType`) đúng theo tình huống thực tế (xem bảng enum ở phần Knowledge).
-6. Submit → kỳ vọng: ticket ở status `INIT`, bắt đầu luồng phê duyệt đa cấp.
+6. Chọn **Nguồn tiền cần thu hồi**: **Ví** (gộp các loại thu hồi cũ đang có — mặc định) hoặc
+   **MMF** (thu hồi do giao dịch số dư sinh lời). Field này cùng ý nghĩa với cột "Nguồn tiền cần
+   thu hồi" đã có ở template bulk (mục B) — không phải 2 khái niệm khác nhau, chỉ khác chỗ xuất
+   hiện (modal đơn lẻ vs Excel). **Lưu ý thứ tự thật**: verify DOM thật cho thấy phải chọn field
+   này TRƯỚC khi chọn Loại yêu cầu ở bước 5 — Loại yêu cầu bị disable/thu hẹp option (chọn "MMF"
+   chỉ còn 1 option thay vì 10 như thường) cho tới khi Nguồn tiền cần thu hồi có giá trị, dù 2
+   field cùng 1 dòng (trái/phải) không có gợi ý rõ thứ tự trên UI.
+7. Submit → kỳ vọng: ticket ở status `INIT`, bắt đầu luồng phê duyệt đa cấp.
 
 **Verify qua browser automation thật (2026-07-31)** — xem `browser_recovery.py`, chạy qua nút
 "▶ Run thật" ở tab Regression test, **pass ngay lần đầu tiên**. Modal thật tên "Tạo yêu cầu thu
@@ -199,12 +206,26 @@ không hoàn trả" trên UI thật. Chỉ tự động hoá được bước T�
 `current_approve_by: "CREATOR"`) — quy trình phê duyệt đa cấp cần nhiều role khác nhau nên
 không tự động hoá được từ 1 test account.
 
-**Phát hiện thật khác doc (2026-07-31, TC-02)**: field **TransID** trong modal "Tạo yêu cầu"
-ĐƠN LẺ (khác bulk) mặc định **bị disabled**, không điền được — nên hành vi "Diễn giải mặc định
-điền 'Thu hồi cho giao dịch {transid}'" mô tả ở mục A2 phía trên **KHÔNG quan sát được** ở luồng
-này. Có thể doc đang mô tả 1 version UI khác hoặc 1 điều kiện enable riêng (VD chỉ enable với 1
-số `Loại yêu cầu` cụ thể) — chưa xác định được, cần hỏi lại team hoặc dò thêm trước khi sửa mục
-A2 cho khớp UI thật.
+**Đính chính 2026-09-10 (TC-02)**: field **TransID** trong modal "Tạo yêu cầu" ĐƠN LẺ (khác bulk)
+KHÔNG phải luôn disabled như ghi nhận trước đó (2026-07-31) — nó chỉ **enable khi Loại yêu cầu =
+"9 - Người dùng chuyển nhầm"** (`RT_FROM_USER_MISTAKE`, xem bảng RecallType ở mục Tổng quan). Lần
+verify 2026-07-31 dùng Loại yêu cầu mặc định ("4 - Giao dịch lỗi nội bộ") nên thấy field disabled
+— không phải bug, chỉ sai loại yêu cầu khi test. Hành vi "Diễn giải mặc định điền 'Thu hồi cho
+giao dịch {transid}'" mô tả ở mục A2 phía trên **vẫn chưa được verify lại** với đúng Loại yêu cầu
+— cần chạy lại TC-02 (đã sửa code để tự chọn đúng loại) và cập nhật mục A2 theo kết quả thật.
+
+**Đính chính 2026-09-14 (field "Nguồn tiền cần thu hồi")**: CS Tool thêm field mới vào modal
+"Tạo yêu cầu" đơn lẻ — verify DOM thật cho thấy đây là 1 antd Select (field id
+`Tạo yêu cầu_sourceType`), 2 lựa chọn text hiển thị thật "Ví"/"MMF". `browser_recovery.py::create_request()`
+mặc định chọn "Ví" (giữ đúng hành vi TC-01/TC-02 trước khi field này tồn tại), overridable qua
+Update Data tab — cả 2 giá trị đã verify tạo ticket thành công qua TC-01. **Ràng buộc thật phát
+hiện khi live-verify**: phải chọn Nguồn tiền cần thu hồi TRƯỚC Loại yêu cầu — DOM thật
+disable/thu hẹp option Loại yêu cầu tới khi Nguồn tiền cần thu hồi có giá trị, và chọn "MMF" thu
+hẹp Loại yêu cầu xuống còn đúng 1 option (index 0, "Thu hồi do lỗi giao dịch Số dư sinh lời")
+thay vì 10 option như bình thường; `create_request()` không tự validate/tự đổi
+`request_type_index` cho khớp — chọn sai kết hợp (VD giữ index mặc định 3 cùng "MMF") sẽ timeout
+khi automation thật, người vận hành phải tự chọn tổ hợp tương thích (VD `money_source="MMF"` +
+`request_type_index=0`).
 
 
 ### B. Tạo ticket thu hồi hàng loạt (bulk)
@@ -222,7 +243,8 @@ chạy qua TC-03 ở tab Regression test: tool tự tải template thật, đọ
 `Số tiền thu hồi`, `Nguồn tiền cần thu hồi`, `Mô tả chi tiết giao dịch`, `Chứng từ đính kèm`,
 `Ghi chú`, `Phòng ban/Merchant/Bank gây lỗi`, `Ngày giao dịch` — cột thứ 7 tên thật là **"Nguồn
 tiền cần thu hồi"** (đã có sẵn giá trị mẫu "MMF"), KHÁC tên **"Loại thu hồi"** ghi ở mục B phía
-trên (drift đã biết giữa doc và UI thật, chưa sửa lại tên cột ở đây vì ngoài phạm vi task). Phần
+trên (drift đã biết giữa doc và UI thật, chưa sửa lại tên cột ở đây vì ngoài phạm vi task). Từ
+2026-09-14, field cùng tên/ý nghĩa này cũng xuất hiện ở modal đơn lẻ (xem mục A). Phần
 tải template/đọc cột/điền/upload file đều xác nhận hoạt động đúng; giới hạn đã biết (không phải
 lỗi automation): request thật `bulk-requests:create` luôn trả HTTP 500 "Failed to upload evidence
 files" ở môi trường QC tại thời điểm verify (đã thử cả file gốc không sửa, file đã điền test data,
@@ -308,7 +330,7 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 
 Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
 
-- **Tạo yêu cầu thu hồi đơn lẻ** (TC-01, TC-02 — đã tự động hoá): field bắt buộc/autofill (UserID nhận tiền, Diễn giải theo TransID) không đổi hành vi, ticket vẫn sinh đúng ở status `INIT`.
+- **Tạo yêu cầu thu hồi đơn lẻ** (TC-01, TC-02 — đã tự động hoá): field bắt buộc/autofill (UserID nhận tiền, Diễn giải theo TransID, Nguồn tiền cần thu hồi mặc định "Ví") không đổi hành vi, ticket vẫn sinh đúng ở status `INIT`.
 - **Tạo yêu cầu thu hồi đơn lẻ theo từng Loại yêu cầu** (TC-16 → TC-25 — checklist thủ công, chưa tự động hoá): mỗi TC ứng với 1 giá trị `RecallType` (1-10, xem bảng enum ở mục Tổng quan) — verify ticket sinh đúng `RecallType` tương ứng, không lẫn giữa các loại có ý nghĩa gần giống nhau (đặc biệt TC-17 `RT_FROM_USER`=2 và TC-24 `RT_FROM_USER_MISTAKE`=9, dễ chọn nhầm trên dropdown thật).
 - **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
 - **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.
