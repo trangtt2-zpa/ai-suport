@@ -240,6 +240,31 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
             await webapp.money_recovery_regression_run("TC-02", user="qe")
 
+    async def test_tc02_run_uses_request_type_8_by_default_not_generic_default(self):
+        # RecallType 9 "Người dùng chuyển nhầm" (dropdown index 8) is the only type that enables
+        # the TransID field — TC-02 must always use it, not brsvc.DEFAULT_REQUEST_TYPE_INDEX (3),
+        # which produced a disabled field in the 2026-07-31 run (see MONEY_RECOVERY_TC_CONFIG).
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None):
+            self.assertEqual(request_type_index, 8)
+            return {"response": {"id": "9973"}}
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.money_recovery_regression_run("TC-02", user="qe")
+
+    async def test_tc01_run_still_uses_generic_default_type_index(self):
+        # TC-01's request_type_index is genuinely overridable/defaultable — confirm TC-02's fixed
+        # config entry didn't leak into TC-01's fallback.
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None):
+            self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
+            return {"response": {"id": "9972"}}
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            await webapp.money_recovery_regression_run("TC-01", user="qe")
+
     async def test_tc03_bulk_branch_unaffected_by_override_wiring(self):
         async def fake_create_bulk(rows):
             self.assertEqual(rows[0]["Số tiền thu hồi"], webapp.brsvc.DEFAULT_AMOUNT)
