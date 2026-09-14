@@ -1878,6 +1878,7 @@ MONEY_RECOVERY_TC_OVERRIDE_FIELDS = {
         {"key": "type_index", "label": "Loại yêu cầu", "default": lambda: brsvc.DEFAULT_REQUEST_TYPE_INDEX},
         {"key": "department", "label": "Bộ phận tạo yêu cầu", "default": lambda: brsvc.DEFAULT_DEPARTMENT},
         {"key": "amount", "label": "Số tiền thu hồi", "default": lambda: brsvc.DEFAULT_AMOUNT},
+        {"key": "money_source", "label": "Nguồn tiền cần thu hồi (⚠ chọn \"MMF\" phải tự đổi luôn Loại yêu cầu/type_index sang index 0, không tự kiểm tra/tự điều chỉnh)", "default": lambda: brsvc.DEFAULT_MONEY_SOURCE},
     ],
     "TC-02": [
         {"key": "trans_id", "label": "TransID",
@@ -3588,6 +3589,8 @@ REGRESSION_CASES = {
                 {"label": "Loại yêu cầu", "value": "Chọn theo index (mặc định index 3 = \"Xử lý giao dịch lỗi do nội bộ\")", "key": "type_index"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "⚠ Lưu ý Nguồn tiền / Loại yêu cầu", "value": "Chọn \"MMF\" cho Nguồn tiền cần thu hồi thì phải tự đổi luôn Loại yêu cầu (type_index) sang giá trị tương thích (index 0) — 2 field override độc lập nhau, tool KHÔNG tự kiểm tra/tự điều chỉnh cặp giá trị này, chọn sai kết hợp sẽ treo/timeout khi chạy automation thật."},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH, dùng chung ảnh test) — field bắt buộc", "key": "attachment_path"},
             ],
             # Verify thật 2026-07-31 (ticket id 9972) — pass ngay lần chạy đầu tiên, không gặp bug
@@ -6870,6 +6873,7 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
             amount=values.get("amount", brsvc.DEFAULT_AMOUNT),
             department=values.get("department", brsvc.DEFAULT_DEPARTMENT),
             request_type_index=values.get("type_index", cfg.get("request_type_index", brsvc.DEFAULT_REQUEST_TYPE_INDEX)),
+            money_source=values.get("money_source", brsvc.DEFAULT_MONEY_SOURCE),
         )
     except brsvc.BrowserRecoveryError as e:
         raise HTTPException(status_code=400, detail=str(e))

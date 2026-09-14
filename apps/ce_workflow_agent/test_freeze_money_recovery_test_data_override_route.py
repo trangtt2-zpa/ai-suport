@@ -43,7 +43,7 @@ class FreezeBalanceOverrideConfigTest(unittest.TestCase):
 class MoneyRecoveryOverrideConfigTest(unittest.TestCase):
     def test_tc01_has_expected_fields(self):
         fields = webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-01"]
-        self.assertEqual({f["key"] for f in fields}, {"user_id", "type_index", "department", "amount"})
+        self.assertEqual({f["key"] for f in fields}, {"user_id", "type_index", "department", "amount", "money_source"})
 
     def test_tc02_has_only_trans_id(self):
         fields = webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-02"]
@@ -59,6 +59,7 @@ class MoneyRecoveryOverrideConfigTest(unittest.TestCase):
         self.assertEqual(fields["type_index"]["default"](), webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
         self.assertEqual(fields["department"]["default"](), webapp.brsvc.DEFAULT_DEPARTMENT)
         self.assertEqual(fields["amount"]["default"](), webapp.brsvc.DEFAULT_AMOUNT)
+        self.assertEqual(fields["money_source"]["default"](), webapp.brsvc.DEFAULT_MONEY_SOURCE)
         tc02_fields = {f["key"]: f for f in webapp.MONEY_RECOVERY_TC_OVERRIDE_FIELDS["TC-02"]}
         self.assertEqual(tc02_fields["trans_id"]["default"](), webapp.MONEY_RECOVERY_TC_CONFIG["TC-02"]["trans_id"])
 
@@ -197,16 +198,18 @@ class FreezeBalanceRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
 class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
     async def test_tc01_run_uses_overridden_amount_department_type_index(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None):
+                                       description=None, trans_id=None, money_source=None):
             self.assertEqual(user_id, "250505000000976")
             self.assertEqual(amount, "9999")
             self.assertEqual(department, "QC")
             self.assertEqual(request_type_index, 5)
             self.assertIsNone(trans_id)
+            self.assertEqual(money_source, "MMF")
             return {"response": {"id": "9999"}}
 
         def fake_get_current_value(_feature, tc_id, field_key, default):
-            overrides = {("TC-01", "amount"): "9999", ("TC-01", "department"): "QC", ("TC-01", "type_index"): 5}
+            overrides = {("TC-01", "amount"): "9999", ("TC-01", "department"): "QC", ("TC-01", "type_index"): 5,
+                         ("TC-01", "money_source"): "MMF"}
             return overrides.get((tc_id, field_key), default)
 
         with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
@@ -215,10 +218,11 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
 
     async def test_tc01_run_falls_back_to_defaults_when_no_override(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None):
+                                       description=None, trans_id=None, money_source=None):
             self.assertEqual(amount, webapp.brsvc.DEFAULT_AMOUNT)
             self.assertEqual(department, webapp.brsvc.DEFAULT_DEPARTMENT)
             self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
+            self.assertEqual(money_source, webapp.brsvc.DEFAULT_MONEY_SOURCE)
             return {"response": {"id": "1000"}}
 
         with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
@@ -227,7 +231,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
 
     async def test_tc02_run_uses_overridden_trans_id(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None):
+                                       description=None, trans_id=None, money_source=None):
             self.assertEqual(trans_id, "555444333")
             return {"response": {"id": "9973"}, "trans_id_field_disabled": True}
 
@@ -245,7 +249,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # the TransID field — TC-02 must always use it, not brsvc.DEFAULT_REQUEST_TYPE_INDEX (3),
         # which produced a disabled field in the 2026-07-31 run (see MONEY_RECOVERY_TC_CONFIG).
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None):
+                                       description=None, trans_id=None, money_source=None):
             self.assertEqual(request_type_index, 8)
             return {"response": {"id": "9973"}}
 
@@ -257,7 +261,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # TC-01's request_type_index is genuinely overridable/defaultable — confirm TC-02's fixed
         # config entry didn't leak into TC-01's fallback.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None):
+                                       description=None, trans_id=None, money_source=None):
             self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
             return {"response": {"id": "9972"}}
 
