@@ -30,6 +30,11 @@ MODAL_FORM_NAME = "Tạo yêu cầu"
 DEFAULT_AMOUNT = os.getenv("MONEY_RECOVERY_TEST_AMOUNT", "1000")
 DEFAULT_DEPARTMENT = os.getenv("MONEY_RECOVERY_TEST_DEPARTMENT", "CS")
 DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
+# "Nguồn tiền cần thu hồi" — field mới trên modal "Tạo yêu cầu thu hồi tiền" đơn lẻ (verify DOM
+# thật 2026-09-14), cùng ý nghĩa/2 lựa chọn với field cùng tên đã có sẵn ở template bulk
+# (xem create_bulk() docstring): "Ví" (gộp các loại thu hồi cũ, hành vi mặc định trước khi field
+# này tồn tại) / "MMF" (thu hồi do giao dịch số dư sinh lời).
+DEFAULT_MONEY_SOURCE = os.getenv("MONEY_RECOVERY_TEST_MONEY_SOURCE", "Ví")
 # Loại yêu cầu (RecallType) verify thật 2026-07-30 — dropdown thật có 10 option, text khác chút
 # so với tên enum ngắn trong docs/features/money_recovery.md. Chọn theo INDEX, mặc định index 3
 # = "Xử lý giao dịch lỗi do nội bộ" (RT_FROM_INTERNAL) — loại trung tính, không đụng tới luồng
@@ -162,7 +167,7 @@ async def _select_by_text(page, field_id, text):
 
 async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPARTMENT,
                           request_type_index=DEFAULT_REQUEST_TYPE_INDEX, description=DEFAULT_DESCRIPTION,
-                          trans_id=None):
+                          trans_id=None, money_source=DEFAULT_MONEY_SOURCE):
     """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu thu hồi tiền đơn lẻ, trả về response thật.
 
     Field id thật (dò DOM 2026-07-30, đính chính 2026-08-06): `requestType` (select, Loại yêu cầu
@@ -173,6 +178,31 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
     ATTACHMENT_PATH), `reason` (textarea, Mô tả chi tiết giao dịch — bắt buộc). `userCreate`/
     `requestDate` readonly tự điền. `userTo` (User ID nhận tiền) disabled với giá trị mặc định
     có sẵn, không cần điền. `amount` field không theo prefix modal (id="amount" trơn).
+
+    `sourceType` (Nguồn tiền cần thu hồi, verify DOM thật 2026-09-14): **select** antd chuẩn,
+    cùng shape với `requestType`/`createdByDepartment` — KHÔNG PHẢI radio/label component. 2
+    option đúng verbatim "Ví"/"MMF" (title attribute và textContent khớp nhau, không prefix/suffix).
+    Chọn qua `_select_by_text()` giống `createdByDepartment`, mặc định "Ví" để giữ hành vi
+    TC-01/TC-02 hiện có trước khi field này tồn tại.
+
+    HAI RÀNG BUỘC THẬT phát hiện qua live-verify 2026-09-14 (không suy đoán từ docs):
+    1. **Thứ tự chọn field**: `requestType` ("Loại yêu cầu") hiện DISABLED (mờ, không mở được
+       dropdown) cho tới khi `sourceType` đã có giá trị — ngược lại với thứ tự đọc trên UI
+       (sourceType nằm CỘT TRÁI, requestType CỘT PHẢI, cùng 1 dòng, nên trực giác sẽ đoán không
+       phụ thuộc nhau). Code phải gọi `_select_by_text(sourceType)` TRƯỚC `_select_by_index
+       (requestType)`, không theo thứ tự field khai báo trên UI. Verify sống: gọi requestType
+       trước sourceType → dropdown không mở được, timeout 10s ngay ở bước requestType.
+    2. **`sourceType="MMF"` giới hạn `requestType` chỉ còn 1 option** (không phải 10 option như
+       với "Ví"): duy nhất "Thu hồi do lỗi giao dịch Số dư sinh lời" (index 0). `DEFAULT_
+       REQUEST_TYPE_INDEX=3` (mặc định module, ứng với "Xử lý giao dịch lỗi do nội bộ" khi có 10
+       option) KHÔNG TỒN TẠI khi `money_source="MMF"` — verify sống: gọi `create_request(...,
+       money_source="MMF")` với `request_type_index` mặc định (3) → `.nth(3)` timeout 30s vì
+       dropdown MMF chỉ có 1 phần tử (index 0). Gọi lại với `request_type_index=0` thì tạo yêu
+       cầu thành công (id 10039, response `source_type: 2`, so với `source_type: 1` khi
+       `money_source="Ví"` id 10038 — 2 mã nội bộ khác nhau, không phải cùng field trùng tên).
+       **Người gọi `create_request(money_source="MMF", ...)` phải tự truyền `request_type_index=0`
+       — hàm KHÔNG tự validate/tự sửa cặp giá trị không tương thích này**, giống cách TransID chỉ
+       enable cho 1 RecallType cụ thể đã ghi nhận trước đây trong module này.
 
     `trans_id` (optional, không có id ổn định — dùng placeholder "Nhập TransID"): docs mô tả
     field "Diễn giải" tự điền "Thu hồi cho giao dịch {transid}" khi có TransID ≠ 0. Nếu truyền
@@ -190,6 +220,14 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         await page.get_by_role("button", name="Tạo yêu cầu", exact=True).click()
         await page.wait_for_timeout(1000)
 
+        # Verify DOM thật 2026-09-14: "Loại yêu cầu" (requestType) chỉ ENABLE sau khi "Nguồn
+        # tiền cần thu hồi" (sourceType) đã được chọn — trước khi sourceType có field mới này,
+        # requestType chọn được ngay; giờ requestType hiện disabled (mờ, "ant-select-disabled")
+        # cho tới khi sourceType có giá trị. Live-verify: gọi requestType trước khi sourceType
+        # timeout đúng ở bước này (dropdown không mở vì input bị disabled) — phải chọn
+        # sourceType TRƯỚC requestType, khác thứ tự field hiển thị trên UI (sourceType nằm bên
+        # trái, requestType bên phải, cùng 1 dòng).
+        await _select_by_text(page, _field_id("sourceType"), money_source)
         await _select_by_index(page, _field_id("requestType"), request_type_index)
         await _select_by_text(page, _field_id("createdByDepartment"), department)
         await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
@@ -253,6 +291,7 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
             "trans_id": trans_id,
             "trans_id_field_disabled": trans_id_field_disabled,
             "auto_filled_reason": auto_filled_reason,
+            "money_source": money_source,
             "response": data,
         }
 
