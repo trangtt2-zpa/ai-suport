@@ -260,6 +260,16 @@ files" ở môi trường QC tại thời điểm verify (đã thử cả file g
 có/không đính kèm "Chứng từ đính kèm" ở modal — cả 3 biến thể đều lỗi giống nhau) — xem docstring
 `create_bulk()` cho chi tiết.
 
+**Đính chính 2026-09-15** (theo yêu cầu người vận hành, cùng cách đã áp dụng cho Freeze Balance
+ngày 2026-09-11): thay vì tải template thật + tự điền qua `openpyxl` (luôn gặp giới hạn HTTP 500
+"Failed to upload evidence files" ở trên), `create_bulk()` giờ upload THẲNG 1 file Excel cố định
+(mặc định `~/Downloads/filetest_Thu hồi hàng loạt.xlsx`, cấu hình qua env
+`MONEY_RECOVERY_BULK_TEST_FILE`, người vận hành tự chuẩn bị sẵn data trong file) — bỏ hẳn bước
+tải template/đọc cột/tự điền dữ liệu. Nghi ngờ cùng nguyên nhân đã xác nhận ở freeze-balance:
+`openpyxl` re-save làm hỏng metadata/format nội bộ mà backend validate chặt. **Chưa verify sống
+lại với cách upload mới** qua tab Regression test — xem docstring `create_bulk()` cho chi tiết
+đầy đủ.
+
 ### C. Approve / Reject (đơn lẻ) — liên hệ với Freeze Balance
 
 

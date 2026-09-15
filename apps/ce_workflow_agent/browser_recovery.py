@@ -16,8 +16,6 @@ import os
 import tempfile
 from pathlib import Path
 
-import openpyxl
-
 import browser_shared_session as shared_session
 import browser_trace
 
@@ -35,10 +33,20 @@ DEFAULT_DESCRIPTION = "Test tự động - CE Agent regression"
 # (xem create_bulk() docstring): "Ví" (gộp các loại thu hồi cũ, hành vi mặc định trước khi field
 # này tồn tại) / "MMF" (thu hồi do giao dịch số dư sinh lời).
 DEFAULT_MONEY_SOURCE = os.getenv("MONEY_RECOVERY_TEST_MONEY_SOURCE", "Ví")
-# ⚠ Đừng set MONEY_RECOVERY_TEST_MONEY_SOURCE=MMF trong .env — TC-02 dùng request_type_index=8
-# (không overridable, xem MONEY_RECOVERY_TC_CONFIG trong app.py) và index 8 không tồn tại dưới
-# "MMF" (chỉ còn 1 option), sẽ làm hỏng luôn cả TC-01 mặc định lẫn TC-02; xem docstring
-# create_request() (2 RÀNG BUỘC THẬT) để biết chi tiết đầy đủ.
+# ⚠ Đừng set MONEY_RECOVERY_TEST_MONEY_SOURCE=MMF trong .env — Đính chính 2026-09-15: TC-02
+# KHÔNG còn ép request_type_index=8 nữa (xem MONEY_RECOVERY_TC_CONFIG trong app.py), nên giờ CẢ
+# TC-01 và TC-02 đều rơi về DEFAULT_REQUEST_TYPE_INDEX=3 khi không override — index 3 không tồn
+# tại dưới "MMF" (chỉ còn 1 option, index 0), sẽ làm hỏng cả 2 TC. Xem docstring create_request()
+# (2 RÀNG BUỘC THẬT) để biết chi tiết đầy đủ.
+# File Excel CỐ ĐỊNH dùng để upload trực tiếp cho TC-03 (bulk) — theo yêu cầu người vận hành
+# 2026-09-15, cùng lý do/cách làm với browser_freeze.py's FREEZE_BULK_TEST_FILE: cách cũ (tải
+# template thật rồi tự điền qua openpyxl) luôn gặp GIỚI HẠN ĐÃ BIẾT ở endpoint bulk-requests:create
+# (HTTP 500 "Failed to upload evidence files", verify 2026-09-04 — xem REGRESSION_CASES
+# money-recovery TC-03 trong app.py), nghi ngờ cùng nguyên nhân đã xác nhận ở freeze-balance:
+# `openpyxl` re-save làm hỏng metadata/format nội bộ mà backend validate chặt.
+MONEY_RECOVERY_BULK_TEST_FILE = os.getenv(
+    "MONEY_RECOVERY_BULK_TEST_FILE", str(Path.home() / "Downloads" / "filetest_Thu hồi hàng loạt.xlsx"),
+)
 # Loại yêu cầu (RecallType) verify thật 2026-07-30 — dropdown thật có 10 option, text khác chút
 # so với tên enum ngắn trong docs/features/money_recovery.md. Chọn theo INDEX, mặc định index 3
 # = "Xử lý giao dịch lỗi do nội bộ" (RT_FROM_INTERNAL) — loại trung tính, không đụng tới luồng
@@ -365,44 +373,37 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         _session.schedule_idle_close()
 
 
-async def create_bulk(rows, reason=DEFAULT_DESCRIPTION):
+async def create_bulk(reason=DEFAULT_DESCRIPTION):
     """Mở/điều khiển cửa sổ thật, tạo yêu cầu thu hồi HÀNG LOẠT qua modal "Tạo thu hồi hàng
     loạt": bấm nút toolbar "Tạo yêu cầu hàng loạt" (KHÁC "Tạo hàng loạt" — nút submit trong modal,
     tên đảo ngược với freeze-balance's cặp "Tạo hàng loạt"(toolbar)/"Tạo"(submit)) → đọc `Bulk Id`
-    tự sinh (dạng `UFB_<timestamp>`, readonly) → tải template THẬT qua `page.expect_download()`
-    (link `<a href=".../recover-money/bulk-requests:template" download>` thật tên "Chọn để tải
-    về", scope trong `modal` để tránh dính link cùng tên khác nếu có) → đọc cột thật bằng
-    `openpyxl.load_workbook()` (KHÔNG đoán tên cột — verify DOM thật 2026-09-04, khác brief đoán
-    ban đầu (`"UserID"`/`"Số tiền đóng băng"`... của freeze, brief task này còn chưa đoán cột cụ
-    thể)): 2 sheet `"Thu hồi hàng loạt"` (data, có sẵn 1 dòng mẫu ở dòng 2:
-    `Loại yêu cầu="Xử lý giao dịch lỗi do nội bộ"`, `Bộ phần tạo yêu cầu="CS"`,
-    `Nguồn tiền cần thu hồi="MMF"`, các cột khác rỗng) + `"Trang_tính2"` (rỗng); cột thật đọc được
-    ở `sheet[1]`: `["Loại yêu cầu", "Bộ phần tạo yêu cầu", "Mã giao dịch", "UserID cần thu hồi",
-    "UserID nhận tiền", "Số tiền thu hồi", "Nguồn tiền cần thu hồi", "Mô tả chi tiết giao dịch",
-    "Chứng từ đính kèm", "Ghi chú", "Phòng ban/Merchant/Bank gây lỗi", "Ngày giao dịch"]` — LƯU Ý
-    cột thật là `"Nguồn tiền cần thu hồi"` (đã có sẵn giá trị mẫu "MMF" ở dòng 2), KHÔNG PHẢI
-    `"Loại thu hồi"` như `docs/features/money_recovery.md` mục B mô tả (drift đã biết giữa doc và
-    UI thật, không tự sửa doc field name ở đây — chỉ ghi nhận) → ghi `rows` (list[dict], mỗi dict
-    dùng ĐÚNG tên cột thật ở trên làm khoá) vào 1 file tạm bằng openpyxl, chỉ ghi đè các cột có
-    mặt trong `rows`, GIỮ NGUYÊN giá trị mẫu sẵn có ở dòng 2 cho các cột khác (vd
-    `Nguồn tiền cần thu hồi="MMF"` giữ nguyên nếu `rows` không có khoá đó) → `set_input_files()`
-    file vừa ghi vào input thật `create-bulk-request_requestDataFile` (id thật, verify DOM
-    2026-09-04; KHÔNG cần bấm nút "Chọn để tải lên" trước, set thẳng vào input ẩn vẫn kích hoạt
-    đúng onChange của antd Upload, giống freeze-balance) → điền `reason` vào textarea BẮT BUỘC
-    `create-bulk-request_reason` (field "Lý do" — CHỈ có ở modal bulk, KHÔNG có ở modal đơn lẻ,
-    đúng như brief ghi chú; field id thật KHÁC hẳn `textarea[id*="eason"]` đoán tạm trong brief) →
+    tự sinh (dạng `UFB_<timestamp>`, readonly) → `set_input_files()` thẳng file CỐ ĐỊNH
+    `MONEY_RECOVERY_BULK_TEST_FILE` vào input thật `create-bulk-request_requestDataFile` (id thật,
+    verify DOM 2026-09-04; KHÔNG cần bấm nút "Chọn để tải lên" trước, set thẳng vào input ẩn vẫn
+    kích hoạt đúng onChange của antd Upload) → điền `reason` vào textarea BẮT BUỘC
+    `create-bulk-request_reason` (field "Lý do" — CHỈ có ở modal bulk, KHÔNG có ở modal đơn lẻ) →
     bấm nút "Tạo hàng loạt" (scope trong `modal`, `exact=True` — phân biệt với nút toolbar "Tạo
     yêu cầu hàng loạt" mở modal, tuy 2 tên không trùng substring nhưng vẫn áp dụng exact=True theo
     đúng bug pattern đã gặp ở `create_request()`/`create_ticket()`/freeze-balance's `create_bulk()`
     để an toàn).
 
-    "UserID nhận tiền" là cột BẮT BUỘC theo docs mục B nhưng KHÔNG có sẵn giá trị mẫu ở dòng 2
-    (rỗng) — khác field `userTo` disabled tự điền sẵn ở modal đơn lẻ (`create_request()`). Route
-    gọi hàm này (`app.py`) truyền `DEFAULT_USER_TO` (cùng giá trị "181203000001502" đã biết từ
-    modal đơn lẻ) vào cột này qua `rows`, vì không có cách nào khác để biết 1 UserID nhận tiền hợp
-    lệ trên môi trường QC ngoài giá trị đã xác nhận hoạt động ở luồng đơn lẻ.
+    Đính chính 2026-09-15 (theo yêu cầu người vận hành, cùng lý do đã áp dụng cho
+    browser_freeze.py's create_bulk() ngày 2026-09-11): cách cũ (tải template thật qua
+    `page.expect_download()`, đọc cột bằng `openpyxl.load_workbook()`, tự điền dữ liệu test rồi
+    ghi lại file, upload file đã điền) gặp GIỚI HẠN ĐÃ BIẾT — request thật `POST
+    .../recover-money/bulk-requests:create` luôn trả HTTP 500 "Failed to upload evidence files" ở
+    môi trường QC (live-verify 2026-09-04, thử cả file gốc không sửa, file đã điền test data,
+    có/không đính kèm chứng từ ở modal — cả 3 biến thể đều lỗi giống hệt nhau, xem
+    `REGRESSION_CASES["money-recovery"]` TC-03 trong `app.py`). Nghi ngờ CÙNG nguyên nhân đã xác
+    nhận ở freeze-balance: `openpyxl` re-save làm hỏng metadata/format nội bộ mà backend validate
+    chặt. Từ giờ hàm này KHÔNG còn tải template/đọc cột/tự điền dữ liệu nữa — chỉ upload thẳng
+    file cố định (`MONEY_RECOVERY_BULK_TEST_FILE`, mặc định `~/Downloads/filetest_Thu hồi hàng
+    loạt.xlsx`, người vận hành tự chuẩn bị sẵn data trong file). Tham số `rows` (trước đây dùng để
+    điền template) đã bị XOÁ khỏi signature vì không còn cần thiết — **CHƯA verify sống lại với
+    cách upload mới**, xem `REGRESSION_CASES["money-recovery"]` TC-03 (`test_steps` status
+    `"pending"`).
 
-    QUAN TRỌNG — kết quả submit THẬT (live-verify 2026-09-04): request `POST
+    QUAN TRỌNG — kết quả submit THẬT (khi verify lại): request `POST
     .../recover-money/bulk-requests:create` bắt được qua `page.expect_response()` — xem
     `docs/features/money_recovery.md` mục B (đoạn "Verify qua browser automation thật") và
     `REGRESSION_CASES["money-recovery"]` TC-03 trong `app.py` cho kết quả HTTP/status thật đã ghi
@@ -416,6 +417,13 @@ async def create_bulk(rows, reason=DEFAULT_DESCRIPTION):
     async def _do_create_bulk():
         await _ensure_logged_in(page)
 
+        upload_path = Path(MONEY_RECOVERY_BULK_TEST_FILE).expanduser()
+        if not upload_path.exists():
+            raise BrowserRecoveryError(
+                f"Không tìm thấy file test cố định để upload: {upload_path} — kiểm tra lại biến "
+                "môi trường MONEY_RECOVERY_BULK_TEST_FILE hoặc đặt file đúng vị trí mặc định."
+            )
+
         await page.get_by_role("button", name="Tạo yêu cầu hàng loạt", exact=True).click()
         await page.wait_for_timeout(800)
 
@@ -424,25 +432,8 @@ async def create_bulk(rows, reason=DEFAULT_DESCRIPTION):
         bulk_id_field = modal.locator('[id="create-bulk-request_bulkId"]')
         bulk_id = (await bulk_id_field.input_value()).strip() if await bulk_id_field.count() else None
 
-        async with page.expect_download() as download_info:
-            await modal.get_by_role("link", name="Chọn để tải về", exact=True).click()
-        download = await download_info.value
-        template_path = Path(tempfile.gettempdir()) / f"recovery_bulk_template_{os.getpid()}.xlsx"
-        await download.save_as(str(template_path))
-
-        wb = openpyxl.load_workbook(str(template_path))
-        sheet = wb.worksheets[0]
-        header_row = [cell.value for cell in sheet[1]]
-
-        filled_path = Path(tempfile.gettempdir()) / f"recovery_bulk_filled_{os.getpid()}.xlsx"
-        for i, row_data in enumerate(rows, start=2):
-            for col_idx, col_name in enumerate(header_row, start=1):
-                if col_name in row_data:
-                    sheet.cell(row=i, column=col_idx, value=row_data[col_name])
-        wb.save(str(filled_path))
-
         upload_input = modal.locator('[id="create-bulk-request_requestDataFile"]')
-        await upload_input.set_input_files(str(filled_path))
+        await upload_input.set_input_files(str(upload_path))
         await page.wait_for_timeout(1200)
 
         reason_field = modal.locator('[id="create-bulk-request_reason"]')
@@ -471,7 +462,7 @@ async def create_bulk(rows, reason=DEFAULT_DESCRIPTION):
 
         return {
             "bulk_id": bulk_id,
-            "template_columns": header_row,
+            "upload_file_path": str(upload_path),
             "upload_response": create_body,
         }
 

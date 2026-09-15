@@ -302,13 +302,20 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
             await webapp.money_recovery_regression_run("TC-01", user="qe")
 
-    async def test_tc03_bulk_branch_unaffected_by_override_wiring(self):
-        async def fake_create_bulk(rows):
-            self.assertEqual(rows[0]["Số tiền thu hồi"], webapp.brsvc.DEFAULT_AMOUNT)
-            return {"bulk_id": "b1", "template_columns": ["x"], "upload_response": {}}
+    async def test_tc03_bulk_branch_calls_create_bulk_with_no_rows_arg(self):
+        # Đính chính 2026-09-15 (theo yêu cầu người vận hành): create_bulk() không còn nhận `rows`
+        # (bỏ hẳn bước tải template + tự điền qua openpyxl) — chỉ upload thẳng 1 file test cố
+        # định. `fake_create_bulk` không nhận arg nào nên tự nhiên báo lỗi (TypeError) nếu route
+        # lại truyền rows vào như cách cũ.
+        async def fake_create_bulk():
+            return {"bulk_id": "b1", "upload_file_path": "/tmp/filetest.xlsx", "upload_response": {"ok": True}}
 
         with patch.object(webapp.brsvc, "create_bulk", side_effect=fake_create_bulk):
-            await webapp.money_recovery_regression_run("TC-03", user="qe")
+            result = await webapp.money_recovery_regression_run("TC-03", user="qe")
+
+        self.assertEqual(result["bulk_id"], "b1")
+        self.assertEqual(result["steps"]["select_file"]["status"], "pass")
+        self.assertEqual(result["steps"]["select_file"]["actual"], "File dùng để upload: /tmp/filetest.xlsx")
 
 
 if __name__ == "__main__":
