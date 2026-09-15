@@ -6913,10 +6913,12 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
     response = result.get("response") or {}
     create_step = {
         "status": "pass" if response.get("id") else "fail",
-        "actual": f"Ticket id {response.get('id')} tạo thành công — "
-                  f"current_status={response.get('current_status')}, "
-                  f"current_step={response.get('current_step')}, "
-                  f"current_approve_by={response.get('current_approve_by')}",
+        "actual": (
+            f"Ticket id {response.get('id')} tạo thành công — "
+            f"current_status={response.get('current_status')}, "
+            f"current_step={response.get('current_step')}, "
+            f"current_approve_by={response.get('current_approve_by')}"
+        ) if response.get("id") else f"Không tạo được ticket — response thật: {response}",
     }
     if tc_id == "TC-01":
         result["steps"] = {
@@ -6939,7 +6941,11 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
             },
             "create": {
                 "status": "pass" if response.get("id") else "fail",
-                "actual": f"Ticket id {response.get('id')} tạo thành công",
+                "actual": (
+                    f"Ticket id {response.get('id')} tạo thành công"
+                    if response.get("id")
+                    else f"Không tạo được ticket — response thật: {response}"
+                ),
             },
         }
     return result
