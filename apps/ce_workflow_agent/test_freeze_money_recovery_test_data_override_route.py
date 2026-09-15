@@ -272,13 +272,17 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
             await webapp.money_recovery_regression_run("TC-02", user="qe")
 
-    async def test_tc02_run_uses_request_type_8_by_default_not_generic_default(self):
-        # RecallType 9 "Người dùng chuyển nhầm" (dropdown index 8) is the only type that enables
-        # the TransID field — TC-02 must always use it, not brsvc.DEFAULT_REQUEST_TYPE_INDEX (3),
-        # which produced a disabled field in the 2026-07-31 run (see MONEY_RECOVERY_TC_CONFIG).
+    async def test_tc02_run_uses_generic_default_type_index_not_fixed_8(self):
+        # Đính chính 2026-09-15 (PRD "[CXM][Recall] Phase 2", pageId 316882385 + live-verify
+        # sống): TransID is now ENABLED for every Loại yêu cầu, not just RecallType 9 "Người dùng
+        # chuyển nhầm" (dropdown index 8) as previously believed (2026-09-10 finding, now stale).
+        # MONEY_RECOVERY_TC_CONFIG["TC-02"] no longer pins request_type_index — TC-02 falls back
+        # to brsvc.DEFAULT_REQUEST_TYPE_INDEX (3, "Xử lý giao dịch lỗi do nội bộ"), the very index
+        # that produced a (correctly observed, wrongly explained) disabled field in the
+        # 2026-07-31 run — proving the field now works outside the old special case too.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
                                        description=None, trans_id=None, money_source=None):
-            self.assertEqual(request_type_index, 8)
+            self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
             return {"response": {"id": "9973"}}
 
         with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
@@ -286,8 +290,9 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
             await webapp.money_recovery_regression_run("TC-02", user="qe")
 
     async def test_tc01_run_still_uses_generic_default_type_index(self):
-        # TC-01's request_type_index is genuinely overridable/defaultable — confirm TC-02's fixed
-        # config entry didn't leak into TC-01's fallback.
+        # TC-01's request_type_index is genuinely overridable/defaultable — confirm TC-02's own
+        # MONEY_RECOVERY_TC_CONFIG entry (now also falling back to the generic default, since
+        # 2026-09-15) didn't leak into or otherwise disturb TC-01's fallback.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
                                        description=None, trans_id=None, money_source=None):
             self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)

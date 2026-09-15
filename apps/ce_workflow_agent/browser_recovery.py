@@ -220,6 +220,30 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
     `trans_id` VÀ `description=None`, hàm sẽ điền TransID rồi ĐỌC LẠI `reason` thay vì tự điền,
     để verify đúng hành vi auto-fill này — không suy đoán từ doc.
 
+    **Đính chính 2026-09-15**: field TransID KHÔNG còn giới hạn ở 1 Loại yêu cầu cụ thể như ghi
+    nhận trước đó (2026-09-10, "chỉ enable khi Loại yêu cầu = 9 - Người dùng chuyển nhầm") — đúng
+    theo PRD Confluence "[CXM][Recall] Phase 2" (pageId 316882385): "Able field Transid ở tất cả
+    các yêu cầu + ko required". Live-verify sống 2026-09-15 xác nhận: field TransID **ENABLED ở
+    MỌI `request_type_index` đã thử** (0, 3 — mặc định module, và 8 — loại cũ từng nghĩ là duy
+    nhất), auto-fill "Diễn giải" hoạt động đúng ở cả 3 index (vd index 3 → "Zalopay xử lý giao
+    dịch lỗi từ giao dịch {transid}", index 8 → "Zalopay xử lý giao dịch chuyển nhầm tiền
+    {transid}" — khớp bảng mapping theo Loại yêu cầu trong PRD, chưa implement đầy đủ ở đây), và
+    tạo ticket thành công khi để trống TransID (field không bắt buộc). Đoạn đính chính 2026-09-10
+    ở trên giờ đã LỖI THỜI — giữ lại chỉ để có lịch sử, xem comment ở khối `if trans_id:` bên dưới
+    cho lý do check `is_disabled()` vẫn được giữ làm safety net.
+
+    LƯU Ý PHÁT SINH khi live-verify (KHÔNG liên quan tới enable/disable ở trên): điền 1 TransID
+    **không thật** (số bất kỳ hoặc theo đúng format ngày+seq của giao dịch thật, cả 2 dạng đã thử)
+    khiến submit trả lỗi nghiệp vụ `FailedPrecondition: "Nhập thông tin sai định dạng, vui lòng
+    nhập lại."` — khớp bước "opt transID provided → ES transactionLogsV2 → Validate amount ==
+    transAmount" trong PRD, backend tra TransID thật qua ES nên 1 TransID không tồn tại/không
+    khớp amount sẽ bị chặn ở tầng nghiệp vụ (response HTTP vẫn `ok`, lỗi nằm trong JSON body, hàm
+    này KHÔNG coi đây là lỗi để raise). Verify sống: lỗi này xảy ra GIỐNG NHAU ở index 0, 3, VÀ 8
+    — tức không phải hồi quy do đổi Loại yêu cầu, chỉ là hệ quả của dùng TransID giả khi test tự
+    động. Muốn test đầy đủ auto-fill + submit thành công với TransID thật cần 1 TransID/amount
+    khớp đúng 1 giao dịch thật đang tồn tại trên môi trường QC (chưa có sẵn giá trị nào xác nhận
+    hoạt động tại thời điểm viết đoạn này).
+
     Nút submit thật tên "Tạo mới" (khác nút "Tạo yêu cầu" mở modal — dùng exact=True để không
     nhầm, học từ bug thật gặp ở browser_freeze.py với nút "Tạo")."""
     await _session.ensure_ready()
@@ -250,10 +274,14 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
             trans_id_field = page.get_by_placeholder("Nhập TransID")
             trans_id_field_disabled = await trans_id_field.is_disabled()
             if trans_id_field_disabled:
-                # Verify thật 2026-07-31: field TransID mặc định DISABLED trong modal "Tạo yêu
-                # cầu" đơn lẻ — không suy đoán tại sao (có thể cần chọn 1 Loại yêu cầu cụ thể
-                # nào đó mới enable), chỉ ghi nhận đúng quan sát, không cố ép điền vào field
-                # disabled (fill() sẽ timeout chờ enabled vô ích).
+                # Live-verify 2026-09-15 (PRD "[CXM][Recall] Phase 2", pageId 316882385) confirms
+                # TransID is now ENABLED for every Loại yêu cầu tried (index 0, 3, 8) — the old
+                # 2026-07-31/2026-09-10 assumptions that it was disabled by default, or enabled
+                # only for RecallType 9 "Người dùng chuyển nhầm", are both superseded. This branch
+                # is kept purely as a defensive safety net in case CS Tool regresses/reintroduces
+                # a disabled state for some future Loại yêu cầu — not because disabled is expected
+                # today. Don't fight a disabled field with fill() (it would just timeout); skip
+                # and let the caller see `trans_id_field_disabled=True` in the result instead.
                 pass
             else:
                 await trans_id_field.fill(str(trans_id))

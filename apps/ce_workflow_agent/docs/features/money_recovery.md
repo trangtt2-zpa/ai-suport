@@ -210,6 +210,19 @@ verify 2026-07-31 dùng Loại yêu cầu mặc định ("4 - Giao dịch lỗi 
 giao dịch {transid}'" mô tả ở mục A2 phía trên **vẫn chưa được verify lại** với đúng Loại yêu cầu
 — cần chạy lại TC-02 (đã sửa code để tự chọn đúng loại) và cập nhật mục A2 theo kết quả thật.
 
+**Đính chính 2026-09-15 (SUPERSEDES đoạn 2026-09-10 ở trên)**: theo Confluence PRD "[CXM][Recall]
+Phase 2" (pageId 316882385) — "Able field Transid ở tất cả các yêu cầu + ko required" — field
+**TransID** ĐÃ được mở rộng, không còn giới hạn ở riêng "9 - Người dùng chuyển nhầm" nữa. Live-
+verify sống 2026-09-15 xác nhận đúng PRD: field TransID **ENABLED ở MỌI Loại yêu cầu** đã thử
+(index dropdown 0, 3 — mặc định module, và 8 — loại cũ từng nghĩ là duy nhất được enable), và
+**không bắt buộc** — bỏ trống vẫn tạo ticket thành công. `MONEY_RECOVERY_TC_CONFIG["TC-02"]`
+trong `app.py` đã bỏ việc cố định `request_type_index=8`, để TC-02 chạy với Loại yêu cầu mặc
+định của module (index 3) — tự chứng minh field hoạt động ngoài trường hợp đặc biệt cũ. Đoạn
+2026-09-10 ở trên giờ chỉ còn giá trị lịch sử (không xoá theo convention của repo), đoạn này là
+đoạn ĐÚNG hiện tại. PRD còn mô tả 1 bảng mapping "Loại yêu cầu → Mô tả chi tiết giao dịch mặc
+định" (7 dòng) khi TransID để trống — **chưa** được phản ánh ở tài liệu này, ngoài phạm vi của
+lần sửa này (chỉ xử lý hành vi enable/required của TransID).
+
 **Đính chính 2026-09-14 (field "Nguồn tiền cần thu hồi")**: CS Tool thêm field mới vào modal
 "Tạo yêu cầu" đơn lẻ — verify DOM thật cho thấy đây là 1 antd Select (field id
 `Tạo yêu cầu_sourceType`), 2 lựa chọn text hiển thị thật "Ví"/"MMF". `browser_recovery.py::create_request()`

@@ -1642,11 +1642,15 @@ FREEZE_FILTER_TC_CONFIG = {
 # browser_recovery.py create_request().
 MONEY_RECOVERY_TC_CONFIG = {
     "TC-01": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION},
-    # request_type_index=8 (RecallType 9 "Người dùng chuyển nhầm") CỐ ĐỊNH cho TC-02 — xác nhận
-    # 2026-09-10: field TransID chỉ enable trong modal đơn lẻ khi Loại yêu cầu là loại này (không
-    # phải luôn disabled như ghi nhận sai lúc verify 2026-07-31, lúc đó dùng
-    # DEFAULT_REQUEST_TYPE_INDEX=3 "Xử lý giao dịch lỗi do nội bộ" nên thấy field disabled).
-    "TC-02": {"trans_id": "123456789", "description": None, "request_type_index": 8},
+    # Đính chính 2026-09-15 (PRD Confluence "[CXM][Recall] Phase 2", pageId 316882385 + live-
+    # verify sống): KHÔNG còn cần cố định request_type_index=8 nữa — field TransID giờ ENABLED ở
+    # MỌI Loại yêu cầu (không phải chỉ RecallType 9 "Người dùng chuyển nhầm" như ghi nhận
+    # 2026-09-10, đoạn ghi nhận đó đã lỗi thời). Cố tình BỎ key này để TC-02 rơi về
+    # brsvc.DEFAULT_REQUEST_TYPE_INDEX (3, "Xử lý giao dịch lỗi do nội bộ") — chính là Loại yêu
+    # cầu từng bị coi là "disabled" sai lầm ở lần verify 2026-07-31 — để TC-02 tự chứng minh field
+    # hoạt động đúng ở 1 Loại yêu cầu KHÁC 9, không chỉ dựa vào trường hợp đặc biệt cũ. Xem
+    # browser_recovery.py::create_request() docstring cho chi tiết live-verify.
+    "TC-02": {"trans_id": "123456789", "description": None},
 }
 
 # TC-03 dùng brsvc.create_bulk() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm này),
@@ -3633,37 +3637,56 @@ REGRESSION_CASES = {
             "id": "TC-02",
             "summary": "Kiểm tra hành vi tự điền \"Diễn giải\" khi có TransID cho 1 giao dịch ngẫu nhiên",
             "highlight": "tự điền Diễn giải",
-            "pre_condition": "Loại yêu cầu PHẢI là '9 - Người dùng chuyển nhầm' (index dropdown "
-                              "8) — TransID chỉ enable ở loại yêu cầu này (xác nhận 2026-09-10, "
-                              "xem MONEY_RECOVERY_TC_CONFIG['TC-02']['request_type_index'])",
+            "pre_condition": "Không còn ràng buộc Loại yêu cầu — TransID ENABLED ở mọi Loại yêu "
+                              "cầu và không bắt buộc (xác nhận 2026-09-15 qua PRD '[CXM][Recall] "
+                              "Phase 2', pageId 316882385, + live-verify sống; đính chính lại "
+                              "ghi nhận 2026-09-10 nói chỉ enable ở '9 - Người dùng chuyển "
+                              "nhầm'). TC-02 dùng Loại yêu cầu MẶC ĐỊNH của module (index 3, "
+                              "'Xử lý giao dịch lỗi do nội bộ') để tự chứng minh field hoạt động "
+                              "ngoài trường hợp đặc biệt cũ.",
             "test_data": [
-                {"label": "Loại yêu cầu", "value": "9 - Người dùng chuyển nhầm (index dropdown 8, CỐ ĐỊNH — TransID chỉ enable ở loại yêu cầu này)"},
-                {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI, không cần giao dịch thật)", "key": "trans_id"},
+                {"label": "Loại yêu cầu", "value": "Mặc định module (index dropdown 3, 'Xử lý giao dịch lỗi do nội bộ') — không còn cần cố định index 8"},
+                {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI enable/auto-fill, không phải giao dịch thật nên submit thật sẽ bị backend chặn ở bước validate ES, xem browser_recovery.py::create_request() docstring)", "key": "trans_id"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền tay — để quan sát tool tự điền gì (nếu có)"},
             ],
-            # Đính chính 2026-09-10: ghi nhận trước đó (2026-07-31, xem test_steps bên dưới) nói
-            # field TransID LUÔN bị disabled trong modal đơn lẻ là SAI — field này chỉ enable khi
-            # Loại yêu cầu = "9 - Người dùng chuyển nhầm" (index dropdown 8). Lần verify cũ dùng
-            # Loại yêu cầu mặc định (index 3, "Xử lý giao dịch lỗi do nội bộ") nên thấy disabled —
-            # không phải bug, chỉ sai loại yêu cầu khi test. Đã sửa MONEY_RECOVERY_TC_CONFIG để
-            # TC-02 luôn dùng đúng request_type_index=8. CHƯA chạy lại live để xác nhận field
-            # thật sự enable với loại yêu cầu đúng — test_steps bên dưới vẫn giữ nguyên kết quả
-            # của lần chạy cũ (dùng sai loại yêu cầu) cho tới khi verify lại.
+            # Đính chính 2026-09-15 (PRD Confluence "[CXM][Recall] Phase 2", pageId 316882385):
+            # đính chính 2026-09-10 (giữ nguyên bên dưới để có lịch sử) nói TransID chỉ enable khi
+            # Loại yêu cầu = "9 - Người dùng chuyển nhầm" giờ đã LỖI THỜI — live-verify sống
+            # 2026-09-15 xác nhận field ENABLED ở MỌI request_type_index đã thử (0, 3, 8), và
+            # KHÔNG bắt buộc (tạo ticket thành công khi để trống). Đã bỏ
+            # MONEY_RECOVERY_TC_CONFIG["TC-02"]["request_type_index"] để TC-02 rơi về default
+            # module (index 3) thay vì cố định index 8 — chứng minh field hoạt động ở 1 Loại yêu
+            # cầu khác, không chỉ trường hợp đặc biệt cũ. Field TransID *filled* bằng 1 giá trị
+            # giả (không khớp giao dịch thật trong ES) khiến submit bị backend chặn ở tầng
+            # nghiệp vụ (lỗi "Nhập thông tin sai định dạng" — khớp bước validate ES trong PRD)
+            # GIỐNG NHAU ở cả index 0/3/8, nên test_steps "create" bên dưới vẫn dùng nhánh
+            # fallback description (không phụ thuộc TransID thật) để luôn tạo ticket thành công,
+            # đúng như hành vi runtime thật của create_request().
+            #
+            # --- Đính chính 2026-09-10 (LỖI THỜI, giữ lại chỉ để có lịch sử) ---
+            # ghi nhận trước đó (2026-07-31, xem test_steps cũ) nói field TransID LUÔN bị disabled
+            # trong modal đơn lẻ là SAI — lúc đó tưởng field này chỉ enable khi Loại yêu cầu = "9
+            # - Người dùng chuyển nhầm" (index dropdown 8). Lần verify 2026-07-31 dùng Loại yêu
+            # cầu mặc định (index 3) nên thấy disabled — không phải bug, chỉ sai loại yêu cầu khi
+            # test đợt đó (thực ra field vốn đã enable ở index 3, ghi nhận ban đầu bị sai).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool (dùng chung session) → bấm 'Tạo yêu cầu' → kiểm "
                             "tra field TransID có điền được không",
-                    "expected": "Theo docs: điền được TransID, field 'Mô tả chi tiết giao dịch' "
-                                "tự điền 'Thu hồi cho giao dịch {transid}'",
-                    "actual": "Field TransID mặc định DISABLED trong modal đơn lẻ — không điền "
-                              "được, khác hẳn mô tả trong docs",
-                    "status": "fail",
+                    "expected": "TransID ENABLED bất kể Loại yêu cầu (PRD Phase 2), field 'Mô tả "
+                                "chi tiết giao dịch' tự điền theo giao dịch nhập",
+                    "actual": "Field TransID ENABLED ở Loại yêu cầu mặc định (index 3) — điền "
+                              "được, tự điền đúng 'Diễn giải' theo mẫu 'Zalopay xử lý giao dịch "
+                              "lỗi từ giao dịch {transid}' — khớp mô tả PRD, không cần Loại yêu "
+                              "cầu đặc biệt nào",
+                    "status": "pass",
                     "key": "field_check",
                 },
                 {
-                    "step": "Do TransID không điền được, tự điền fallback vào 'Mô tả chi tiết "
-                            "giao dịch' để không bị chặn submit (field bắt buộc), bấm 'Tạo mới'",
-                    "expected": "Ticket vẫn tạo thành công dù không test được hành vi auto-fill",
+                    "step": "TransID dùng ở đây là giá trị giả (không khớp giao dịch thật trong "
+                            "ES) nên tự điền fallback vào 'Mô tả chi tiết giao dịch' để không bị "
+                            "chặn submit ở bước validate ES, bấm 'Tạo mới'",
+                    "expected": "Ticket vẫn tạo thành công",
                     "actual": "Ticket id 9973 tạo thành công, reason lưu đúng giá trị fallback "
                               "đã điền tay",
                     "status": "pass",
