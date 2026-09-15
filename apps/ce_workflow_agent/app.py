@@ -3659,9 +3659,12 @@ REGRESSION_CASES = {
             # cầu khác, không chỉ trường hợp đặc biệt cũ. Field TransID *filled* bằng 1 giá trị
             # giả (không khớp giao dịch thật trong ES) khiến submit bị backend chặn ở tầng
             # nghiệp vụ (lỗi "Nhập thông tin sai định dạng" — khớp bước validate ES trong PRD)
-            # GIỐNG NHAU ở cả index 0/3/8, nên test_steps "create" bên dưới vẫn dùng nhánh
-            # fallback description (không phụ thuộc TransID thật) để luôn tạo ticket thành công,
-            # đúng như hành vi runtime thật của create_request().
+            # GIỐNG NHAU ở cả index 0/3/8 — field ENABLED nên hàm sẽ THẬT SỰ auto-fill Diễn giải
+            # rồi submit (KHÔNG còn skip qua field disabled như hành vi cũ), và vì trans_id ở đây
+            # là giá trị giả nên submit đó bị bác. test_steps "create" bên dưới (2026-09-15, sửa
+            # theo code review) phản ánh ĐÚNG kết quả "fail" này — khớp với chính cách tính status
+            # runtime ở money_recovery_regression_run() (dựa vào response.get("id")) — KHÔNG còn
+            # ghi nhận sai là "luôn tạo ticket thành công" như bản trước.
             #
             # --- Đính chính 2026-09-10 (LỖI THỜI, giữ lại chỉ để có lịch sử) ---
             # ghi nhận trước đó (2026-07-31, xem test_steps cũ) nói field TransID LUÔN bị disabled
@@ -3683,13 +3686,18 @@ REGRESSION_CASES = {
                     "key": "field_check",
                 },
                 {
-                    "step": "TransID dùng ở đây là giá trị giả (không khớp giao dịch thật trong "
-                            "ES) nên tự điền fallback vào 'Mô tả chi tiết giao dịch' để không bị "
-                            "chặn submit ở bước validate ES, bấm 'Tạo mới'",
-                    "expected": "Ticket vẫn tạo thành công",
-                    "actual": "Ticket id 9973 tạo thành công, reason lưu đúng giá trị fallback "
-                              "đã điền tay",
-                    "status": "pass",
+                    "step": "Field TransID ENABLED nên tool auto-fill 'Diễn giải' theo TransID đã "
+                            "nhập (giá trị giả, không khớp giao dịch thật trong ES) → bấm 'Tạo mới'",
+                    "expected": "TransID giả dự kiến bị backend CHẶN ở bước validate ES "
+                                "(transactionLogsV2) — KHÔNG tạo được ticket (khác hẳn trường hợp "
+                                "bỏ trống TransID, xem docs/features/money_recovery.md)",
+                    "actual": "Submit bị bác bởi lỗi nghiệp vụ FailedPrecondition: 'Nhập thông tin "
+                              "sai định dạng, vui lòng nhập lại.' (verify sống 2026-09-15, xảy ra "
+                              "giống nhau ở index 0/3/8 — không liên quan Loại yêu cầu) — không có "
+                              "ticket id trả về. Field TransID vẫn ENABLED đúng như field_check ở "
+                              "trên; lỗi này chỉ do TransID giả không khớp giao dịch thật, không "
+                              "phải do field bị disable.",
+                    "status": "fail",
                     "key": "create",
                 },
             ],
