@@ -257,6 +257,23 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
             await webapp.money_recovery_regression_run("TC-01", user="qe")
 
+    async def test_tc16_run_uses_its_own_fixed_request_type_index_and_populates_steps(self):
+        # TC-16..25 reuse the exact same route branch as TC-01 (login/autofill/create steps) but
+        # each has its own fixed request_type_index in MONEY_RECOVERY_TC_CONFIG, not overridable.
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None, money_source=None):
+            self.assertEqual(request_type_index, webapp.MONEY_RECOVERY_TC_CONFIG["TC-16"]["request_type_index"])
+            return {"response": {"id": "20001", "current_status": "INIT", "current_step": "1",
+                                  "current_approve_by": "CREATOR"}}
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            result = await webapp.money_recovery_regression_run("TC-16", user="qe")
+
+        self.assertIn("login", result["steps"])
+        self.assertIn("autofill", result["steps"])
+        self.assertEqual(result["steps"]["create"]["status"], "pass")
+
     async def test_tc02_run_uses_overridden_trans_id(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
                                        description=None, trans_id=None, money_source=None):
