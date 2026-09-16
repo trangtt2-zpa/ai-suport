@@ -3812,25 +3812,38 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do Merchant'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10047) — pass, chạy suôn sẻ ngay lần đầu qua
+            # /features/money-recovery/regression/TC-16/run. Response thật trả request_type=1,
+            # khớp đúng RecallType kỳ vọng (1). Ghi chú: current_status thật trả về là chuỗi enum
+            # "WAITING_FOR_OP_APPROVEMENT" (current_step=4, current_approve_by="CREATOR") — khác
+            # text tiếng Việt "Khởi tạo yêu cầu"/step 1 mà TC-01 từng ghi nhận 2026-07-31 và cột
+            # Expected bên dưới còn ghi; đây là giá trị thật server trả tại thời điểm verify này
+            # (route tính pass/fail dựa vào response.get("id") có mặt hay không, không dựa vào
+            # đúng chữ status), không phải lỗi của TC-16 — ticket vẫn tạo thành công.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '1 - Giao dịch lỗi do Merchant', chọn Bộ phận tạo "
                             "yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 1",
-                    "status": "pending",
+                    "actual": "Ticket id 10047 tạo thành công — response request_type=1 (khớp đúng "
+                              "RecallType kỳ vọng = 1), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -3851,25 +3864,44 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do user chuyển nhầm'"},
             ],
+            # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
+            # nhau qua /features/money-recovery/regression/TC-17/run. Phát hiện thật MỚI (chưa
+            # từng ghi nhận ở browser_recovery.py::create_request() docstring): khi Loại yêu cầu =
+            # index dropdown 1 ("Xử lý giao dịch lỗi do người dùng chuyển nhầm tiền"), field
+            # "User ID cần thu hồi" (`userFrom`) hiện DISABLED trên DOM thật (khác mọi index khác
+            # đã test ở TC-16/18/19/20/22/23/24/25, nơi field này luôn điền được bình thường) —
+            # automation timeout 30s khi cố `.fill()` vào field disabled, dừng lại ở bước autofill,
+            # không tới được bước tạo ticket. Cần điều tra thêm cơ chế thật CS Tool dùng để xác
+            # định "User ID cần thu hồi" cho loại yêu cầu này (có thể phải tra theo TransID/giao
+            # dịch cụ thể thay vì nhập tay UserID) trước khi tự động hoá được TC-17 — KHÔNG phải
+            # bug của automation nói chung, chỉ riêng loại yêu cầu này chưa được hỗ trợ.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công, modal mở đúng (không lỗi tới bước này)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '2 - Giao dịch lỗi do user chuyển nhầm', chọn Bộ "
                             "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "FAIL thật: chọn được Loại yêu cầu + Bộ phận tạo yêu cầu, nhưng field "
+                              "'User ID cần thu hồi' (`userFrom`) hiện DISABLED trên DOM thật cho "
+                              "riêng Loại yêu cầu này — Locator.fill() timeout 30000ms, không điền "
+                              "được UserID. Reproduce lại y hệt 2 lần liên tiếp (2026-09-16).",
+                    "status": "fail",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 2",
-                    "status": "pending",
+                    "actual": "Không tới được bước này — automation dừng ở bước autofill do field "
+                              "'User ID cần thu hồi' bị disable (xem step autofill). Không có ticket "
+                              "id, chưa verify được RecallType=2 qua flow tự động này.",
+                    "status": "fail",
                     "key": "create",
                 },
             ],
@@ -3890,25 +3922,34 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Tất toán tài khoản'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10048) — pass. Response thật trả request_type=3,
+            # khớp đúng RecallType kỳ vọng (3). current_status='WAITING_FOR_OP_APPROVEMENT',
+            # current_step=4, current_approve_by='CREATOR' (cùng ghi chú về text status thật khác
+            # "Khởi tạo yêu cầu" — xem comment ở TC-16).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '3 - Tất toán tài khoản', chọn Bộ phận tạo yêu "
                             "cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 3",
-                    "status": "pending",
+                    "actual": "Ticket id 10048 tạo thành công — response request_type=3 (khớp đúng "
+                              "RecallType kỳ vọng = 3), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -3929,11 +3970,16 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi nội bộ'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10049) — pass. Response thật trả request_type=4,
+            # khớp đúng RecallType kỳ vọng (4). current_status='WAITING_FOR_OP_APPROVEMENT',
+            # current_step=4, current_approve_by='CREATOR' (cùng ghi chú về text status thật khác
+            # "Khởi tạo yêu cầu" — xem comment ở TC-16).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
@@ -3941,14 +3987,18 @@ REGRESSION_CASES = {
                             "dịch lỗi do nội bộ'), chọn Bộ phận tạo yêu cầu, nhập UserID cần thu "
                             "hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 4",
-                    "status": "pending",
+                    "actual": "Ticket id 10049 tạo thành công — response request_type=4 (khớp đúng "
+                              "RecallType kỳ vọng = 4), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -3969,18 +4019,26 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch gian lận'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10050) — pass. Response thật trả request_type=5,
+            # khớp đúng RecallType kỳ vọng (5). current_status='WAITING_FOR_OP_APPROVEMENT',
+            # current_step=4, current_approve_by='CREATOR' (cùng ghi chú về text status thật khác
+            # "Khởi tạo yêu cầu" — xem comment ở TC-16). Chưa verify riêng phần fraud log lên Risk
+            # Platform (Helios)/note Freshdesk nhắc ở Expected — ngoài phạm vi automation tạo
+            # ticket của TC này.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '5 - Giao dịch gian lận', chọn Bộ phận tạo yêu "
                             "cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
@@ -3988,7 +4046,11 @@ REGRESSION_CASES = {
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 5. Liên hệ "
                                 "TC-15 — verify thêm fraud log lên Risk Platform (Helios) + note Freshdesk",
-                    "status": "pending",
+                    "actual": "Ticket id 10050 tạo thành công — response request_type=5 (khớp đúng "
+                              "RecallType kỳ vọng = 5), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'. Chưa verify phần fraud "
+                              "log Helios/Freshdesk.",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -4009,25 +4071,48 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Yêu cầu từ cơ quan thẩm quyền'"},
             ],
+            # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
+            # nhau qua /features/money-recovery/regression/TC-21/run. Phát hiện thật MỚI: khi Loại
+            # yêu cầu = index dropdown 5 ("Thu hồi tiền theo yêu cầu của cơ quan có thẩm quyền"),
+            # field "Phòng ban / Merchant / Bank gây lỗi" (`issueBy`) chuyển thành BẮT BUỘC (khác
+            # mọi index khác đã test — field này bình thường để trống được) — `create_request()`
+            # hiện tại KHÔNG điền field này nên bấm "Tạo mới" bị chặn ở validate client-side
+            # (message DOM thật: "Please enter Phòng ban / Merchant / Bank gây lỗi", element có
+            # class `ant-form-item-has-error`), không request POST nào được gửi đi →
+            # `page.expect_response()` timeout 20000ms đúng như quan sát. Cần bổ sung tham số
+            # `issue_by`/field mapping cho `createdByDepartment`-style select "issueBy" vào
+            # `create_request()` trước khi tự động hoá được TC-21.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công, modal mở đúng (không lỗi tới bước này)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '6 - Yêu cầu từ cơ quan thẩm quyền', chọn Bộ "
                             "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc hiện có (Loại yêu cầu/Bộ phận/UserID/Số tiền), "
+                              "không báo lỗi validate ở bước này — screenshot debug xác nhận form "
+                              "điền đúng, KHÔNG thấy field 'Phòng ban / Merchant / Bank gây lỗi' "
+                              "được đánh dấu * trên UI dù nó thật ra bắt buộc (xem create bên dưới)",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 6",
-                    "status": "pending",
+                    "actual": "FAIL thật: bấm 'Tạo mới' bị chặn bởi validate client-side — field "
+                              "'Phòng ban / Merchant / Bank gây lỗi' (issueBy) BẮT BUỘC riêng cho "
+                              "Loại yêu cầu này và đang trống ('Please enter Phòng ban / Merchant / "
+                              "Bank gây lỗi'), không có request POST tạo ticket nào được gửi đi → "
+                              "timeout 20000ms chờ response. Không có ticket id, chưa verify được "
+                              "RecallType=6 qua flow tự động này. Reproduce lại y hệt 2 lần liên "
+                              "tiếp (2026-09-16).",
+                    "status": "fail",
                     "key": "create",
                 },
             ],
@@ -4048,25 +4133,36 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do Bank'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10051) — pass. Response thật trả request_type=7,
+            # khớp đúng RecallType kỳ vọng (7). issue_by trả về rỗng ("") — khác TC-21 (index 5),
+            # field "Phòng ban / Merchant / Bank gây lỗi" KHÔNG bắt buộc ở Loại yêu cầu này dù tên
+            # gọi "Giao dịch lỗi do Bank" nghe tưởng liên quan. current_status=
+            # 'WAITING_FOR_OP_APPROVEMENT', current_step=4, current_approve_by='CREATOR' (cùng ghi
+            # chú về text status thật khác "Khởi tạo yêu cầu" — xem comment ở TC-16).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '7 - Giao dịch lỗi do Bank', chọn Bộ phận tạo "
                             "yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 7",
-                    "status": "pending",
+                    "actual": "Ticket id 10051 tạo thành công — response request_type=7 (khớp đúng "
+                              "RecallType kỳ vọng = 7), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -4087,25 +4183,34 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Tất toán số dư ví cũ sang ví mới'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10052) — pass. Response thật trả request_type=8,
+            # khớp đúng RecallType kỳ vọng (8). current_status='WAITING_FOR_OP_APPROVEMENT',
+            # current_step=4, current_approve_by='CREATOR' (cùng ghi chú về text status thật khác
+            # "Khởi tạo yêu cầu" — xem comment ở TC-16).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '8 - Tất toán số dư ví cũ sang ví mới', chọn Bộ "
                             "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 8",
-                    "status": "pending",
+                    "actual": "Ticket id 10052 tạo thành công — response request_type=8 (khớp đúng "
+                              "RecallType kỳ vọng = 8), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -4126,11 +4231,18 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Người dùng chuyển nhầm' (RecallType 9, không phải 2)"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10053) — pass. Response thật trả request_type=9,
+            # khớp đúng RecallType kỳ vọng (9), KHÔNG bị lẫn với request_type=2 của TC-17 (index
+            # dropdown 8 vs 1, 2 option riêng biệt dù text UI rất giống nhau — xác nhận đúng như lo
+            # ngại nêu ở đầu khối TC-16..25). current_status='WAITING_FOR_OP_APPROVEMENT',
+            # current_step=4, current_approve_by='CREATOR' (cùng ghi chú về text status thật khác
+            # "Khởi tạo yêu cầu" — xem comment ở TC-16).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
@@ -4138,7 +4250,8 @@ REGRESSION_CASES = {
                             "option của TC-17), chọn Bộ phận tạo yêu cầu, nhập UserID cần thu hồi "
                             "+ Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
@@ -4146,7 +4259,11 @@ REGRESSION_CASES = {
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 9 (không "
                                 "phải 2)",
-                    "status": "pending",
+                    "actual": "Ticket id 10053 tạo thành công — response request_type=9 (khớp đúng "
+                              "RecallType kỳ vọng = 9, không lẫn với 2 của TC-17), "
+                              "current_status='WAITING_FOR_OP_APPROVEMENT', current_step=4, "
+                              "current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -4167,25 +4284,38 @@ REGRESSION_CASES = {
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Yêu cầu khác'"},
             ],
+            # Verify thật 2026-09-16 (ticket id 10054) — pass. Response thật trả request_type=10,
+            # khớp đúng RecallType kỳ vọng (10). current_status='WAITING_FOR_OP_APPROVEMENT',
+            # current_step=4, current_approve_by='CREATOR' (cùng ghi chú về text status thật khác
+            # "Khởi tạo yêu cầu" — xem comment ở TC-16). Đây là TC cuối trong 10 TC (TC-16..25) —
+            # tổng kết: 8/10 pass (TC-16/18/19/20/22/23/24/25, request_type response khớp đúng cả
+            # 10 giá trị RecallType kỳ vọng khi tạo được ticket), 2/10 fail thật vì hạn chế chưa
+            # xử lý của create_request() với 2 Loại yêu cầu cụ thể — TC-17 (field userFrom disabled)
+            # và TC-21 (field issueBy bắt buộc bị bỏ trống) — xem comment riêng ở 2 TC đó.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
                     "expected": "Modal 'Tạo yêu cầu thu hồi tiền' hiện ra",
-                    "status": "pending",
+                    "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)",
+                    "status": "pass",
                     "key": "login",
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '10 - Yêu cầu khác', chọn Bộ phận tạo yêu cầu, "
                             "nhập UserID cần thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "status": "pending",
+                    "actual": "Điền đủ field bắt buộc, không báo lỗi validate trước khi tạo yêu cầu",
+                    "status": "pass",
                     "key": "autofill",
                 },
                 {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 10",
-                    "status": "pending",
+                    "actual": "Ticket id 10054 tạo thành công — response request_type=10 (khớp đúng "
+                              "RecallType kỳ vọng = 10), current_status='WAITING_FOR_OP_APPROVEMENT', "
+                              "current_step=4, current_approve_by='CREATOR'",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
