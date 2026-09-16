@@ -1650,7 +1650,15 @@ MONEY_RECOVERY_TC_CONFIG = {
     # cầu từng bị coi là "disabled" sai lầm ở lần verify 2026-07-31 — để TC-02 tự chứng minh field
     # hoạt động đúng ở 1 Loại yêu cầu KHÁC 9, không chỉ dựa vào trường hợp đặc biệt cũ. Xem
     # browser_recovery.py::create_request() docstring cho chi tiết live-verify.
-    "TC-02": {"trans_id": "123456789", "description": None},
+    # trans_id đổi sang giao dịch THẬT 2026-09-16 (người vận hành cung cấp, source_type=Ví —
+    # khớp money_source mặc định module) — trước đó dùng "123456789" (giá trị giả) khiến submit
+    # LUÔN bị backend chặn ở bước validate ES (transactionLogsV2). Live-verify với giá trị THẬT
+    # này lộ ra 1 lỗi KHÁC (userFrom bị CS Tool reset về rỗng — đã sửa trong create_request()) rồi
+    # 1 lỗi thứ hai CHƯA GIẢI QUYẾT ĐƯỢC (bấm "Tạo mới" đóng modal ngay, không gửi request nào,
+    # không tạo được ticket) — TC-02 VẪN CHƯA pass thật được. Xem
+    # browser_recovery.py::create_request() docstring ("HAI PHÁT HIỆN THẬT KHÁC") và
+    # test_data/test_steps bên dưới cho chi tiết đầy đủ.
+    "TC-02": {"trans_id": "260818000001295", "description": None},
     # TC-16..25 — 1 case per RecallType (1-10), index xác nhận live-verify 2026-09-16 (xem Task 1 của
     # docs/superpowers/plans/2026-09-16-money-recovery-tc16-25-automation.md). Không overridable —
     # mỗi TC định nghĩa bởi đúng 1 request_type_index cố định, đó chính là điều đang được test.
@@ -3663,8 +3671,9 @@ REGRESSION_CASES = {
                               "ngoài trường hợp đặc biệt cũ.",
             "test_data": [
                 {"label": "Loại yêu cầu", "value": "Mặc định module (index dropdown 3, 'Xử lý giao dịch lỗi do nội bộ') — không còn cần cố định index 8"},
-                {"label": "TransID", "value": "123456789 (giá trị bất kỳ — chỉ để kiểm tra UI enable/auto-fill, không phải giao dịch thật nên submit thật sẽ bị backend chặn ở bước validate ES, xem browser_recovery.py::create_request() docstring)", "key": "trans_id"},
+                {"label": "TransID", "value": "260818000001295 (giao dịch THẬT, source_type=Ví — người vận hành cung cấp 2026-09-16; qua ES validate đúng, NHƯNG submit vẫn fail thật do 1 lỗi khác chưa xác định, xem test_steps 'create')", "key": "trans_id"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền tay — để quan sát tool tự điền gì (nếu có)"},
+                {"label": "⚠ TransID cho nhánh MMF (chưa tự động hoá)", "value": "260915000001487 (giao dịch THẬT, source_type=MMF) — chỉ dùng khi override money_source=MMF; PHẢI đồng thời override type_index=0 (xem ràng buộc money_source/type_index ở TC-01), TC-02 không tự test nhánh này"},
             ],
             # Đính chính 2026-09-15 (PRD Confluence "[CXM][Recall] Phase 2", pageId 316882385):
             # đính chính 2026-09-10 (giữ nguyên bên dưới để có lịch sử) nói TransID chỉ enable khi
@@ -3682,6 +3691,22 @@ REGRESSION_CASES = {
             # theo code review) phản ánh ĐÚNG kết quả "fail" này — khớp với chính cách tính status
             # runtime ở money_recovery_regression_run() (dựa vào response.get("id")) — KHÔNG còn
             # ghi nhận sai là "luôn tạo ticket thành công" như bản trước.
+            #
+            # Đính chính 2026-09-16 (người vận hành cung cấp TransID thật): đoạn 2026-09-15 ngay
+            # trên đây giải thích ĐÚNG cơ chế (field ENABLED nên hàm auto-fill rồi submit thật),
+            # nhưng dùng TransID GIẢ ("123456789") nên submit LUÔN bị chặn ở ES — TC-02 không bao
+            # giờ pass thật được dù field hoạt động đúng. Đã đổi
+            # MONEY_RECOVERY_TC_CONFIG["TC-02"]["trans_id"] sang giao dịch THẬT
+            # "260818000001295" (source_type=Ví, khớp money_source mặc định module) — live-verify
+            # sống với giá trị này lộ ra 2 lỗi MỚI (KHÔNG liên quan ES nữa, xem docstring
+            # browser_recovery.py::create_request() "HAI PHÁT HIỆN THẬT KHÁC" cho chi tiết đầy
+            # đủ): (1) `userFrom` bị CS Tool reset về rỗng ngay sau khi TransID thật được nhận
+            # diện — ĐÃ SỬA (điền lại userFrom sau bước trans_id); (2) dù đã sửa #1 và mọi field
+            # đều đúng, bấm "Tạo mới" vẫn đóng modal ngay, KHÔNG gửi request, KHÔNG tạo được
+            # ticket — nguyên nhân gốc CHƯA XÁC ĐỊNH ĐƯỢC, TC-02 VẪN CHƯA pass thật được. TransID
+            # MMF thật ("260915000001487") cũng được cung cấp cùng lúc nhưng CHƯA tự động hoá —
+            # chỉ ghi ở test_data để operator override tay khi cần test nhánh MMF (yêu cầu override
+            # thêm type_index=0, xem ràng buộc ở TC-01).
             #
             # --- Đính chính 2026-09-10 (LỖI THỜI, giữ lại chỉ để có lịch sử) ---
             # ghi nhận trước đó (2026-07-31, xem test_steps cũ) nói field TransID LUÔN bị disabled
@@ -3703,17 +3728,20 @@ REGRESSION_CASES = {
                     "key": "field_check",
                 },
                 {
-                    "step": "Field TransID ENABLED nên tool auto-fill 'Diễn giải' theo TransID đã "
-                            "nhập (giá trị giả, không khớp giao dịch thật trong ES) → bấm 'Tạo mới'",
-                    "expected": "TransID giả dự kiến bị backend CHẶN ở bước validate ES "
-                                "(transactionLogsV2) — KHÔNG tạo được ticket (khác hẳn trường hợp "
-                                "bỏ trống TransID, xem docs/features/money_recovery.md)",
-                    "actual": "Submit bị bác bởi lỗi nghiệp vụ FailedPrecondition: 'Nhập thông tin "
-                              "sai định dạng, vui lòng nhập lại.' (verify sống 2026-09-15, xảy ra "
-                              "giống nhau ở index 0/3/8 — không liên quan Loại yêu cầu) — không có "
-                              "ticket id trả về. Field TransID vẫn ENABLED đúng như field_check ở "
-                              "trên; lỗi này chỉ do TransID giả không khớp giao dịch thật, không "
-                              "phải do field bị disable.",
+                    "step": "Field TransID ENABLED nên tool auto-fill 'Diễn giải' theo TransID "
+                            "đã nhập (giao dịch THẬT, xem test_data) → bấm 'Tạo mới'",
+                    "expected": "TransID thật khớp giao dịch trong ES → tạo ticket thành công, "
+                                "'Diễn giải' tự điền đúng theo mẫu 'Zalopay xử lý giao dịch lỗi từ "
+                                "giao dịch {transid}'",
+                    "actual": "'Diễn giải' tự điền ĐÚNG mẫu (xác nhận field_check ở trên vẫn "
+                              "đúng). Nhưng userFrom bị CS Tool reset về rỗng ngay sau khi TransID "
+                              "thật được nhận diện — đã sửa (điền lại userFrom). Sau khi mọi field "
+                              "đều đúng (xác nhận bằng screenshot, không còn lỗi validate hiển "
+                              "thị), bấm 'Tạo mới' vẫn đóng modal ngay (~100ms), KHÔNG có request "
+                              "POST nào được gửi (đã log toàn bộ network/console/page errors — "
+                              "không thấy gì bất thường), search list xác nhận KHÔNG có ticket "
+                              "nào được tạo với TransID này. Nguyên nhân gốc CHƯA XÁC ĐỊNH ĐƯỢC — "
+                              "xem docstring browser_recovery.py::create_request() cho chi tiết.",
                     "status": "fail",
                     "key": "create",
                 },

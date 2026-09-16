@@ -234,6 +234,18 @@ trong `app.py` đã bỏ việc cố định `request_type_index=8`, để TC-02
 định" (7 dòng) khi TransID để trống — **chưa** được phản ánh ở tài liệu này, ngoài phạm vi của
 lần sửa này (chỉ xử lý hành vi enable/required của TransID).
 
+**Đính chính 2026-09-16 (TransID THẬT — TC-02 VẪN CHƯA pass được)**: đoạn 2026-09-15 ở trên verify
+đúng hành vi enable/required nhưng dùng TransID **giả** nên chưa từng submit thành công thật.
+Người vận hành cung cấp 1 TransID **thật** (260818000001295, source_type=Ví) để verify đầy đủ —
+lộ ra 2 phát hiện mới, không liên quan tới ES validate: (1) khi TransID thật được CS Tool nhận
+diện (hiện link "Xem chi tiết giao dịch"), field **"User ID cần thu hồi"** (`userFrom`) bị RESET
+về rỗng — đã sửa `create_request()` để điền lại field này sau bước TransID; (2) dù đã sửa #1 và
+mọi field đều đúng (xác nhận bằng screenshot), bấm "Tạo mới" vẫn đóng modal ngay lập tức mà
+KHÔNG gửi request nào, KHÔNG tạo được ticket — nguyên nhân gốc **CHƯA XÁC ĐỊNH ĐƯỢC**. TC-02 vẫn
+ở trạng thái fail thật, chưa tự động hoá hoàn chỉnh được với TransID thật (khác hẳn ES-validate
+fail mô tả ở đoạn 2026-09-15). Xem docstring `browser_recovery.py::create_request()` ("HAI PHÁT
+HIỆN THẬT KHÁC") và `REGRESSION_CASES["money-recovery"]` TC-02 trong `app.py` cho chi tiết đầy đủ.
+
 **Đính chính 2026-09-14 (field "Nguồn tiền cần thu hồi")**: CS Tool thêm field mới vào modal
 "Tạo yêu cầu" đơn lẻ — verify DOM thật cho thấy đây là 1 antd Select (field id
 `Tạo yêu cầu_sourceType`), 2 lựa chọn text hiển thị thật "Ví"/"MMF". `browser_recovery.py::create_request()`
@@ -363,7 +375,7 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 
 Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
 
-- **Tạo yêu cầu thu hồi đơn lẻ** (TC-01, TC-02 — đã tự động hoá): field bắt buộc/autofill (UserID nhận tiền, Diễn giải theo TransID, Nguồn tiền cần thu hồi mặc định "Ví") không đổi hành vi, ticket vẫn sinh đúng ở status `INIT`.
+- **Tạo yêu cầu thu hồi đơn lẻ** (TC-01 — đã tự động hoá, pass thật): field bắt buộc/autofill (UserID nhận tiền, Nguồn tiền cần thu hồi mặc định "Ví") không đổi hành vi, ticket vẫn sinh đúng. **TC-02 (test hành vi TransID) — đã tự động hoá nhưng VẪN FAIL THẬT với TransID thật** (verify 2026-09-16): field "Diễn giải" auto-fill đúng và `userFrom` reset đã được sửa, nhưng submit vẫn bị chặn ở 1 lỗi khác chưa xác định được nguyên nhân (xem mục A, đoạn "Đính chính 2026-09-16").
 - **Tạo yêu cầu thu hồi đơn lẻ theo từng Loại yêu cầu** (TC-16 → TC-25 — đã tự động hoá 2026-09-16): mỗi TC tạo 1 ticket thật ứng với 1 giá trị `RecallType` (1-10, xem bảng enum ở mục Tổng quan), verify ticket sinh đúng `RecallType` tương ứng qua `browser_recovery.py::create_request()` (không code automation mới — chỉ khác `request_type_index` mỗi TC). Index dropdown thật đã xác nhận sống cho cả 10 loại — xem `MONEY_RECOVERY_TC_CONFIG` trong `app.py`. **8/10 pass thật** (TC-16/18/19/20/22/23/24/25 — response trả đúng `request_type` = `RecallType` kỳ vọng, không lẫn giữa TC-17 `RT_FROM_USER`=2 và TC-24 `RT_FROM_USER_MISTAKE`=9 dù text dropdown gần giống). **2/10 fail thật, do hạn chế chưa xử lý của `create_request()` với 2 Loại yêu cầu cụ thể, không phải do chọn nhầm dropdown**: TC-17 (index 1) — field "User ID cần thu hồi" (`userFrom`) hiện DISABLED trên DOM thật cho riêng loại yêu cầu này, automation timeout khi cố điền; TC-21 (index 5) — field "Phòng ban / Merchant / Bank gây lỗi" (`issueBy`) chuyển thành bắt buộc riêng cho loại yêu cầu này và đang bị bỏ trống, submit bị chặn ở validate client-side (không có request POST nào được gửi). Xem comment "Verify thật 2026-09-16" tại từng TC trong `app.py` để biết chi tiết. **Lưu ý chi phí vận hành**: bấm "Run all" trên tab Regression test của feature này giờ tạo tới 9 ticket thu hồi tiền THẬT trên QC mỗi lần bấm (TC-16/18/19/20/22/23/24/25 tạo ticket thành công, cộng TC-01/TC-02 nếu cũng nằm trong lượt chạy) — riêng TC-17 và TC-21 sẽ luôn timeout (~30s/~20s) thay vì tạo được ticket, không phải lỗi tạm thời.
 - **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
 - **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.

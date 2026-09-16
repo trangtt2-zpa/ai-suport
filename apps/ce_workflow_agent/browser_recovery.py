@@ -265,9 +265,26 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
     khớp amount sẽ bị chặn ở tầng nghiệp vụ (response HTTP vẫn `ok`, lỗi nằm trong JSON body, hàm
     này KHÔNG coi đây là lỗi để raise). Verify sống: lỗi này xảy ra GIỐNG NHAU ở index 0, 3, VÀ 8
     — tức không phải hồi quy do đổi Loại yêu cầu, chỉ là hệ quả của dùng TransID giả khi test tự
-    động. Muốn test đầy đủ auto-fill + submit thành công với TransID thật cần 1 TransID/amount
-    khớp đúng 1 giao dịch thật đang tồn tại trên môi trường QC (chưa có sẵn giá trị nào xác nhận
-    hoạt động tại thời điểm viết đoạn này).
+    động.
+
+    HAI PHÁT HIỆN THẬT KHÁC khi verify với 1 TransID THẬT (260818000001295, người vận hành cung
+    cấp 2026-09-16, source_type=Ví — khớp giao dịch thật đang tồn tại trên QC, không phải giá trị
+    giả như đoạn trên):
+    1. **`userFrom` ("User ID cần thu hồi") bị CS Tool RESET về RỖNG** ngay sau khi field TransID
+       nhận diện đúng 1 giao dịch thật (hiện link "Xem chi tiết giao dịch với transID ..." — khác
+       hẳn TransID giả ở trên, không có lookup thật nên không trigger reset này). `userFrom` đã
+       điền ở dòng trước `if trans_id:` nên bị ghi đè bởi reset này — hàm ĐÃ SỬA (2026-09-16):
+       kiểm tra lại giá trị `userFrom` ngay sau khi điền `trans_id` + Tab, điền lại nếu bị rỗng
+       (xem code trong khối `if trans_id:` bên dưới).
+    2. **VẪN CHƯA tự động hoá được dù đã sửa #1** — sau khi mọi field đều đúng (đã xác nhận bằng
+       screenshot: `userFrom` đúng giá trị, không còn field nào báo lỗi validate), bấm "Tạo mới"
+       khiến modal ĐÓNG NGAY (~100ms) mà KHÔNG có request POST nào được gửi đi (đã log toàn bộ
+       network requests + console + page errors — không có gì bất thường xuất hiện, chỉ vài GET
+       lặp lại giống lúc mở modal mới), KHÔNG toast lỗi, KHÔNG dialog xác nhận, và xác nhận qua
+       search list KHÔNG có ticket nào được tạo với TransID này. Nguyên nhân gốc CHƯA XÁC ĐỊNH
+       ĐƯỢC (có thể là bug CS Tool riêng với luồng TransID thật, hoặc 1 điều kiện/field ẩn khác
+       chưa phát hiện) — cần điều tra thêm trước khi TC-02 pass được với TransID thật. Xem
+       `REGRESSION_CASES["money-recovery"]` TC-02 trong `app.py` cho chi tiết đầy đủ.
 
     Nút submit thật tên "Tạo mới" (khác nút "Tạo yêu cầu" mở modal — dùng exact=True để không
     nhầm, học từ bug thật gặp ở browser_freeze.py với nút "Tạo")."""
@@ -313,6 +330,16 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
                 await page.keyboard.press("Tab")
                 await page.wait_for_timeout(500)
                 auto_filled_reason = (await page.locator(f'[id="{_field_id("reason")}"]').input_value()).strip()
+                # Live-verify 2026-09-16: nhập 1 TransID THẬT (khớp giao dịch có sẵn trong ES —
+                # hiện link "Xem chi tiết giao dịch với transID ...", khác hẳn TransID giả trước
+                # đó không có lookup thật) khiến CS Tool RESET "User ID cần thu hồi" (userFrom) về
+                # RỖNG (báo lỗi "Please enter User ID cần thu hồi" khi submit) — có lẽ do lookup
+                # giao dịch thật kích hoạt logic riêng của form. userFrom đã điền ở dòng trên
+                # (trước khi biết trans_id có phải giao dịch thật hay không) nên phải kiểm tra lại
+                # và điền lại nếu bị reset, không phụ thuộc thứ tự field khai báo trên UI.
+                user_from_field = page.locator(f'[id="{_field_id("userFrom")}"]')
+                if (await user_from_field.input_value()).strip() != str(user_id):
+                    await user_from_field.fill(str(user_id))
 
         if not ATTACHMENT_PATH.exists():
             raise BrowserRecoveryError(
