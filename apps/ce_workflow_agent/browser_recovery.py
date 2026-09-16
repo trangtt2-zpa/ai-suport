@@ -186,7 +186,7 @@ async def _select_by_text(page, field_id, text):
 
 async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPARTMENT,
                           request_type_index=DEFAULT_REQUEST_TYPE_INDEX, description=DEFAULT_DESCRIPTION,
-                          trans_id=None, money_source=DEFAULT_MONEY_SOURCE):
+                          trans_id=None, money_source=DEFAULT_MONEY_SOURCE, issue_by=None):
     """Mở/điều khiển cửa sổ thật, tạo 1 yêu cầu thu hồi tiền đơn lẻ, trả về response thật.
 
     Field id thật (dò DOM 2026-07-30, đính chính 2026-08-06): `requestType` (select, Loại yêu cầu
@@ -223,22 +223,24 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
        — hàm KHÔNG tự validate/tự sửa cặp giá trị không tương thích này**, giống cách TransID chỉ
        enable cho 1 RecallType cụ thể đã ghi nhận trước đây trong module này.
 
-    HAI PHÁT HIỆN THẬT khác phát hiện qua live-verify TC-16..25 2026-09-16 (chưa được xử lý —
-    2 `request_type_index` dưới đây hiện KHÔNG tự động hoá được bằng hàm này):
+    HAI PHÁT HIỆN THẬT khác phát hiện qua live-verify TC-16..25 2026-09-16 (1/2 đã fix — xem
+    `issue_by` bên dưới):
     1. **`request_type_index=1`** ("Xử lý giao dịch lỗi do người dùng chuyển nhầm tiền", RecallType
        2): field `userFrom` ("User ID cần thu hồi") hiện DISABLED trên DOM thật — khác mọi index
        khác đã test (0, 2, 3, 4, 6, 7, 8, 9), nơi field này luôn điền được bình thường. Hàm này
        vẫn cố `.fill()` field đó một cách vô điều kiện nên combination này hiện fail với
        Playwright timeout 30s ở bước fill. Cần điều tra CS Tool mong đợi giá trị `userFrom` được
        cung cấp thế nào cho RecallType này (có thể tự suy ra từ tra cứu TransID) trước khi tự
-       động hoá được. Xem `REGRESSION_CASES["money-recovery"]` TC-17 trong `app.py` cho bằng
-       chứng thật đầy đủ (screenshot/HTML dump debug).
+       động hoá được — **CHƯA XỬ LÝ**. Xem `REGRESSION_CASES["money-recovery"]` TC-17 trong
+       `app.py` cho bằng chứng thật đầy đủ (screenshot/HTML dump debug).
     2. **`request_type_index=5`** ("Thu hồi tiền theo yêu cầu của cơ quan có thẩm quyền", RecallType
-       6): 1 field hàm này chưa từng đụng tới — `issueBy` ("Phòng ban / Merchant / Bank gây lỗi")
-       — trở thành BẮT BUỘC, chặn hẳn việc bấm "Tạo mới" ở tầng validate client-side (không có
-       request POST nào được gửi đi), lộ ra dưới dạng timeout 20s ở `page.expect_response()`. Cần
-       thêm 1 tham số `issue_by` mới cho hàm này trước khi tự động hoá được RecallType 6. Xem
-       `REGRESSION_CASES["money-recovery"]` TC-21 trong `app.py` cho bằng chứng thật đầy đủ.
+       6): field `issueBy` ("Phòng ban / Merchant / Bank gây lỗi") trở thành BẮT BUỘC (trước đó
+       hàm chưa từng đụng tới field này) — **ĐÃ SỬA 2026-09-16**: thêm tham số `issue_by=None`,
+       khi có giá trị thì chọn qua `_select_by_text(issueBy)` giống `createdByDepartment` (cùng
+       shape antd Select, verify DOM thật 2026-09-16 — 10 option, danh sách phòng ban giống
+       `createdByDepartment`, KHÔNG PHẢI free-text). `issue_by=None` (mặc định, giữ hành vi cũ cho
+       9 RecallType không cần field này) bỏ qua field, không cố chọn gì. Xem
+       `REGRESSION_CASES["money-recovery"]` TC-21 trong `app.py` cho kết quả live-verify thật.
 
     `trans_id` (optional, không có id ổn định — dùng placeholder "Nhập TransID"): docs mô tả
     field "Diễn giải" tự điền "Thu hồi cho giao dịch {transid}" khi có TransID ≠ 0. Nếu truyền
@@ -307,6 +309,12 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         await _select_by_text(page, _field_id("sourceType"), money_source)
         await _select_by_index(page, _field_id("requestType"), request_type_index)
         await _select_by_text(page, _field_id("createdByDepartment"), department)
+        if issue_by:
+            # "Phòng ban / Merchant / Bank gây lỗi" (issueBy) — chỉ BẮT BUỘC ở 1 số Loại yêu cầu
+            # (verify thật: request_type_index=5, RecallType 6 "Thu hồi tiền theo yêu cầu của cơ
+            # quan có thẩm quyền"), field ẩn/optional ở các Loại yêu cầu khác nên chỉ chọn khi
+            # caller thật sự truyền issue_by — không tự đoán khi nào field này bắt buộc.
+            await _select_by_text(page, _field_id("issueBy"), issue_by)
         await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
         await page.locator('[id="amount"]').fill(str(amount))
 
@@ -388,6 +396,7 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
             "trans_id_field_disabled": trans_id_field_disabled,
             "auto_filled_reason": auto_filled_reason,
             "money_source": money_source,
+            "issue_by": issue_by,
             "response": data,
         }
 

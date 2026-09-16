@@ -1674,7 +1674,11 @@ MONEY_RECOVERY_TC_CONFIG = {
     "TC-18": {"trans_id": None, "description": None, "request_type_index": 2, "expected_recall_type": 3},
     "TC-19": {"trans_id": None, "description": None, "request_type_index": 3, "expected_recall_type": 4},
     "TC-20": {"trans_id": None, "description": None, "request_type_index": 4, "expected_recall_type": 5},
-    "TC-21": {"trans_id": None, "description": None, "request_type_index": 5, "expected_recall_type": 6},
+    # TC-21 cần thêm "issue_by" — RecallType 6 bắt buộc field "Phòng ban / Merchant / Bank gây
+    # lỗi" mà 9 RecallType khác không cần (xem create_request() docstring). Live-verify 2026-09-16
+    # (ticket id 10069) xác nhận "CS" (khớp DEFAULT_DEPARTMENT, đơn giản, không có yêu cầu nghiệp
+    # vụ cụ thể nào cho giá trị này) chọn được và tạo ticket thành công, request_type=6 đúng.
+    "TC-21": {"trans_id": None, "description": None, "request_type_index": 5, "expected_recall_type": 6, "issue_by": "CS"},
     "TC-22": {"trans_id": None, "description": None, "request_type_index": 6, "expected_recall_type": 7},
     "TC-23": {"trans_id": None, "description": None, "request_type_index": 7, "expected_recall_type": 8},
     "TC-24": {"trans_id": None, "description": None, "request_type_index": 8, "expected_recall_type": 9},
@@ -4114,6 +4118,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-21",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 6 - Yêu cầu từ cơ quan thẩm quyền",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -4123,22 +4128,22 @@ REGRESSION_CASES = {
                 {"label": "UserId cần thu hồi", "value": "OUTAPP_TICKET_TEST_USER_ID (dùng chung, cấu hình trong .env)", "key": "user_id"},
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
+                {"label": "⚠ Phòng ban / Merchant / Bank gây lỗi", "value": "\"CS\" — field CHỈ bắt buộc riêng cho Loại yêu cầu này (RecallType 6), 9 loại khác không cần; cấu hình cố định qua issue_by, không overridable qua Update Data tab"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
-            # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
-            # nhau qua /features/money-recovery/regression/TC-21/run. Phát hiện thật MỚI: khi Loại
-            # yêu cầu = index dropdown 5 ("Thu hồi tiền theo yêu cầu của cơ quan có thẩm quyền"),
-            # field "Phòng ban / Merchant / Bank gây lỗi" (`issueBy`) chuyển thành BẮT BUỘC (khác
-            # mọi index khác đã test — field này bình thường để trống được) — `create_request()`
-            # hiện tại KHÔNG điền field này nên bấm "Tạo mới" bị chặn ở validate client-side
-            # (message DOM thật: "Please enter Phòng ban / Merchant / Bank gây lỗi", element có
-            # class `ant-form-item-has-error`), không request POST nào được gửi đi →
-            # `page.expect_response()` timeout 20000ms đúng như quan sát. Cần bổ sung tham số
-            # `issue_by`/field mapping cho `createdByDepartment`-style select "issueBy" vào
-            # `create_request()` trước khi tự động hoá được TC-21.
+            # Đính chính 2026-09-16 (theo yêu cầu người vận hành): đoạn "Verify thật 2026-09-16 —
+            # FAIL" trước đây (giữ lại lịch sử bên dưới comment này trong git log, không lặp lại ở
+            # đây) phát hiện field "Phòng ban / Merchant / Bank gây lỗi" (`issueBy`) BẮT BUỘC riêng
+            # cho Loại yêu cầu này, `create_request()` lúc đó chưa hỗ trợ field này nên bấm "Tạo
+            # mới" bị chặn client-side, timeout 20s, không có ticket. ĐÃ SỬA: thêm tham số
+            # `issue_by` cho `create_request()` (chọn qua `_select_by_text`, cùng shape antd
+            # Select với `createdByDepartment`) — verify sống lại với `issue_by="CS"`: **PASS
+            # THẬT** (ticket id 10069, `request_type=6` khớp đúng RecallType kỳ vọng, `issue_by`
+            # trả về đúng "CS", `reason` tự điền "Thu hồi từ yêu cầu 10069" — khớp bảng mapping
+            # PRD Phase 2 cho RecallType này).
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",
@@ -4149,12 +4154,12 @@ REGRESSION_CASES = {
                 },
                 {
                     "step": "Chọn Loại yêu cầu = '6 - Yêu cầu từ cơ quan thẩm quyền', chọn Bộ "
-                            "phận tạo yêu cầu, nhập UserID cần thu hồi + Số tiền thu hồi",
+                            "phận tạo yêu cầu + Phòng ban/Merchant/Bank gây lỗi, nhập UserID cần "
+                            "thu hồi + Số tiền thu hồi",
                     "expected": "Các field nhận giá trị hợp lệ, User ID nhận tiền tự điền sẵn (disabled)",
-                    "actual": "Điền đủ field bắt buộc hiện có (Loại yêu cầu/Bộ phận/UserID/Số tiền), "
-                              "không báo lỗi validate ở bước này — screenshot debug xác nhận form "
-                              "điền đúng, KHÔNG thấy field 'Phòng ban / Merchant / Bank gây lỗi' "
-                              "được đánh dấu * trên UI dù nó thật ra bắt buộc (xem create bên dưới)",
+                    "actual": "Điền đủ mọi field bắt buộc kể cả 'Phòng ban / Merchant / Bank gây "
+                              "lỗi' (issue_by='CS', field chỉ bắt buộc riêng cho Loại yêu cầu "
+                              "này) — không báo lỗi validate.",
                     "status": "pass",
                     "key": "autofill",
                 },
@@ -4162,14 +4167,12 @@ REGRESSION_CASES = {
                     "step": "Upload Chứng từ đính kèm + nhập Mô tả chi tiết giao dịch → bấm 'Tạo mới'",
                     "expected": "Ticket tạo thành công, status 'Khởi tạo yêu cầu' (INIT), "
                                 "current_approve_by = CREATOR, RecallType lưu đúng = 6",
-                    "actual": "FAIL thật: bấm 'Tạo mới' bị chặn bởi validate client-side — field "
-                              "'Phòng ban / Merchant / Bank gây lỗi' (issueBy) BẮT BUỘC riêng cho "
-                              "Loại yêu cầu này và đang trống ('Please enter Phòng ban / Merchant / "
-                              "Bank gây lỗi'), không có request POST tạo ticket nào được gửi đi → "
-                              "timeout 20000ms chờ response. Không có ticket id, chưa verify được "
-                              "RecallType=6 qua flow tự động này. Reproduce lại y hệt 2 lần liên "
-                              "tiếp (2026-09-16).",
-                    "status": "fail",
+                    "actual": "Ticket id 10069 tạo thành công — response request_type=6 (khớp "
+                              "RecallType kỳ vọng), issue_by='CS', current_status="
+                              "WAITING_FOR_OP_APPROVEMENT, current_step=4, current_approve_by="
+                              "CREATOR (cùng quan sát current_status/step CHƯA GIẢI THÍCH ĐƯỢC đã "
+                              "ghi ở TC-16..25, không lặp lại chi tiết ở đây).",
+                    "status": "pass",
                     "key": "create",
                 },
             ],
@@ -7128,6 +7131,7 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
             department=values.get("department", brsvc.DEFAULT_DEPARTMENT),
             request_type_index=values.get("type_index", cfg.get("request_type_index", brsvc.DEFAULT_REQUEST_TYPE_INDEX)),
             money_source=values.get("money_source", brsvc.DEFAULT_MONEY_SOURCE),
+            issue_by=cfg.get("issue_by"),
         )
     except brsvc.BrowserRecoveryError as e:
         raise HTTPException(status_code=400, detail=str(e))

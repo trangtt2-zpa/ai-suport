@@ -226,7 +226,7 @@ class FreezeBalanceRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
 class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
     async def test_tc01_run_uses_overridden_amount_department_type_index(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             self.assertEqual(user_id, "250505000000976")
             self.assertEqual(amount, "9999")
             self.assertEqual(department, "QC")
@@ -246,7 +246,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
 
     async def test_tc01_run_falls_back_to_defaults_when_no_override(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             self.assertEqual(amount, webapp.brsvc.DEFAULT_AMOUNT)
             self.assertEqual(department, webapp.brsvc.DEFAULT_DEPARTMENT)
             self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
@@ -261,7 +261,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # TC-16..25 reuse the exact same route branch as TC-01 (login/autofill/create steps) but
         # each has its own fixed request_type_index in MONEY_RECOVERY_TC_CONFIG, not overridable.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             self.assertEqual(request_type_index, webapp.MONEY_RECOVERY_TC_CONFIG["TC-16"]["request_type_index"])
             # request_type must match TC-16's expected_recall_type (1) for the "create" step to
             # report "pass" — see test_tc16_run_fails_when_response_request_type_mismatches_expected_recall_type
@@ -285,7 +285,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # created) even though the wrong RecallType was actually submitted, defeating the entire
         # point of these 10 cases.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             expected = webapp.MONEY_RECOVERY_TC_CONFIG["TC-16"]["expected_recall_type"]
             return {"response": {"id": "20002", "request_type": expected + 1,
                                   "current_status": "WAITING_FOR_OP_APPROVEMENT", "current_step": 4,
@@ -312,6 +312,23 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
                 self.assertEqual(webapp.MONEY_RECOVERY_TC_CONFIG[tc_id]["request_type_index"], expected_index)
                 self.assertEqual(webapp.MONEY_RECOVERY_TC_CONFIG[tc_id]["expected_recall_type"], expected_index + 1)
 
+    async def test_tc21_run_passes_issue_by_to_create_request(self):
+        # TC-21 (RecallType 6) is the only TC needing "issue_by" — verify sống 2026-09-16
+        # (ticket 10069) confirmed "Phòng ban / Merchant / Bank gây lỗi" is required only for
+        # this Loại yêu cầu; create_request() only fills it when a caller passes issue_by, so a
+        # future edit that drops MONEY_RECOVERY_TC_CONFIG["TC-21"]["issue_by"] would silently
+        # regress TC-21 back to the client-side-blocked timeout this fix resolved.
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
+            self.assertEqual(issue_by, "CS")
+            return {"response": {"id": "10069", "request_type": 6}}
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            result = await webapp.money_recovery_regression_run("TC-21", user="qe")
+
+        self.assertEqual(result["steps"]["create"]["status"], "pass")
+
     async def test_route_handles_every_configured_money_recovery_tc_except_tc02(self):
         # The route's step-population branch must track MONEY_RECOVERY_TC_CONFIG's keys — a
         # future TC-26 added to the config without also being handled by the route would
@@ -324,7 +341,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # would no longer test anything meaningful — exercising the route for real is the robust
         # way to catch this drift.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             return {"response": {"id": "30000", "request_type": (request_type_index or 0) + 1,
                                   "current_status": "WAITING_FOR_OP_APPROVEMENT", "current_step": 4,
                                   "current_approve_by": "CREATOR"}}
@@ -343,7 +360,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
 
     async def test_tc02_run_uses_overridden_trans_id(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             self.assertEqual(trans_id, "555444333")
             return {"response": {"id": "9973"}, "trans_id_field_disabled": True}
 
@@ -365,7 +382,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # that produced a (correctly observed, wrongly explained) disabled field in the
         # 2026-07-31 run — proving the field now works outside the old special case too.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
             return {"response": {"id": "9973"}}
 
@@ -378,7 +395,7 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         # MONEY_RECOVERY_TC_CONFIG entry (now also falling back to the generic default, since
         # 2026-09-15) didn't leak into or otherwise disturb TC-01's fallback.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
-                                       description=None, trans_id=None, money_source=None):
+                                       description=None, trans_id=None, money_source=None, issue_by=None):
             self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
             return {"response": {"id": "9972"}}
 
