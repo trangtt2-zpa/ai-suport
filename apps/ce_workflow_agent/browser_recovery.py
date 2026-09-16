@@ -352,13 +352,18 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
         if description:
             await page.locator(f'[id="{_field_id("reason")}"]').fill(description)
         elif not auto_filled_reason:
-            # "Mô tả chi tiết giao dịch" là field bắt buộc — nếu không tự điền tay (description
-            # rỗng để quan sát auto-fill) VÀ tool cũng không tự điền gì, phải tự điền fallback để
-            # không bị chặn submit vì field trống, vẫn giữ nguyên auto_filled_reason="" đã quan
-            # sát được để TC báo đúng thực tế (không phải suy đoán).
-            await page.locator(f'[id="{_field_id("reason")}"]').fill(
-                f"Test tự động - CE Agent regression (TransID {trans_id})"
-            )
+            # Đính chính 2026-09-16 (theo yêu cầu người vận hành, live-verify sống): "Mô tả chi
+            # tiết giao dịch" LUÔN có sẵn default text thật hiển thị dù TransID để trống (vd
+            # "Zalopay xử lý giao dịch lỗi từ giao dịch" — mẫu theo Loại yêu cầu, khác theo từng
+            # RecallType, xem PRD "[CXM][Recall] Phase 2" mục default description table) — KHÔNG
+            # rỗng như giả định ban đầu. Không còn tự điền đè lên giá trị mặc định này nữa (người
+            # vận hành muốn giữ nguyên, không sửa) — chỉ điền fallback nếu field THẬT SỰ còn rỗng
+            # (an toàn, chưa gặp trường hợp này nhưng phòng hờ field trống chặn submit).
+            reason_field = page.locator(f'[id="{_field_id("reason")}"]')
+            if not (await reason_field.input_value()).strip():
+                await reason_field.fill(
+                    f"Test tự động - CE Agent regression (TransID {trans_id})"
+                )
 
         submit_btn = page.get_by_role("button", name="Tạo mới", exact=True)
         await submit_btn.wait_for(state="visible", timeout=10000)

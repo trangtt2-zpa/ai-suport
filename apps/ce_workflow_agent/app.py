@@ -1637,11 +1637,14 @@ FREEZE_FILTER_TC_CONFIG = {
     "TC-05": {},
 }
 
-# TC-01 điền description tay như cũ. TC-02 truyền trans_id + description=None để QUAN SÁT hành
-# vi tự điền "Diễn giải" mà docs/features/money_recovery.md mô tả, không tự điền tay — xem
-# browser_recovery.py create_request().
+# Đính chính 2026-09-16 (theo yêu cầu người vận hành, live-verify sống): "Mô tả chi tiết giao
+# dịch" LUÔN có sẵn default text thật của CS Tool (khác nhau theo Loại yêu cầu, dù TransID để
+# trống) — TẤT CẢ TC tạo ticket đơn lẻ (TC-01, TC-16..25) dùng description=None để KHÔNG tự điền
+# đè lên giá trị mặc định này (người vận hành muốn giữ nguyên, không sửa); create_request() chỉ
+# điền fallback nếu field THẬT SỰ còn rỗng (an toàn, xem code). TC-02 vẫn dùng description=None
+# như trước, cùng lý do — để QUAN SÁT hành vi tự điền "Diễn giải" khi có TransID.
 MONEY_RECOVERY_TC_CONFIG = {
-    "TC-01": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION},
+    "TC-01": {"trans_id": None, "description": None},
     # Đính chính 2026-09-15 (PRD Confluence "[CXM][Recall] Phase 2", pageId 316882385 + live-
     # verify sống): KHÔNG còn cần cố định request_type_index=8 nữa — field TransID giờ ENABLED ở
     # MỌI Loại yêu cầu (không phải chỉ RecallType 9 "Người dùng chuyển nhầm" như ghi nhận
@@ -1666,16 +1669,16 @@ MONEY_RECOVERY_TC_CONFIG = {
     # 0-based) — dùng để chấm pass/fail bước "create" đúng theo RecallType thật submit lên, không
     # chỉ dựa vào có ticket id hay không (xem money_recovery_regression_run()). KHÔNG thêm key
     # này cho TC-01/TC-02 — 2 case đó không test 1 RecallType cụ thể.
-    "TC-16": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 0, "expected_recall_type": 1},
-    "TC-17": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 1, "expected_recall_type": 2},
-    "TC-18": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 2, "expected_recall_type": 3},
-    "TC-19": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 3, "expected_recall_type": 4},
-    "TC-20": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 4, "expected_recall_type": 5},
-    "TC-21": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 5, "expected_recall_type": 6},
-    "TC-22": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 6, "expected_recall_type": 7},
-    "TC-23": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 7, "expected_recall_type": 8},
-    "TC-24": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 8, "expected_recall_type": 9},
-    "TC-25": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 9, "expected_recall_type": 10},
+    "TC-16": {"trans_id": None, "description": None, "request_type_index": 0, "expected_recall_type": 1},
+    "TC-17": {"trans_id": None, "description": None, "request_type_index": 1, "expected_recall_type": 2},
+    "TC-18": {"trans_id": None, "description": None, "request_type_index": 2, "expected_recall_type": 3},
+    "TC-19": {"trans_id": None, "description": None, "request_type_index": 3, "expected_recall_type": 4},
+    "TC-20": {"trans_id": None, "description": None, "request_type_index": 4, "expected_recall_type": 5},
+    "TC-21": {"trans_id": None, "description": None, "request_type_index": 5, "expected_recall_type": 6},
+    "TC-22": {"trans_id": None, "description": None, "request_type_index": 6, "expected_recall_type": 7},
+    "TC-23": {"trans_id": None, "description": None, "request_type_index": 7, "expected_recall_type": 8},
+    "TC-24": {"trans_id": None, "description": None, "request_type_index": 8, "expected_recall_type": 9},
+    "TC-25": {"trans_id": None, "description": None, "request_type_index": 9, "expected_recall_type": 10},
 }
 
 # TC-03 dùng brsvc.create_bulk() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm này),
@@ -3619,6 +3622,7 @@ REGRESSION_CASES = {
                 {"label": "Loại yêu cầu", "value": "Chọn theo index (mặc định index 3 = \"Xử lý giao dịch lỗi do nội bộ\")", "key": "type_index"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "⚠ Lưu ý Nguồn tiền / Loại yêu cầu", "value": "Chọn \"MMF\" cho Nguồn tiền cần thu hồi thì phải tự đổi luôn Loại yêu cầu (type_index) sang giá trị tương thích (index 0) — 2 field override độc lập nhau, tool KHÔNG tự kiểm tra/tự điều chỉnh cặp giá trị này, chọn sai kết hợp sẽ treo/timeout khi chạy automation thật."},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH, dùng chung ảnh test) — field bắt buộc", "key": "attachment_path"},
@@ -3628,6 +3632,17 @@ REGRESSION_CASES = {
             # exact=True cho nút submit). "User ID nhận tiền" tự điền sẵn "181203000001502"
             # (field disabled, verify khớp DOM lúc dò), file chứng từ upload thành công qua
             # owl-storage (evidence_files trả về đúng tên/size file thật).
+            #
+            # Đính chính 2026-09-16 (theo yêu cầu người vận hành): "Mô tả chi tiết giao dịch"
+            # không còn tự điền tay ("description": None thay vì brsvc.DEFAULT_DESCRIPTION) — giữ
+            # nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu. Verify sống lại
+            # (ticket id 10059): vẫn tạo ticket thành công, `reason` trả về "Zalopay xử lý giao
+            # dịch lỗi từ giao dịch" (default thật của CS Tool cho RecallType 4, không rỗng, không
+            # cần fallback). `current_status`/`current_step` trả về THẬT lần này là
+            # "WAITING_FOR_OP_APPROVEMENT"/4 (không phải "Khởi tạo yêu cầu"/1 như ghi nhận
+            # 2026-07-31) — cùng quan sát CHƯA GIẢI THÍCH ĐƯỢC đã ghi ở TC-16..25 và mục "Quy
+            # trình phê duyệt đa cấp" trong docs/features/money_recovery.md, không lặp lại chi
+            # tiết ở đây.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool (dùng chung session với Out-App Ticket/Freeze Balance, cùng SSO)",
@@ -3844,7 +3859,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10047) — pass, chạy suôn sẻ ngay lần đầu qua
             # /features/money-recovery/regression/TC-16/run. Response thật trả request_type=1,
@@ -3897,7 +3912,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
             # nhau qua /features/money-recovery/regression/TC-17/run. Phát hiện thật MỚI (chưa
@@ -3957,7 +3972,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10048) — pass. Response thật trả request_type=3,
             # khớp đúng RecallType kỳ vọng (3). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4007,7 +4022,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10049) — pass. Response thật trả request_type=4,
             # khớp đúng RecallType kỳ vọng (4). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4058,7 +4073,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10050) — pass. Response thật trả request_type=5,
             # khớp đúng RecallType kỳ vọng (5). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4111,7 +4126,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
             # nhau qua /features/money-recovery/regression/TC-21/run. Phát hiện thật MỚI: khi Loại
@@ -4175,7 +4190,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10051) — pass. Response thật trả request_type=7,
             # khớp đúng RecallType kỳ vọng (7). issue_by trả về rỗng ("") — khác TC-21 (index 5),
@@ -4227,7 +4242,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10052) — pass. Response thật trả request_type=8,
             # khớp đúng RecallType kỳ vọng (8). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4277,7 +4292,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu (RecallType 9, không phải 2)"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu (RecallType 9, không phải 2), không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10053) — pass. Response thật trả request_type=9,
             # khớp đúng RecallType kỳ vọng (9), KHÔNG bị lẫn với request_type=2 của TC-17 (index
@@ -4332,7 +4347,7 @@ REGRESSION_CASES = {
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
             ],
             # Verify thật 2026-09-16 (ticket id 10054) — pass. Response thật trả request_type=10,
             # khớp đúng RecallType kỳ vọng (10). current_status='WAITING_FOR_OP_APPROVEMENT',
