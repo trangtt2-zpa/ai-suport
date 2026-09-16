@@ -263,8 +263,11 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
                                        description=None, trans_id=None, money_source=None):
             self.assertEqual(request_type_index, webapp.MONEY_RECOVERY_TC_CONFIG["TC-16"]["request_type_index"])
-            return {"response": {"id": "20001", "current_status": "INIT", "current_step": "1",
-                                  "current_approve_by": "CREATOR"}}
+            # request_type must match TC-16's expected_recall_type (1) for the "create" step to
+            # report "pass" — see test_tc16_run_fails_when_response_request_type_mismatches_expected_recall_type
+            # for the mismatch case this pass/fail computation now guards against.
+            return {"response": {"id": "20001", "request_type": 1, "current_status": "WAITING_FOR_OP_APPROVEMENT",
+                                  "current_step": 4, "current_approve_by": "CREATOR"}}
 
         with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
@@ -273,6 +276,70 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
         self.assertIn("login", result["steps"])
         self.assertIn("autofill", result["steps"])
         self.assertEqual(result["steps"]["create"]["status"], "pass")
+
+    async def test_tc16_run_fails_when_response_request_type_mismatches_expected_recall_type(self):
+        # Final-review finding #1: the "create" step's pass/fail must also check RecallType
+        # (response["request_type"]) against MONEY_RECOVERY_TC_CONFIG's "expected_recall_type",
+        # not just whether a ticket id came back — otherwise if CS Tool ever reorders the "Loại
+        # yêu cầu" dropdown, TC-16..25 would still all report "pass" (a ticket still gets
+        # created) even though the wrong RecallType was actually submitted, defeating the entire
+        # point of these 10 cases.
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None, money_source=None):
+            expected = webapp.MONEY_RECOVERY_TC_CONFIG["TC-16"]["expected_recall_type"]
+            return {"response": {"id": "20002", "request_type": expected + 1,
+                                  "current_status": "WAITING_FOR_OP_APPROVEMENT", "current_step": 4,
+                                  "current_approve_by": "CREATOR"}}
+
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            result = await webapp.money_recovery_regression_run("TC-16", user="qe")
+
+        self.assertEqual(result["steps"]["create"]["status"], "fail")
+
+    def test_tc16_through_tc25_request_type_index_matches_live_verified_mapping(self):
+        # Locks in the mapping discovered live 2026-09-16 (request_type_index = RecallType - 1,
+        # confirmed via real ticket responses 10047-10054) — a tautological test that reads the
+        # same config value it compares against would not catch a future edit that silently
+        # breaks this mapping, so these are hard-coded literals, not derived from the config
+        # itself.
+        expected = {
+            "TC-16": 0, "TC-17": 1, "TC-18": 2, "TC-19": 3, "TC-20": 4,
+            "TC-21": 5, "TC-22": 6, "TC-23": 7, "TC-24": 8, "TC-25": 9,
+        }
+        for tc_id, expected_index in expected.items():
+            with self.subTest(tc_id=tc_id):
+                self.assertEqual(webapp.MONEY_RECOVERY_TC_CONFIG[tc_id]["request_type_index"], expected_index)
+                self.assertEqual(webapp.MONEY_RECOVERY_TC_CONFIG[tc_id]["expected_recall_type"], expected_index + 1)
+
+    async def test_route_handles_every_configured_money_recovery_tc_except_tc02(self):
+        # The route's step-population branch must track MONEY_RECOVERY_TC_CONFIG's keys — a
+        # future TC-26 added to the config without also being handled by the route would
+        # silently fall through to an un-populated "steps" dict (the exact bug this plan's own
+        # design doc flagged and fixed for TC-16..25). Written as a functional check (actually
+        # calling the route for every configured tc_id) rather than `inspect.getsource` string
+        # matching: after the fix for finding #6 (the branch condition is now the structural
+        # `tc_id != "TC-02"` rather than a hard-coded enumeration of ids), individual tc_id
+        # literals no longer appear in the route's source at all, so a string-presence assertion
+        # would no longer test anything meaningful — exercising the route for real is the robust
+        # way to catch this drift.
+        async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
+                                       description=None, trans_id=None, money_source=None):
+            return {"response": {"id": "30000", "request_type": (request_type_index or 0) + 1,
+                                  "current_status": "WAITING_FOR_OP_APPROVEMENT", "current_step": 4,
+                                  "current_approve_by": "CREATOR"}}
+
+        configured_tcs = set(webapp.MONEY_RECOVERY_TC_CONFIG.keys()) - {"TC-02"}
+        with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            for tc_id in configured_tcs:
+                with self.subTest(tc_id=tc_id):
+                    result = await webapp.money_recovery_regression_run(tc_id, user="qe")
+                    self.assertIn("login", result["steps"],
+                                  f"{tc_id} is in MONEY_RECOVERY_TC_CONFIG but the route left "
+                                  "'steps' unpopulated for it")
+                    self.assertIn("autofill", result["steps"])
+                    self.assertIn("create", result["steps"])
 
     async def test_tc02_run_uses_overridden_trans_id(self):
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,

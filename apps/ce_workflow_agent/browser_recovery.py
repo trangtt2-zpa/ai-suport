@@ -223,6 +223,23 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
        — hàm KHÔNG tự validate/tự sửa cặp giá trị không tương thích này**, giống cách TransID chỉ
        enable cho 1 RecallType cụ thể đã ghi nhận trước đây trong module này.
 
+    HAI PHÁT HIỆN THẬT khác phát hiện qua live-verify TC-16..25 2026-09-16 (chưa được xử lý —
+    2 `request_type_index` dưới đây hiện KHÔNG tự động hoá được bằng hàm này):
+    1. **`request_type_index=1`** ("Xử lý giao dịch lỗi do người dùng chuyển nhầm tiền", RecallType
+       2): field `userFrom` ("User ID cần thu hồi") hiện DISABLED trên DOM thật — khác mọi index
+       khác đã test (0, 2, 3, 4, 6, 7, 8, 9), nơi field này luôn điền được bình thường. Hàm này
+       vẫn cố `.fill()` field đó một cách vô điều kiện nên combination này hiện fail với
+       Playwright timeout 30s ở bước fill. Cần điều tra CS Tool mong đợi giá trị `userFrom` được
+       cung cấp thế nào cho RecallType này (có thể tự suy ra từ tra cứu TransID) trước khi tự
+       động hoá được. Xem `REGRESSION_CASES["money-recovery"]` TC-17 trong `app.py` cho bằng
+       chứng thật đầy đủ (screenshot/HTML dump debug).
+    2. **`request_type_index=5`** ("Thu hồi tiền theo yêu cầu của cơ quan có thẩm quyền", RecallType
+       6): 1 field hàm này chưa từng đụng tới — `issueBy` ("Phòng ban / Merchant / Bank gây lỗi")
+       — trở thành BẮT BUỘC, chặn hẳn việc bấm "Tạo mới" ở tầng validate client-side (không có
+       request POST nào được gửi đi), lộ ra dưới dạng timeout 20s ở `page.expect_response()`. Cần
+       thêm 1 tham số `issue_by` mới cho hàm này trước khi tự động hoá được RecallType 6. Xem
+       `REGRESSION_CASES["money-recovery"]` TC-21 trong `app.py` cho bằng chứng thật đầy đủ.
+
     `trans_id` (optional, không có id ổn định — dùng placeholder "Nhập TransID"): docs mô tả
     field "Diễn giải" tự điền "Thu hồi cho giao dịch {transid}" khi có TransID ≠ 0. Nếu truyền
     `trans_id` VÀ `description=None`, hàm sẽ điền TransID rồi ĐỌC LẠI `reason` thay vì tự điền,

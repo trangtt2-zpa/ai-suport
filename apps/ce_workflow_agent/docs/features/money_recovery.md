@@ -202,6 +202,17 @@ không hoàn trả" trên UI thật. Chỉ tự động hoá được bước T�
 `current_approve_by: "CREATOR"`) — quy trình phê duyệt đa cấp cần nhiều role khác nhau nên
 không tự động hoá được từ 1 test account.
 
+**Đính chính 2026-09-16 (TC-16..25)**: live-verify trực tiếp 10 case TC-16→TC-25 (10 ticket thật,
+id 10047-10054, re-confirmable với TC-01 — xem `REGRESSION_CASES["money-recovery"]` trong
+`app.py`) phát hiện response thật của `create_request()` hiện trả về `current_status:
+"WAITING_FOR_OP_APPROVEMENT"` và `current_step: 4` — KHÔNG khớp bức tranh "Khởi tạo yêu cầu" /
+step 1 đã ghi nhận ở lần verify 2026-07-31 phía trên (và nhắc lại ở mục "Verify qua live-check
+thật (2026-09-03)"/mục Checklist regression bên dưới). `current_approve_by` vẫn đọc là
+`"CREATOR"` — 1 kết hợp có vẻ nội tại mâu thuẫn (step 4, tức đã ở giữa luồng phê duyệt, nhưng
+approve_by vẫn là CREATOR) chưa được lý giải, để lại cho lần re-check sau. CHƯA XÁC ĐỊNH đây là
+thay đổi luồng backend thật kể từ lần verify cũ, hay chỉ là thay đổi ý nghĩa field/enum — ghi
+nhận đây là điểm CHƯA GIẢI THÍCH ĐƯỢC, không kết luận đúng/sai.
+
 **Đính chính 2026-09-10 (TC-02)**: field **TransID** trong modal "Tạo yêu cầu" ĐƠN LẺ (khác bulk)
 KHÔNG phải luôn disabled như ghi nhận trước đó (2026-07-31) — nó chỉ **enable khi Loại yêu cầu =
 "9 - Người dùng chuyển nhầm"** (`RT_FROM_USER_MISTAKE`, xem bảng RecallType ở mục Tổng quan). Lần
@@ -353,7 +364,7 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
 
 - **Tạo yêu cầu thu hồi đơn lẻ** (TC-01, TC-02 — đã tự động hoá): field bắt buộc/autofill (UserID nhận tiền, Diễn giải theo TransID, Nguồn tiền cần thu hồi mặc định "Ví") không đổi hành vi, ticket vẫn sinh đúng ở status `INIT`.
-- **Tạo yêu cầu thu hồi đơn lẻ theo từng Loại yêu cầu** (TC-16 → TC-25 — đã tự động hoá 2026-09-16): mỗi TC tạo 1 ticket thật ứng với 1 giá trị `RecallType` (1-10, xem bảng enum ở mục Tổng quan), verify ticket sinh đúng `RecallType` tương ứng qua `browser_recovery.py::create_request()` (không code automation mới — chỉ khác `request_type_index` mỗi TC). Index dropdown thật đã xác nhận sống cho cả 10 loại — xem `MONEY_RECOVERY_TC_CONFIG` trong `app.py`. **8/10 pass thật** (TC-16/18/19/20/22/23/24/25 — response trả đúng `request_type` = `RecallType` kỳ vọng, không lẫn giữa TC-17 `RT_FROM_USER`=2 và TC-24 `RT_FROM_USER_MISTAKE`=9 dù text dropdown gần giống). **2/10 fail thật, do hạn chế chưa xử lý của `create_request()` với 2 Loại yêu cầu cụ thể, không phải do chọn nhầm dropdown**: TC-17 (index 1) — field "User ID cần thu hồi" (`userFrom`) hiện DISABLED trên DOM thật cho riêng loại yêu cầu này, automation timeout khi cố điền; TC-21 (index 5) — field "Phòng ban / Merchant / Bank gây lỗi" (`issueBy`) chuyển thành bắt buộc riêng cho loại yêu cầu này và đang bị bỏ trống, submit bị chặn ở validate client-side (không có request POST nào được gửi). Xem comment "Verify thật 2026-09-16" tại từng TC trong `app.py` để biết chi tiết.
+- **Tạo yêu cầu thu hồi đơn lẻ theo từng Loại yêu cầu** (TC-16 → TC-25 — đã tự động hoá 2026-09-16): mỗi TC tạo 1 ticket thật ứng với 1 giá trị `RecallType` (1-10, xem bảng enum ở mục Tổng quan), verify ticket sinh đúng `RecallType` tương ứng qua `browser_recovery.py::create_request()` (không code automation mới — chỉ khác `request_type_index` mỗi TC). Index dropdown thật đã xác nhận sống cho cả 10 loại — xem `MONEY_RECOVERY_TC_CONFIG` trong `app.py`. **8/10 pass thật** (TC-16/18/19/20/22/23/24/25 — response trả đúng `request_type` = `RecallType` kỳ vọng, không lẫn giữa TC-17 `RT_FROM_USER`=2 và TC-24 `RT_FROM_USER_MISTAKE`=9 dù text dropdown gần giống). **2/10 fail thật, do hạn chế chưa xử lý của `create_request()` với 2 Loại yêu cầu cụ thể, không phải do chọn nhầm dropdown**: TC-17 (index 1) — field "User ID cần thu hồi" (`userFrom`) hiện DISABLED trên DOM thật cho riêng loại yêu cầu này, automation timeout khi cố điền; TC-21 (index 5) — field "Phòng ban / Merchant / Bank gây lỗi" (`issueBy`) chuyển thành bắt buộc riêng cho loại yêu cầu này và đang bị bỏ trống, submit bị chặn ở validate client-side (không có request POST nào được gửi). Xem comment "Verify thật 2026-09-16" tại từng TC trong `app.py` để biết chi tiết. **Lưu ý chi phí vận hành**: bấm "Run all" trên tab Regression test của feature này giờ tạo tới 9 ticket thu hồi tiền THẬT trên QC mỗi lần bấm (TC-16/18/19/20/22/23/24/25 tạo ticket thành công, cộng TC-01/TC-02 nếu cũng nằm trong lượt chạy) — riêng TC-17 và TC-21 sẽ luôn timeout (~30s/~20s) thay vì tạo được ticket, không phải lỗi tạm thời.
 - **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
 - **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.
 - **Rollback khi recall fail**: kết quả ≠ `SUCCESS` vẫn tự động phong tỏa lại lệnh gỡ phong tỏa trước đó, không để user vừa mất tiền vừa không có phong tỏa bảo vệ.

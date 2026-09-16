@@ -1654,16 +1654,20 @@ MONEY_RECOVERY_TC_CONFIG = {
     # TC-16..25 — 1 case per RecallType (1-10), index xác nhận live-verify 2026-09-16 (xem Task 1 của
     # docs/superpowers/plans/2026-09-16-money-recovery-tc16-25-automation.md). Không overridable —
     # mỗi TC định nghĩa bởi đúng 1 request_type_index cố định, đó chính là điều đang được test.
-    "TC-16": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 0},
-    "TC-17": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 1},
-    "TC-18": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 2},
-    "TC-19": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 3},
-    "TC-20": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 4},
-    "TC-21": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 5},
-    "TC-22": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 6},
-    "TC-23": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 7},
-    "TC-24": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 8},
-    "TC-25": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 9},
+    # "expected_recall_type" = request_type_index + 1 (RecallType is 1-based, dropdown index is
+    # 0-based) — dùng để chấm pass/fail bước "create" đúng theo RecallType thật submit lên, không
+    # chỉ dựa vào có ticket id hay không (xem money_recovery_regression_run()). KHÔNG thêm key
+    # này cho TC-01/TC-02 — 2 case đó không test 1 RecallType cụ thể.
+    "TC-16": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 0, "expected_recall_type": 1},
+    "TC-17": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 1, "expected_recall_type": 2},
+    "TC-18": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 2, "expected_recall_type": 3},
+    "TC-19": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 3, "expected_recall_type": 4},
+    "TC-20": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 4, "expected_recall_type": 5},
+    "TC-21": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 5, "expected_recall_type": 6},
+    "TC-22": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 6, "expected_recall_type": 7},
+    "TC-23": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 7, "expected_recall_type": 8},
+    "TC-24": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 8, "expected_recall_type": 9},
+    "TC-25": {"trans_id": None, "description": brsvc.DEFAULT_DESCRIPTION, "request_type_index": 9, "expected_recall_type": 10},
 }
 
 # TC-03 dùng brsvc.create_bulk() — không cần config theo từng TC (chỉ 1 TC dùng chung hàm này),
@@ -3799,6 +3803,7 @@ REGRESSION_CASES = {
         # RIÊNG BIỆT dù text rất giống nhau — không được nhầm lẫn khi test thủ công.
         {
             "id": "TC-16",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 1 - Giao dịch lỗi do Merchant",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -3809,8 +3814,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do Merchant'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10047) — pass, chạy suôn sẻ ngay lần đầu qua
             # /features/money-recovery/regression/TC-16/run. Response thật trả request_type=1,
@@ -3861,8 +3867,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do user chuyển nhầm'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
             # nhau qua /features/money-recovery/regression/TC-17/run. Phát hiện thật MỚI (chưa
@@ -3909,6 +3916,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-18",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 3 - Tất toán tài khoản",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -3919,8 +3927,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Tất toán tài khoản'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10048) — pass. Response thật trả request_type=3,
             # khớp đúng RecallType kỳ vọng (3). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -3957,6 +3966,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-19",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 4 - Giao dịch lỗi nội bộ",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -3967,8 +3977,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi nội bộ'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10049) — pass. Response thật trả request_type=4,
             # khớp đúng RecallType kỳ vọng (4). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4006,6 +4017,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-20",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 5 - Giao dịch gian lận",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -4016,8 +4028,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch gian lận'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10050) — pass. Response thật trả request_type=5,
             # khớp đúng RecallType kỳ vọng (5). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4068,8 +4081,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Yêu cầu từ cơ quan thẩm quyền'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
             # nhau qua /features/money-recovery/regression/TC-21/run. Phát hiện thật MỚI: khi Loại
@@ -4120,6 +4134,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-22",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 7 - Giao dịch lỗi do Bank",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -4130,8 +4145,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Giao dịch lỗi do Bank'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10051) — pass. Response thật trả request_type=7,
             # khớp đúng RecallType kỳ vọng (7). issue_by trả về rỗng ("") — khác TC-21 (index 5),
@@ -4170,6 +4186,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-23",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 8 - Tất toán số dư ví cũ sang ví mới",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -4180,8 +4197,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Tất toán số dư ví cũ sang ví mới'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10052) — pass. Response thật trả request_type=8,
             # khớp đúng RecallType kỳ vọng (8). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -4218,6 +4236,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-24",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 9 - Người dùng chuyển nhầm",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -4228,8 +4247,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Người dùng chuyển nhầm' (RecallType 9, không phải 2)"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu (RecallType 9, không phải 2)"},
             ],
             # Verify thật 2026-09-16 (ticket id 10053) — pass. Response thật trả request_type=9,
             # khớp đúng RecallType kỳ vọng (9), KHÔNG bị lẫn với request_type=2 của TC-17 (index
@@ -4271,6 +4291,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-25",
+            "verified": "2026-09-16",
             "summary": "Tạo yêu cầu thu hồi đơn lẻ — Loại yêu cầu: 10 - Yêu cầu khác",
             "highlight": "yêu cầu thu hồi",
             "pre_condition": "1 account Zalopay đã có sẵn — không yêu cầu điều kiện đặc biệt để "
@@ -4281,8 +4302,9 @@ REGRESSION_CASES = {
                 {"label": "UserId nhận tiền", "value": "Tool tự điền sẵn, field bị disable"},
                 {"label": "Bộ phận tạo yêu cầu", "value": "MONEY_RECOVERY_TEST_DEPARTMENT (mặc định \"CS\")", "key": "department"},
                 {"label": "Số tiền thu hồi", "value": "MONEY_RECOVERY_TEST_AMOUNT (mặc định 1.000đ)", "key": "amount"},
-                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc"},
-                {"label": "Mô tả chi tiết giao dịch", "value": "Test tạo yêu cầu thu hồi loại 'Yêu cầu khác'"},
+                {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
+                {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
+                {"label": "Mô tả chi tiết giao dịch", "value": "Thực tế luôn dùng brsvc.DEFAULT_DESCRIPTION (\"Test tự động - CE Agent regression\") — không phải mô tả riêng theo Loại yêu cầu"},
             ],
             # Verify thật 2026-09-16 (ticket id 10054) — pass. Response thật trả request_type=10,
             # khớp đúng RecallType kỳ vọng (10). current_status='WAITING_FOR_OP_APPROVEMENT',
@@ -7068,17 +7090,34 @@ async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_
         raise HTTPException(status_code=400, detail=str(e))
 
     response = result.get("response") or {}
-    create_step = {
-        "status": "pass" if response.get("id") else "fail",
-        "actual": (
+    # expected_recall_type (khi có) buộc pass/fail bước "create" phải khớp ĐÚNG RecallType submit
+    # lên (response["request_type"]), không chỉ dựa vào có ticket id hay không — có id nhưng sai
+    # RecallType (vd CS Tool đổi thứ tự dropdown "Loại yêu cầu") vẫn phải là "fail", vì RecallType
+    # đúng chính là điều TC-16..25 tồn tại để verify. TC-01/TC-02 không có key này nên giữ hành vi
+    # cũ (chỉ cần có id).
+    expected_recall_type = cfg.get("expected_recall_type")
+    has_id = bool(response.get("id"))
+    recall_type_ok = expected_recall_type is None or response.get("request_type") == expected_recall_type
+    create_step_ok = has_id and recall_type_ok
+    if create_step_ok:
+        create_actual = (
             f"Ticket id {response.get('id')} tạo thành công — "
             f"current_status={response.get('current_status')}, "
             f"current_step={response.get('current_step')}, "
             f"current_approve_by={response.get('current_approve_by')}"
-        ) if response.get("id") else f"Không tạo được ticket — response thật: {response}",
+        )
+    elif has_id:
+        create_actual = (
+            f"Ticket id {response.get('id')} được tạo nhưng SAI RecallType — response thật "
+            f"request_type={response.get('request_type')}, kỳ vọng {expected_recall_type}"
+        )
+    else:
+        create_actual = f"Không tạo được ticket — response thật: {response}"
+    create_step = {
+        "status": "pass" if create_step_ok else "fail",
+        "actual": create_actual,
     }
-    if tc_id in {"TC-01", "TC-16", "TC-17", "TC-18", "TC-19", "TC-20",
-                 "TC-21", "TC-22", "TC-23", "TC-24", "TC-25"}:
+    if tc_id != "TC-02":
         result["steps"] = {
             "login": {"status": "pass", "actual": "Đăng nhập CS Tool thành công (không lỗi tới bước tạo yêu cầu)"},
             "autofill": {
