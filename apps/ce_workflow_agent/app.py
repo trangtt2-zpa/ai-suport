@@ -3917,6 +3917,7 @@ REGRESSION_CASES = {
                 {"label": "Nguồn tiền cần thu hồi", "value": "MONEY_RECOVERY_TEST_MONEY_SOURCE (mặc định \"Ví\")", "key": "money_source"},
                 {"label": "Chứng từ đính kèm", "value": "~/Downloads/bank_64.jpg — field bắt buộc", "key": "attachment_path"},
                 {"label": "Mô tả chi tiết giao dịch", "value": "KHÔNG tự điền (description=None) — giữ nguyên default text thật CS Tool tự hiển thị theo Loại yêu cầu, không sửa đè lên"},
+                {"label": "⚠ TransID đã thử (đều fail)", "value": "260916000001645, 260819000000391, 260917000000253 (người vận hành cung cấp 2026-09-17) — cả 3 đều bị CS Tool báo \"Đây không phải giao dịch chuyển tiền. Không thu hồi được.\", userFrom vẫn disabled/rỗng sau đó"},
             ],
             # Verify thật 2026-09-16 — FAIL (không có ticket id), reproduce lại 2 lần giống hệt
             # nhau qua /features/money-recovery/regression/TC-17/run. Phát hiện thật MỚI (chưa
@@ -3929,6 +3930,17 @@ REGRESSION_CASES = {
             # định "User ID cần thu hồi" cho loại yêu cầu này (có thể phải tra theo TransID/giao
             # dịch cụ thể thay vì nhập tay UserID) trước khi tự động hoá được TC-17 — KHÔNG phải
             # bug của automation nói chung, chỉ riêng loại yêu cầu này chưa được hỗ trợ.
+            #
+            # Đính chính 2026-09-17 (theo yêu cầu người vận hành, thử 3 TransID thật khác nhau):
+            # giả thuyết "userFrom tự suy ra từ tra cứu TransID" ở đoạn trên KHÔNG đơn giản như
+            # vậy — cả 3 TransID (260916000001645, 260819000000391, 260917000000253) đều khiến CS
+            # Tool báo LỖI GIỐNG HỆT NHAU ngay dưới field TransID: "Đã xảy ra lỗi khi lấy thông
+            # tin giao dịch: Đây không phải giao dịch chuyển tiền. Không thu hồi được." —
+            # `userFrom` vẫn disabled/rỗng ở cả 3 lần thử. Vì 3 TransID thật khác nhau đều fail
+            # giống hệt nhau, nghi ngờ giới hạn/bug thật của CS Tool riêng cho RecallType này
+            # (định nghĩa "giao dịch chuyển tiền" mà lookup chấp nhận hẹp hơn thông thường, hoặc
+            # validate này có vấn đề) — CHƯA XÁC ĐỊNH ĐƯỢC nguyên nhân gốc, TC-17 vẫn CHƯA tự động
+            # hoá được.
             "test_steps": [
                 {
                     "step": "Đăng nhập CS Tool → Phong toả & Thu hồi → Thu hồi → bấm 'Tạo yêu cầu'",

@@ -229,10 +229,20 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
        2): field `userFrom` ("User ID cần thu hồi") hiện DISABLED trên DOM thật — khác mọi index
        khác đã test (0, 2, 3, 4, 6, 7, 8, 9), nơi field này luôn điền được bình thường. Hàm này
        vẫn cố `.fill()` field đó một cách vô điều kiện nên combination này hiện fail với
-       Playwright timeout 30s ở bước fill. Cần điều tra CS Tool mong đợi giá trị `userFrom` được
-       cung cấp thế nào cho RecallType này (có thể tự suy ra từ tra cứu TransID) trước khi tự
-       động hoá được — **CHƯA XỬ LÝ**. Xem `REGRESSION_CASES["money-recovery"]` TC-17 trong
-       `app.py` cho bằng chứng thật đầy đủ (screenshot/HTML dump debug).
+       Playwright timeout 30s ở bước fill — **CHƯA XỬ LÝ**.
+
+       Live-verify 2026-09-17 (theo yêu cầu người vận hành, 3 TransID thật khác nhau —
+       260916000001645, 260819000000391, 260917000000253): giả thuyết ban đầu "userFrom tự suy
+       ra từ tra cứu TransID" KHÔNG đúng đơn giản như vậy — cả 3 TransID đều khiến CS Tool báo
+       LỖI GIỐNG HỆT NHAU ngay dưới field TransID: "Đã xảy ra lỗi khi lấy thông tin giao dịch: Đây
+       không phải giao dịch chuyển tiền. Không thu hồi được." — và `userFrom` VẪN disabled/rỗng
+       sau đó ở cả 3 lần thử. Vì 3 TransID thật khác nhau đều fail giống hệt nhau, nghi ngờ đây là
+       giới hạn/bug thật của CS Tool cho riêng RecallType này (định nghĩa "giao dịch chuyển tiền"
+       mà lookup này chấp nhận có thể hẹp hơn cách hiểu thông thường, hoặc bản thân validate này
+       có vấn đề) — CHƯA XÁC ĐỊNH ĐƯỢC nguyên nhân gốc, chưa có TransID nào khiến lookup thành
+       công để quan sát tiếp userFrom có được enable/tự điền hay không. Xem
+       `REGRESSION_CASES["money-recovery"]` TC-17 trong `app.py` cho bằng chứng thật đầy đủ
+       (screenshot/HTML dump debug).
     2. **`request_type_index=5`** ("Thu hồi tiền theo yêu cầu của cơ quan có thẩm quyền", RecallType
        6): field `issueBy` ("Phòng ban / Merchant / Bank gây lỗi") trở thành BẮT BUỘC (trước đó
        hàm chưa từng đụng tới field này) — **ĐÃ SỬA 2026-09-16**: thêm tham số `issue_by=None`,
