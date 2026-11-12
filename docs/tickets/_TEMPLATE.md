@@ -1,31 +1,42 @@
-# PCPOP-XXXXX — <summary>
+# PCPOP-XXXXX — <tên ticket>
 
-- Sprint: · QC PIC: · Loại ticket: · Link: https://jira.zalopay.vn/browse/PCPOP-XXXXX
-- TestLink: plan <id> · builds <QC F / STG R / PRD F>
+**Kết luận:** ⬜ Chưa test / 🔄 Đang test / ✅ PASS / ❌ FAIL — <1 câu: tình trạng hiện tại và việc cần làm tiếp>
 
-## 1. Phân tích yêu cầu
-(mục tiêu, phạm vi, hệ thống ảnh hưởng, nguồn Confluence đã dùng, điều đã hiểu / còn thiếu)
+| | |
+|---|---|
+| Jira | https://jira.zalopay.vn/browse/PCPOP-XXXXX |
+| Sprint · QC PIC | |
+| TestLink | plan <id> · build `PCPOP-XXXXX QC F` |
+| Round hiện tại | 0 |
 
-## 2. Concern / câu hỏi
-| # | Câu hỏi | Vì sao cần | Hỏi ai | Trạng thái / trả lời (ngày) |
-|---|---|---|---|---|
+## 1. Ticket làm gì
+- **Mục tiêu:** (1–2 dòng)
+- **Thay đổi / ảnh hưởng:** (màn hình, service, luồng cũ có thể bị ảnh hưởng)
+- **Tài liệu tham khảo:** (link Confluence/PRD)
 
-## 3. Checklist / testcase (bảng trạng thái)
-Trạng thái: ⬜ chưa chạy · ✅ PASS · ❌ FAIL · ⏸ cần kiểm tay / bị chặn. Cập nhật cột Trạng thái sau mỗi round, không xoá dòng.
+## 2. Câu hỏi cần chốt
+| # | Câu hỏi | Hỏi ai | Trả lời (ngày) |
+|---|---|---|---|
+| 1 | | | ⏳ chờ |
 
-| ID | Nhóm | Case (thao tác → kết quả mong đợi) | Trạng thái | Round cuối | Bug / ghi chú |
+## 3. Checklist test
+✅ PASS · ❌ FAIL · ⏸ cần kiểm tay/bị chặn · ⬜ chưa chạy
+
+| ID | Loại | Test gì → mong đợi | Kết quả | Round | Bug / ghi chú |
 |---|---|---|---|---|---|
 | F1 | Feature | | ⬜ | | |
 | R1 | Regression | | ⬜ | | |
 
-Lý do chọn case / loại test khác: (ghi ngắn)
+Tổng: Feature 0/0 · Regression 0/0 PASS
 
-## 4. Thực thi — nhật ký các round
-### Round N (ngày) — PASSED/FAILED
-Tóm tắt: Feature x/y PASS, Regression x/y PASS. Dữ liệu dùng, bug link, ⏸ cần kiểm tay.\n\n| ID | Kết quả round này | Bằng chứng |\n|---|---|---|
+## 4. Các round test
+### Round 1 (YYYY-MM-DD) — PASSED/FAILED
+- Dữ liệu dùng: (user/ID test)
+- Kết quả: (mục fail + link bug; mục ⏸ cần ai kiểm)
 
-## 5. Quyết định & blocker
-(ngày — nội dung — ai quyết)
+## 5. Quyết định & vướng mắc
+| Ngày | Nội dung | Ai quyết / chờ ai |
+|---|---|---|
 
 ## 6. Report TestLink
-(suite, case tạo/dùng lại, kết quả CLI)
+Suite: · Case tạo/dùng lại: · Kết quả: (chưa làm)
