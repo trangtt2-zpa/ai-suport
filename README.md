@@ -1,8 +1,8 @@
 # AI Support — CE Quality Intelligence
 
 Repository hỗ trợ Quality Engineering cho mảng Customer Experience (CE) của Zalopay. Sản phẩm
-chính là **CE Agent**, một web app nội bộ kết nối Jira, Confluence, TestLink, Microsoft Teams
-evidence và browser automation để đưa QE đi theo một luồng thống nhất:
+chính là **CE Agent**, một web app nội bộ kết nối Jira, Confluence, TestLink
+và browser automation để đưa QE đi theo một luồng thống nhất:
 
 `Jira → Phân tích rủi ro → Test Design → QE review/execution → Học sau phát hành`
 
@@ -26,7 +26,7 @@ tránh hai nguồn nội dung bị lệch.
 ### Quality Intelligence
 
 - **Quality Time Machine** đọc Jira story/task/bug mới và GitLab Merge Request, sau đó tìm
-  evidence liên quan từ Jira, Confluence, TestLink, Teams đã đồng bộ và Quality Learning.
+  evidence liên quan từ Jira, Confluence, TestLink và Quality Learning.
 - Tách rõ sự kiện lịch sử, mối liên hệ với thay đổi hiện tại và giả thuyết rủi ro; không coi
   bug cũ là bằng chứng change hiện tại chắc chắn có lỗi.
 - Chấm risk, sinh regression pack, lưu report theo fingerprint/version và cho phép phân tích lại.
@@ -170,8 +170,6 @@ ai-suport/
   không xóa secret khỏi lịch sử cũ.
 - Web app dùng một tài khoản chung, chưa có RBAC/audit theo từng người dùng và không được public
   ra internet.
-- Microsoft Teams trên web cần Microsoft Graph credential riêng; token của Teams connector trong
-  Codex không được tái sử dụng cho web app.
 - GitLab MR integration cần read-only API token; diff bị collapsed/too-large hoặc vượt giới hạn
   được báo thành data gap, không được hiểu là file không thay đổi.
 - Report AI, risk score và coverage gate là decision support, không thay thế QE review, execution
