@@ -7,7 +7,6 @@ có cache TTL trong bộ nhớ process để câu hỏi lặp lại không phả
 import sys
 import re
 import time
-from pathlib import Path
 from app_paths import REPO_ROOT
 from html import unescape
 from html.parser import HTMLParser

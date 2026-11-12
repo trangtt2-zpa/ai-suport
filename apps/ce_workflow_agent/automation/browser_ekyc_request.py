@@ -25,7 +25,6 @@ import asyncio
 import os
 import re
 from datetime import date
-from pathlib import Path
 from app_paths import APP_DIR
 
 from automation import browser_shared_session as shared_session

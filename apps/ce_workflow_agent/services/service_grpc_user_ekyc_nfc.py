@@ -39,7 +39,6 @@ gọi, CHỈ `zalopay_id` đổi theo từng user test. Không có field nào c�
 
 import os
 import sys
-from pathlib import Path
 from app_paths import APP_DIR
 
 import grpc

@@ -26,7 +26,6 @@ Endpoint xác nhận thật: `qcgrpc-mmf-deposit.zalopay.vn:443` (TLS)."""
 
 import os
 import sys
-from pathlib import Path
 from app_paths import APP_DIR
 
 import grpc

@@ -89,9 +89,7 @@ from routers.kb import router as kb_router
 from routers.tools import router as tools_router
 from web_core import (
     BASE_DIR,
-    templates,
     STATUS_LABEL,
-    templates,
     _static_version,
     templates,
     NotAuthenticated,

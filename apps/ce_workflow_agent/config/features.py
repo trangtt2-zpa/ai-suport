@@ -1,5 +1,4 @@
 """Main Feature: thư mục tài liệu và danh sách tính năng (slug -> file .md)."""
-from pathlib import Path
 from app_paths import APP_DIR as BASE_DIR
 
 

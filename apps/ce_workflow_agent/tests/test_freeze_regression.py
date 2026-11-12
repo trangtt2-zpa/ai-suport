@@ -452,7 +452,6 @@ def summary_text(ctx):
     return rf.summarize(ctx)["actual"]
 
 
-import json  # noqa: E402
 
 import app as webapp  # noqa: E402
 import web_shared  # noqa: E402

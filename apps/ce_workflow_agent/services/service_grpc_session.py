@@ -24,7 +24,6 @@ quyền credential riêng, đừng giả định dùng chung được giữa cá
 
 import os
 import sys
-from pathlib import Path
 from app_paths import APP_DIR
 
 import grpc

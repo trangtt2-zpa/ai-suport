@@ -34,7 +34,6 @@ loại HMAC-SHA256 S2S theo `client_id` của `owl-user-profile` mô tả ở do
 
 import os
 import sys
-from pathlib import Path
 from app_paths import APP_DIR
 
 import grpc

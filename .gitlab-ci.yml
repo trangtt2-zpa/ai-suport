@@ -13,7 +13,8 @@ ce-agent-tests:
       - .cache/pip
   before_script:
     - python -m pip install --upgrade pip
-    - python -m pip install -r apps/ce_workflow_agent/requirements.txt
+    - python -m pip install -r apps/ce_workflow_agent/requirements-dev.txt
   script:
+    - ruff check .
     - python -m unittest discover -s apps/ce_workflow_agent -p 'test_*.py'
     - python -m compileall -q apps/ce_workflow_agent packages/ce_clients

@@ -1,6 +1,5 @@
 """Tab Test Design trên web ẩn phần đầu file (tới trước "Nghi lỗi phát hiện khi khảo sát") và mục
 "Phân tích nghiệp vụ"; file test design vẫn giữ nguyên (nguồn duy nhất), lưu từ editor không mất."""
-import os
 import sys
 import tempfile
 import unittest

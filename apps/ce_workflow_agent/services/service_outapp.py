@@ -12,7 +12,6 @@ CLAUDE.md.
 """
 
 import sys
-from pathlib import Path
 from app_paths import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "packages" / "ce_clients"))

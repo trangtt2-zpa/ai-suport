@@ -1,5 +1,4 @@
 """Cấu hình case theo từng TC của Quản lý chứng từ và Thu hồi tiền."""
-from pathlib import Path
 from automation import browser_outapp as bosvc
 
 

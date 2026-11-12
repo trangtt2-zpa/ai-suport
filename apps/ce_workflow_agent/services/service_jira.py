@@ -5,7 +5,6 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 from app_paths import REPO_ROOT
 from urllib.parse import urlparse
 

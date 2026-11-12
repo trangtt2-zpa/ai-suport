@@ -1,5 +1,4 @@
 """Hướng dẫn dữ liệu test hiển thị ở tab Dữ liệu test."""
-from pathlib import Path
 
 
 # Checklist tham chiếu điều kiện user/data cần cho từng case test — cho TẤT CẢ feature thuộc

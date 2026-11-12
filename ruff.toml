@@ -1,0 +1,15 @@
+# Lint tối thiểu, tập trung vào lỗi thật (tên chưa định nghĩa, import thừa, lỗi cú pháp).
+# Không ép style — code đang dùng tiếng Việt trong chuỗi/comment và nhiều dòng dài.
+target-version = "py311"
+line-length = 120
+extend-exclude = ["reference", "grpc_stubs", "**/grpc_stubs/**", ".venv", "qa-platform-main", "apps/ce_workflow_agent/proto"]
+
+[lint]
+select = ["E9", "F"]   # E9 = syntax/IO error; F = pyflakes (F401 unused import, F821 undefined name, F811 redefinition...)
+ignore = ["F841"]      # biến cục bộ không dùng: bỏ qua, nhiều chỗ giữ lại để dễ đọc
+
+[lint.per-file-ignores]
+# app.py cố ý re-export tên từ routers/config/web_* để test truy cập qua `webapp.<tên>`
+"apps/ce_workflow_agent/app.py" = ["F401"]
+# E402: nhiều module chèn sys.path trước khi import (packages/ce_clients, grpc_stubs)
+"**/*.py" = ["E402"]

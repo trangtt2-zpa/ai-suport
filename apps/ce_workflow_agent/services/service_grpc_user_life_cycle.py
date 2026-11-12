@@ -40,7 +40,6 @@ caller và tự hash trước khi gửi — caller không cần tự hash."""
 import hashlib
 import os
 import sys
-from pathlib import Path
 from app_paths import APP_DIR
 
 import grpc

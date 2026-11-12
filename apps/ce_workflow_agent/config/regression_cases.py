@@ -1,6 +1,4 @@
 """Danh sách REGRESSION_CASES (case regression từng tính năng CS Tool) và hàm dựng bước test mẫu."""
-from pathlib import Path
-from automation import browser_outapp as bosvc
 from config.tc_configs import OUTAPP_TC_CONFIG
 
 

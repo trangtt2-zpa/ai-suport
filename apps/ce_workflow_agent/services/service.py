@@ -7,9 +7,7 @@ bắt và hiển thị flash message cho user.
 """
 
 import sys
-import json
 import time
-from pathlib import Path
 from app_paths import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "packages" / "ce_clients"))
