@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Smoke CS Tool (locator canary, chỉ đọc) T2–T6 lúc 09:00. Chưa cài.
+     Cài:  cp packages/ce_clients/launchd/vn.zalopay.ce-agent-smoke.plist ~/Library/LaunchAgents/
+           launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/vn.zalopay.ce-agent-smoke.plist
+     Gỡ:   launchctl bootout gui/$(id -u)/vn.zalopay.ce-agent-smoke
+     Cần Full Disk Access cho /bin/zsh (repo nằm trong ~/Documents). Phiên hết hạn → thông báo, không báo lỗi code. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>vn.zalopay.ce-agent-smoke</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/lap15188/Documents/ai-suport/packages/ce_clients/smoke_canary.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>/Users/lap15188/Library/Logs/ce-agent-smoke.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/lap15188/Library/Logs/ce-agent-smoke.launchd.log</string>
+</dict>
+</plist>

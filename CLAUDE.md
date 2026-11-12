@@ -40,6 +40,16 @@ Lệnh chạy web app, chạy test và CI **không đổi**.
 (`_require_test_user_id`, `_test_design_file`) phải patch ở module web_shared **và** ở module router đang gọi nó (ví dụ `routers.features_recovery`). Patch lệch module khiến handler chạy thật
 (có thể mở Playwright) — gặp test treo thì kiểm tra đích patch trước.
 
+## Vận hành: smoke, sao lưu, lint (từ 2026-11-12)
+
+- **Smoke CS Tool** (`apps/ce_workflow_agent/smoke_canary.py`): chạy locator canary headless, chỉ đọc, 5 trang CS Tool; lưu lịch sử
+  `.data/smoke_history.jsonl` (xem `GET /tools/locator-canary/history`). Exit 0 ok · 1 UI đổi (drift/lỗi) · 2 phiên SSO hết hạn
+  (không phải lỗi code). Chạy tay: `packages/ce_clients/smoke_canary.sh`; có plist launchd `vn.zalopay.ce-agent-smoke` (T2–T6 09:00, **chưa cài**).
+- **Sao lưu `.data/`** (`packages/ce_clients/backup_data.sh`): chép sqlite an toàn ra `~/Documents/ai-suport-backups/`, giữ 14 bản, bỏ qua file
+  phiên đăng nhập. plist `vn.zalopay.ce-agent-backup` (hằng ngày 12:30, **chưa cài**). Khôi phục: tắt web app rồi chép lại vào `.data/`.
+- **Lint**: `ruff check .` (cấu hình `ruff.toml`, chỉ lỗi thật: tên chưa định nghĩa, import thừa, cú pháp); chạy trong CI trước unittest.
+- **Skill**: bản sao lưu ở `skills-export/` (xem README trong đó); nguồn thật vẫn là `~/.claude/skills/`.
+
 ## Commands
 
 There is no frontend build step or lint config. The web app has a focused `unittest`

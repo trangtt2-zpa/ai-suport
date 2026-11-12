@@ -24,10 +24,12 @@ class LocatorCanaryRouteTest(unittest.IsolatedAsyncioTestCase):
             "results": [{"name": "tpe", "url": "https://x", "status": "ok",
                          "detail": "", "elapsed_ms": 120}],
         }
-        with patch.object(webapp.canary, "run_all_checks", return_value=fake_result) as run_all_checks:
+        with patch.object(webapp.canary, "run_all_checks", return_value=fake_result) as run_all_checks, \
+             patch("services.service_smoke_history.record") as record_history:
             response = await webapp.locator_canary_run(user="qe")
         self.assertEqual(response, fake_result)
         run_all_checks.assert_called_once()
+        record_history.assert_called_once_with(fake_result, source="web")
 
     async def test_run_route_converts_launch_failure_to_http_exception(self):
         # run_all_checks() không có typed error riêng cho lỗi hạ tầng (VD Chromium chưa
