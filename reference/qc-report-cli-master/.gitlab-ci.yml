@@ -1,0 +1,225 @@
+# GitLab 13.12-compatible CI for the Bun-based QC report CLI.
+#
+#   merge request / default branch -> typecheck + test + build
+#   tag v*                       -> typecheck + test + build + publish release
+#
+# CI installs Bun through npm because this runner has previously corrupted
+# packages installed by `bun install`. Both lockfiles are kept for local Bun
+# development and reproducible npm-based CI installs.
+
+image: registry-gitlab.zalopay.vn/docker/images/node:20.19.0-alpine
+
+stages:
+  - verify
+  - build
+  - publish
+
+variables:
+  PACKAGE_NAME: qc-report
+  PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}"
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[A-Za-z][0-9A-Za-z-]*(\.(0|[1-9][0-9]*|[A-Za-z][0-9A-Za-z-]*))*)?$/'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+.runner:
+  tags:
+    - docker-executor-7118
+
+.node:
+  extends: .runner
+  interruptible: true
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .npm
+  before_script:
+    - npm ci --cache .npm --prefer-offline --no-audit --no-fund
+    - npm install --global bun@1.3.4 --cache .npm --prefer-offline --no-audit --no-fund
+
+verify:
+  extends: .node
+  stage: verify
+  script:
+    - npm run typecheck
+    - npm test
+
+build:
+  extends: .node
+  stage: build
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .npm
+    policy: pull
+  script:
+    - rm -rf dist
+    - |
+      if [ -n "$CI_COMMIT_TAG" ]; then
+        VERSION="${CI_COMMIT_TAG#v}" node -e '
+          var fs = require("fs");
+          var pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          pkg.version = process.env.VERSION;
+          fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+        '
+      fi
+    - npm run build
+    - EXPECTED_VERSION=$(node -p "require('./package.json').version")
+    - test "$(./dist/qc-report --version)" = "$EXPECTED_VERSION"
+    - |
+      VERSION="$EXPECTED_VERSION"
+      if [ -z "$CI_COMMIT_TAG" ]; then
+        VERSION="$CI_COMMIT_SHORT_SHA"
+      fi
+      PACKAGE_DIR="dist/${PACKAGE_NAME}-${VERSION}"
+      mkdir -p "$PACKAGE_DIR/node_modules"
+      cp dist/qc-report .env.example INSTALL.md "$PACKAGE_DIR/"
+      cp -R node_modules/playwright node_modules/playwright-core "$PACKAGE_DIR/node_modules/"
+      PACKAGE_DIR="$PACKAGE_DIR" VERSION="$EXPECTED_VERSION" node -e '
+        var fs = require("fs");
+        var pkg = {
+          name: "qc-report",
+          version: process.env.VERSION,
+          private: true,
+          bin: { "qc-report": "./qc-report" }
+        };
+        fs.writeFileSync(process.env.PACKAGE_DIR + "/package.json", JSON.stringify(pkg, null, 2) + "\n");
+      '
+      tar -czf "dist/${PACKAGE_NAME}-${VERSION}.tar.gz" -C dist "${PACKAGE_NAME}-${VERSION}"
+      SMOKE_DIR=$(mktemp -d)
+      tar -xzf "dist/${PACKAGE_NAME}-${VERSION}.tar.gz" -C "$SMOKE_DIR"
+      cd "$SMOKE_DIR/${PACKAGE_NAME}-${VERSION}"
+      NPM_CONFIG_PREFIX="$SMOKE_DIR/npm-global" npm link --silent
+      test "$("$SMOKE_DIR/npm-global/bin/qc-report" --version)" = "$EXPECTED_VERSION"
+      cd "$CI_PROJECT_DIR"
+      rm -rf "$SMOKE_DIR"
+    - ls -lh dist/*.tar.gz
+  artifacts:
+    name: "${PACKAGE_NAME}-${CI_COMMIT_REF_SLUG}"
+    paths:
+      - dist/*.tar.gz
+    expire_in: 4 weeks
+
+publish:
+  extends: .runner
+  stage: publish
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[A-Za-z][0-9A-Za-z-]*(\.(0|[1-9][0-9]*|[A-Za-z][0-9A-Za-z-]*))*)?$/'
+  needs:
+    - job: build
+      artifacts: true
+  variables:
+    GIT_DEPTH: 0
+  before_script:
+    - apk add --no-cache curl git
+  script:
+    - set -eu
+    - |
+      if [ -z "${CI_GIT_TOKEN:-}" ]; then
+        echo "ERROR: CI_GIT_TOKEN is required to create a GitLab release."
+        exit 1
+      fi
+    - ARCHIVE_PATH=$(ls dist/${PACKAGE_NAME}-*.tar.gz)
+    - |
+      if [ "$(printf '%s\n' "$ARCHIVE_PATH" | wc -l | tr -d ' ')" != "1" ]; then
+        echo "ERROR: expected exactly one release archive, found:"
+        printf '%s\n' "$ARCHIVE_PATH"
+        exit 1
+      fi
+    - ARCHIVE_NAME=$(basename "$ARCHIVE_PATH")
+    - ASSET_URL="${PACKAGE_REGISTRY_URL}/${CI_COMMIT_TAG}/${ARCHIVE_NAME}"
+    - |
+      PACKAGE_STATUS=$(curl --silent --show-error --location --retry 3 \
+        --retry-connrefused --output /dev/null \
+        --write-out '%{http_code}' --head \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" "$ASSET_URL")
+      if [ "$PACKAGE_STATUS" = "200" ]; then
+        echo "Package ${ARCHIVE_NAME} already exists; skipping upload"
+      elif [ "$PACKAGE_STATUS" = "404" ]; then
+        echo "Uploading ${ARCHIVE_NAME} to the generic package registry"
+        curl --fail --silent --show-error --retry 3 --retry-connrefused \
+          --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          --upload-file "$ARCHIVE_PATH" \
+          "$ASSET_URL"
+      else
+        echo "ERROR: package lookup returned HTTP ${PACKAGE_STATUS}"
+        exit 1
+      fi
+    - git fetch --tags --quiet || true
+    - PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "${CI_COMMIT_TAG}^" 2>/dev/null || true)
+    - |
+      if [ -n "$PREV_TAG" ]; then
+        git log --no-merges --pretty='- %s' "${PREV_TAG}..${CI_COMMIT_TAG}" > NOTES.txt
+      else
+        git log --no-merges --pretty='- %s' "${CI_COMMIT_TAG}" > NOTES.txt
+      fi
+    - |
+      ARCHIVE_NAME="$ARCHIVE_NAME" ASSET_URL="$ASSET_URL" node -e '
+        var fs = require("fs");
+        var notes = fs.readFileSync("NOTES.txt", "utf8").trim() || "- no changes recorded";
+        var archive = process.env.ARCHIVE_NAME;
+        var directory = archive.replace(/\.tar\.gz$/, "");
+        var body = {
+          name: process.env.CI_COMMIT_TAG,
+          tag_name: process.env.CI_COMMIT_TAG,
+          description: [
+            "### Changes",
+            "",
+            notes,
+            "",
+            "### Install",
+            "",
+            "Download `" + archive + "`, then run:",
+            "",
+            "```bash",
+            "tar -xzf " + archive,
+            "cd " + directory,
+            "npm link",
+            "qc-report --version",
+            "```",
+            "",
+            "Copy `.env.example` to `.env`, configure it, then run",
+            "`qc-report --environment=QC PC-1234`. Bun must be installed."
+          ].join("\n"),
+          assets: {
+            links: [
+              { name: archive, url: process.env.ASSET_URL, link_type: "package" }
+            ]
+          }
+        };
+        fs.writeFileSync("release.json", JSON.stringify(body));
+      '
+    - echo "Creating release ${CI_COMMIT_TAG}"
+    - |
+      RELEASES_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+      RELEASE_STATUS=$(curl --silent --show-error --retry 3 --retry-connrefused \
+        --output releases.json \
+        --write-out '%{http_code}' \
+        --header "PRIVATE-TOKEN: ${CI_GIT_TOKEN}" "${RELEASES_URL}?per_page=100")
+      if [ "$RELEASE_STATUS" != "200" ]; then
+        echo "ERROR: release lookup returned HTTP ${RELEASE_STATUS}"
+        exit 1
+      fi
+      if RELEASE_TAG="$CI_COMMIT_TAG" node -e '
+        var releases = require("./releases.json");
+        process.exit(releases.some(function (release) {
+          return release.tag_name === process.env.RELEASE_TAG;
+        }) ? 0 : 1);
+      '; then
+        echo "Release ${CI_COMMIT_TAG} already exists; skipping creation"
+      else
+        curl --fail --silent --show-error --retry 3 --retry-connrefused \
+          --request POST \
+          --header "PRIVATE-TOKEN: ${CI_GIT_TOKEN}" \
+          --header "Content-Type: application/json" \
+          --data @release.json \
+          "$RELEASES_URL" > /dev/null
+      fi
+    - 'echo "Done: ${CI_PROJECT_URL}/-/releases/${CI_COMMIT_TAG}"'

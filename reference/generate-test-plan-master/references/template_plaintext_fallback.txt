@@ -1,0 +1,187 @@
+Test Plan - Template
+A. Introduction
+The purpose of this document is to provide an overall plan how this feature is going to be tested, and identify the required resources and provide a test effort estimation
+A1. Project overview
+This section provides a concise summary of the features being tested
+TBD
+A2. Summary status
+Brief overview of the project's status
+Project Status
+Feature Health
+Testing Activities
+TODO
+Role
+PiC
+PO
+DEV
+QE
+TODO
+#
+Features
+Sub
+Status
+1
+2
+3
+Regression
+TODO
+#
+Activities
+Status
+Estimate vs Actual
+1 - Analysis
+2 - Design
+3 - Plan
+4 - Execution
+5 - Regression
+Legends ...
+Project Status:
+TODO
+→
+DOING
+→
+DONE
+A3. Quality evaluation
+Provide a summary of the project's quality evaluation along with recommendations
+TBD
+A. Introduction
+A1. Project overview
+A2. Summary status
+A3. Quality evaluation
+B. Timelines and Test Deliverables
+B1. Timelines
+B2. Test deliverables
+C. Scope of Features Under Test
+C1. New features to be tested
+C2. Regression test on impacted features
+C3. Non functional tests
+C4. Other scopes
+C5. Features/functions NOT to be tested
+D. Test Approach and Test Design
+D1. Test approach
+D2. Test design
+D3. Traceability matrix
+E. Entry and Exit Criteria
+E1. Entry criteria
+E2. Exit criteria
+F. Risk, Dependencies and Assumptions
+F1. Risk
+F2. Assumption
+F3. Dependencies
+B. Timelines and Test Deliverables
+B1. Timelines
+This section outlines the activities necessary to conduct the testing for this feature, along with the associated resource schedule
+From
+To
+Activities
+Status
+Objectives
+Result
+Notes
+09 Jan 2025
+09 Jan 2025
+TODO
+E2E SBQC
+TODO
+Full flow testing
+Go Live
+TODO
+B2. Test deliverables
+This section outlines the artifacts to be delivered as part of the testing process
+No.
+Artifact
+Detailed
+1
+Quality evaluation
+Section A3. Quality evaluation
+Evaluation will be conducted by the QE team after each test cycle
+2
+Test cases and test execution
+Link to TestLink test plan
+3
+Bug report
+Bug will be reported in Jira and linked to the related stories
+Link to dashboard: TBD
+C. Scope of Features Under Test
+This section contains a list of features or functionality to be covered by this test plan. The goal is to list features or functions like use case scenarios (common use case scenarios, error use case scenarios, stability/stress/performance use case scenarios)
+C1. New features to be tested
+The first step is to verify all the functionality of the feature, various aspects of the testing feature should be checked, this requires executing of different testing types
+No.
+Feature
+Sub-feature L1
+Sub-feature L2
+Status
+Quality Summary
+Description
+Docs
+0
+Feature name
+Level 1
+Level 2
+TODO
+Legends ...
+Status:
+TODO
+→
+DOING
+→
+DONE
+C2. Regression test on impacted features
+The next step is to identify impacted or related features the new feature might break. The purpose of this test is to ensure that the new feature doesn't break existing features.
+Please refer to list of existing features as checklist for impacted analysis.
+No.
+Impacted feature
+Description
+0
+Feature name
+Explain the how new feature impact to existing feature to have appropriate regression test
+C3. Non functional tests
+Consider including non-functional tests, such as performance testing, to ensure the product's quality.
+TBD
+C4. Other scopes
+Consider other factors that impact the product's quality, such as the test environment, platforms, and tools used
+TBD
+C5. Features/functions NOT to be tested
+The following is a list of features NOT covered by this test plan
+No.
+Feature NOT to be tested
+Reason to NOT cover this feature
+None
+D. Test Approach and Test Design
+D1. Test approach
+This section describes how the feature is going to be tested. This section covers what's needed to setup the test environment to execute and verify the test cases
+D2. Test design
+Develop a test design for this feature
+D3. Traceability matrix
+The purpose of the traceability matrix is to identify the requirements for this feature and the test cases that test the requirement. Please provide additional information like the reason why a requirement cannot be tested
+A bad approach to creating test cases is to try to create one test case per requirement. The recommended approach is to develop test cases from the use case scenarios and from the feature under test section and the map the test cases to the requirements. A follow step is to modify the test cases to cover more requirements from the traceability matrix. In summary, develop test case based on
+Common/error use case scenarios
+Features/functions to be tested
+Requirements
+E. Entry and Exit Criteria
+E1. Entry criteria
+The application is released to the test environment
+Necessary resources are available
+E2. Exit criteria
+All test cases have been successful executed, or, in the case where specific test could not be executed for any reason, these exclusions have been documented with the appropriate explanation
+All critical "show-stopping" issue have been resolved
+All necessary regression tests have been successfully executed
+F. Risk, Dependencies and Assumptions
+F1. Risk
+Risk
+Mitigation Strategy
+Contingency (Risk is realized)
+Changes and modifications of feature that were not planned and discussed with the test team beforehand
+Maintain a transparent communicate channel that included all relevant stakeholders
+Update the test plan if need according to the un-planned changes
+Delay in schedule
+F2. Assumption
+Assumption to be proven
+Impact of assumption being incorrect
+Each release is accompanied by a note with information about implemented features and the impact on the system
+All show-stopping bugs receive the high priority status
+Documents are up-to-date and delivered to the testing team in time
+F3. Dependencies
+Dependencies
+Description
+Tool

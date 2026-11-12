@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "chrome-devtools": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--executablePath={env:HOME}/.agent-browser/browsers/chrome-151.0.7922.34/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+        "--user-data-dir={env:HOME}/.cache/chrome-devtools-mcp/qc-report",
+        "--categoryExtensions",
+        "--ignoreDefaultChromeArg=--disable-extensions"
+      ],
+      "enabled": true
+    }
+  }
+}

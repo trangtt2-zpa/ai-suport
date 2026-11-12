@@ -1,0 +1,137 @@
+{
+  "project_overview": {
+    "summary": [
+      "Bổ sung luồng Napas QR Transfer x Payment để phân tách Payment, Topup và refund từ dữ liệu BC trên tài khoản bảo trợ STB920.",
+      "Tạo dữ liệu chi tiết theo escrow STB388/STB933, hỗ trợ điều tiền sau từng phiên quyết toán và đối soát lại với file NAPAS.",
+      "Phạm vi gồm consume sub-trans type 2730, ETL config-driven, export file/email, bookkeeping và màn hình vận hành Bank Portal.",
+      "IBFT sub-trans type 2601/2611 và refund 3102 không thuộc phạm vi ETL Napas Transfer detail, nhưng cần kiểm tra không bị xử lý nhầm."
+    ],
+    "references": [
+      {"label": "Tech spec (dev) - [PCP-PRC] NAPAS Payment x Transfer", "url": "https://confluence.zalopay.vn/display/ZTM/%5BPCP-PRC%5D+NAPAS+Payment+x+Transfer"},
+      {"label": "Tech spec (dev) - Napas Transfer prepare data", "url": "https://confluence.zalopay.vn/pages/viewpage.action?pageId=335582628"},
+      {"label": "Requirement (PO) - Napas QR Transfer x Payment - Operation Information", "url": "https://confluence.zalopay.vn/pages/viewpage.action?spaceKey=GP&title=Napas+QR+Transfer+x+Payment+-+Operation+Information"}
+    ]
+  },
+  "features": [
+    {"no": 1, "feature": "BC transaction ingestion and Translog filter", "sub_l1": "Consume new BC trans type", "sub_l2": "Sub-trans type 2730", "status": "TODO", "quality_summary": "", "description": "Verify BC messages with sub-trans type 2730 are consumed, stored, queryable, and not dropped by ingestion or Translog filtering.", "docs": "https://jira.zalopay.vn/browse/PCPOP-152860"},
+    {"no": 2, "feature": "Napas transfer detail preparation and reconciliation data", "sub_l1": "Reconcile with Napas transfer detail", "sub_l2": "Merge STB388 and STB933 data", "status": "TODO", "quality_summary": "", "description": "Verify Payment, Topup, and refund records are filtered, classified, enriched, deduplicated, and stored for reconciliation.", "docs": "https://jira.zalopay.vn/browse/PCPOP-156003"},
+    {"no": 3, "feature": "Napas transfer detail preparation and reconciliation data", "sub_l1": "Config reconcile 388 & 933", "sub_l2": "Config-driven escrow and transformer rules", "status": "TODO", "quality_summary": "", "description": "Verify escrow allow-list, account mapping, conditional rules, and startup validation drive the correct 388/933 reconciliation behavior.", "docs": "https://jira.zalopay.vn/browse/PCPOP-156004"},
+    {"no": 4, "feature": "Napas transfer detail preparation and reconciliation data", "sub_l1": "Merge data 2 bank escrow account", "sub_l2": "STB920, STB388, STB933 reconciliation", "status": "TODO", "quality_summary": "", "description": "Verify data from both escrow accounts can be consolidated and reconciled against the single NAPAS settlement account.", "docs": "https://jira.zalopay.vn/browse/PCPOP-149856"},
+    {"no": 5, "feature": "Export and email transfer information", "sub_l1": "Prepare data", "sub_l2": "Napas transfer detail collection", "status": "TODO", "quality_summary": "", "description": "Verify the hourly preparation job produces complete, traceable detail records without overwriting export-operation fields.", "docs": "https://jira.zalopay.vn/browse/PCPOP-149858"},
+    {"no": 6, "feature": "Export and email transfer information", "sub_l1": "Send mail", "sub_l2": "Payment/Topup files and settlement summary", "status": "TODO", "quality_summary": "", "description": "Verify scheduled export creates Payment and Topup files, calculates net transfer amounts, and sends the agreed email template.", "docs": "https://jira.zalopay.vn/browse/PCPOP-149859"},
+    {"no": 7, "feature": "Bookkeeping and operational reconciliation UI", "sub_l1": "Bank statement bookkeeping", "sub_l2": "Operational Data and Reconciliation entries", "status": "TODO", "quality_summary": "", "description": "Verify obligation-transfer entries, operational filters, review/post actions, export, and accounting-ticket creation for Napas data.", "docs": "https://jira.zalopay.vn/browse/PCPOP-149860"}
+  ],
+  "regression_candidates": [
+    {"no": 1, "impacted_feature": "Bank Connector transaction ingestion and Translog", "description": "New sub-trans type mapping must not change existing BC message consumption, persistence, or filtering for other transaction types."},
+    {"no": 2, "impacted_feature": "Bank reconciliation engine and existing reconciliation entries", "description": "New Napas detail records and renamed operational views share reconciliation, post-ZAS, export, and ticketing paths."},
+    {"no": 3, "impacted_feature": "Bank Transfer export and email workflow", "description": "Export task changes from one file to an array of files may affect existing file generation, metadata, and mail delivery."},
+    {"no": 4, "impacted_feature": "ZAS bookkeeping/posting integration", "description": "New DR/CR ZAS mappings and UNPOST/FAIL actions share posting APIs and status transitions with current flows."}
+  ],
+  "non_functional_tests": "Verify hourly job runtime and backfill behavior for multi-hour windows, idempotency under retry, large transaction volumes, unique-index performance, access control for operational actions, and audit/log completeness.",
+  "other_scopes": "Test on Sandbox_QC using Yidu/Airflow, MongoDB source and reconciliation collections, Bank Portal Web, recon-api, seeded br_config/escrow_accounts/br_conditional_config rules, and representative weekday/weekend/holiday data in Asia/Ho_Chi_Minh.",
+  "not_to_be_tested": [
+    {"feature": "IBFT processing inside Napas transfer detail ETL", "reason": "The dev specification explicitly excludes 2601/2611 and refund 3102; verify exclusion only."},
+    {"feature": "Production deployment and real bank fund movement", "reason": "The draft covers QC verification; production rollout and actual manual transfer require operational approval."}
+  ],
+  "test_approach": "Use risk-based manual functional testing with API, database, Airflow/Yidu log, file, email, and UI verification. Prepare controlled BC records for each supported subtype/status/direction, configuration variants, duplicate and late-update cases, and settlement windows. Add automated regression checks for rule mapping, schema, deduplication, and net-amount calculations where the existing test framework supports them.",
+  "test_design": [
+    {
+      "feature": "BC transaction ingestion and Translog filter",
+      "requirement_overview": ["Consume and persist BC transactions with sub-trans type 2730.", "Expose 2730 in the Translog Sub-trans type filter and return only matching records.", "Run the feature successfully in Sandbox_QC without exception or message loss."],
+      "requirement_analysis": ["BC message 2730 --> kafka-connect-fdm --> stored transaction log --> Translog query result", "Validate exact code matching, supported message schema, persistence fields, and query pagination.", "Existing sub-trans types must remain consumable and queryable."],
+      "happy_case": [
+        {"test_case": "Consume a valid BC message with sub-trans type 2730 and verify it is persisted once with traceable transaction identifiers.", "status": "TODO", "note": ""},
+        {"test_case": "Filter Translog by 2730 and verify all returned records have 2730 and matching date/status criteria.", "status": "TODO", "note": ""},
+        {"test_case": "Verify a valid 2730 transaction remains queryable after consumer restart or retry.", "status": "TODO", "note": ""}
+      ],
+      "unhappy_case": [
+        {"test_case": "Submit a message with an unsupported sub-trans type and verify existing behavior is preserved without misclassifying it as 2730.", "status": "TODO", "note": ""},
+        {"test_case": "Process malformed or incomplete BC payloads and verify controlled error handling, logging, and no partial record.", "status": "TODO", "note": ""},
+        {"test_case": "Verify filtering by 2730 does not return records with similar-looking but different codes.", "status": "TODO", "note": ""}
+      ]
+    },
+    {
+      "feature": "Napas transfer detail preparation and reconciliation data",
+      "requirement_overview": ["Read cps_bc_combine records in the requested half-open hourly window and configured lookback days.", "Classify Payment 2730, Topup 2100, refund 3101/3141 by source subtype and ref_sub_trans_type.", "Write schema-compliant records to napas_transfer_detail_{YYYYMM} and merge STB388/STB933 data for reconciliation."],
+      "requirement_analysis": ["JobConfig.load --> Extract --> Filter --> Transform --> dedupe by source_trans_id --> idempotent upsert", "Filter eligibility depends on allowed escrow, source_trans_id, trans_time, and configured rules; status alone is not a gate.", "Refund classification uses ref_sub_trans_type and swaps debit/credit ZAS IDs.", "funding_end_point source/destination controls CASH_IN/CASH_OUT and upstream/downstream mapping."],
+      "happy_case": [
+        {"test_case": "Process valid Payment 2730 from STB388 and verify trans_type, escrow, bank account, amount, timestamps, direction, and ZAS IDs.", "status": "TODO", "note": ""},
+        {"test_case": "Process valid Topup 2100 from STB933 and verify it is stored with the correct escrow and accounting mapping.", "status": "TODO", "note": ""},
+        {"test_case": "Process refund 3101/3141 with ref subtype 2730 or 2100 and verify the source flow and DR/CR mapping are reversed correctly.", "status": "TODO", "note": ""},
+        {"test_case": "Run overlapping or repeated windows and verify one latest record per source_trans_id with idempotent upsert behavior.", "status": "TODO", "note": ""},
+        {"test_case": "Process a late upstream update and verify missing fields are enriched without changing export-operation fields.", "status": "TODO", "note": ""},
+        {"test_case": "Verify output partition and schema types for both STB388 and STB933 records.", "status": "TODO", "note": ""}
+      ],
+      "unhappy_case": [
+        {"test_case": "Verify records outside the half-open time window are excluded, including exact from and to boundaries.", "status": "TODO", "note": ""},
+        {"test_case": "Verify missing trans_id, trans_time, invalid document, disallowed escrow, and unmatched filter rule are dropped safely.", "status": "TODO", "note": ""},
+        {"test_case": "Verify IBFT 2601/2611 and refund 3102 are not written to Napas transfer detail.", "status": "TODO", "note": ""},
+        {"test_case": "Start the job with empty or inconsistent allow-list/source-destination configuration and verify fail-fast validation.", "status": "TODO", "note": ""},
+        {"test_case": "Provide malformed transformer JSON or missing trans_type and verify startup failure with actionable logs.", "status": "TODO", "note": ""}
+      ]
+    },
+    {
+      "feature": "Export and email transfer information",
+      "requirement_overview": ["Generate separate Payment and Topup detail files with the agreed columns and supported records.", "Calculate gross success, refund, and net amounts per settlement session.", "Run two weekday sessions at 08:00 and 13:00, handle weekend/holiday grouping, and send the email to ACC."],
+      "requirement_analysis": ["Session window --> whitelist records --> split Payment/Topup files --> calculate summary --> render HTML mail --> mark related records UNPOST", "Only SUCCESS records are counted in the transfer summary while refund amounts reduce the corresponding net amount.", "File names, columns, timestamps, fund direction, and bank transaction time must be traceable to source records.", "Missed runs must be backfillable without duplicate export task or email side effects."],
+      "happy_case": [
+        {"test_case": "Run the morning session and verify the selected previous-day settlement window, Payment/Topup files, summary, and email template.", "status": "TODO", "note": ""},
+        {"test_case": "Verify each generated file contains the required columns, correct record grouping, and source-to-file traceability.", "status": "TODO", "note": ""},
+        {"test_case": "Verify gross, refund, and net amounts for Payment and Topup independently and in the email summary.", "status": "TODO", "note": ""},
+        {"test_case": "Verify weekend and holiday sessions use the extended settlement interval and send the correct date/session text.", "status": "TODO", "note": ""},
+        {"test_case": "Verify exported records related to the email are marked Post to ZAS Status UNPOST.", "status": "TODO", "note": ""}
+      ],
+      "unhappy_case": [
+        {"test_case": "Verify failed, pending, unsupported, and out-of-session records are excluded from success totals and files as specified.", "status": "TODO", "note": ""},
+        {"test_case": "Simulate a missed schedule and verify backfill covers the missed session once without duplicate files or email.", "status": "TODO", "note": ""},
+        {"test_case": "Verify export or mail failure is visible in Airflow/recon-api logs and does not falsely mark records as completed.", "status": "TODO", "note": ""},
+        {"test_case": "Verify zero-data and refund-greater-than-gross scenarios produce controlled output and an actionable warning.", "status": "TODO", "note": ""}
+      ]
+    },
+    {
+      "feature": "Bookkeeping and operational reconciliation UI",
+      "requirement_overview": ["Prepare obligation-transfer entries for successful Payment/Topup and refund flows using defined DR/CR ZAS IDs.", "Provide Operational Data filters and Reconciliation entries view for review/post operations.", "Support export and accounting-ticket creation from filtered reconciliation records."],
+      "requirement_analysis": ["BC Success data --> prepare bookkeeping job --> obligation entry --> review --> post/transfer or ticket", "Forward and refund flows use opposite DR/CR ZAS pairs and correct STB920-to-STB388/STB933 destination.", "Operational filters include Bank Transfer, Payout, IB Refund, and Napas IBFT; default status behavior follows the requirement.", "Post action is enabled only for UNPOST/FAIL and must preserve audit status transitions."],
+      "happy_case": [
+        {"test_case": "Verify successful Payment and Topup transactions generate the correct obligation entries and DR/CR ZAS IDs.", "status": "TODO", "note": ""},
+        {"test_case": "Verify refund transactions generate reversed obligation entries with equal debit and credit amounts.", "status": "TODO", "note": ""},
+        {"test_case": "Verify the prepare job runs hourly and picks up records newly changed to Success.", "status": "TODO", "note": ""},
+        {"test_case": "Verify Operational Data filters and Reconciliation entries display correct records, fields, status, and review/post actions.", "status": "TODO", "note": ""},
+        {"test_case": "Export filtered records and create an accounting ticket, verifying payload and traceability to the source entry.", "status": "TODO", "note": ""}
+      ],
+      "unhappy_case": [
+        {"test_case": "Verify non-success or unsupported transactions do not generate bookkeeping entries.", "status": "TODO", "note": ""},
+        {"test_case": "Verify post/transfer is disabled for records not in UNPOST or FAIL and duplicate posting is prevented.", "status": "TODO", "note": ""},
+        {"test_case": "Verify missing accounting identifiers, amount, or source trace fields are rejected and surfaced for operations.", "status": "TODO", "note": ""},
+        {"test_case": "Verify export and ticket creation errors are reported without creating partial or duplicate operational records.", "status": "TODO", "note": ""}
+      ]
+    }
+  ],
+  "entry_criteria": [
+    "Build đã deploy lên Sandbox_QC và các service liên quan đã sẵn sàng.",
+    "Đã seed 4 filter rules, 4 transformer rules, escrow allow-list, source/destination mapping và unique index theo source_trans_id.",
+    "Có test data cho Payment, Topup, refund, IBFT, các status, funding direction, duplicate/late update và các settlement window.",
+    "Có quyền truy cập Yidu/Airflow, MongoDB, Bank Portal, recon-api, email test và công cụ tạo ticket."
+  ],
+  "exit_criteria": [
+    "Tất cả test case trong phạm vi đã chạy và có bằng chứng kết quả.",
+    "Không còn lỗi Critical/Blocker; lỗi còn lại có workaround và được PO/DEV/QA chấp thuận.",
+    "Regression trên ingestion, reconciliation, export/email và ZAS posting đã pass.",
+    "Đã xác nhận end-to-end từ BC data đến detail collection, file/email, bookkeeping và thao tác vận hành trên QC."
+  ],
+  "risks": [
+    {"risk": "Rule/config hoặc escrow mapping sai có thể làm drop hoặc phân loại nhầm giao dịch, gây lệch điều tiền.", "mitigation": "Seed và review config trước test; kiểm tra positive/negative rule, fail-fast và đối chiếu số lượng từng nhánh.", "contingency": "Dừng export/transfer, khoanh vùng bằng source_trans_id và replay sau khi sửa config."},
+    {"risk": "Các phiên cuối tuần/ngày lễ có window đặc biệt và dễ tính sai ngày hoặc số tiền net.", "mitigation": "Chuẩn bị data boundary cho weekday, weekend, holiday và kiểm tra timezone Asia/Ho_Chi_Minh.", "contingency": "Backfill/re-run session có kiểm soát và xác nhận file/email trước khi ACC điều tiền."},
+    {"risk": "Thay đổi export task từ một file sang nhiều file có thể ảnh hưởng workflow hiện tại.", "mitigation": "Chạy regression export/email hiện hữu và kiểm tra retry/idempotency.", "contingency": "Tắt schedule hoặc replay export task lỗi sau khi giữ nguyên dữ liệu nguồn."}
+  ],
+  "assumptions": [
+    {"assumption": "Các mã tài khoản STB920, STB388 và STB933 cùng mapping ZAS trong tài liệu là dữ liệu chuẩn cho QC.", "impact": "Nếu mapping thay đổi, expected result của detail và bookkeeping phải cập nhật."},
+    {"assumption": "File NAPAS thật và thao tác chuyển tiền production không nằm trong môi trường test; QC dùng fixture/mock tương đương.", "impact": "Không thể xác nhận kết nối ngân hàng thực tế trong draft này."}
+  ],
+  "dependencies": [
+    {"dependency": "Banking Core / kafka-connect-fdm", "description": "Cung cấp message và dữ liệu BC với sub-trans type, status, trans time và identifiers.", "tool": "Kafka / BC"},
+    {"dependency": "MongoDB source and reconciliation collections", "description": "cps_bc_combine, escrow_accounts, br_config, br_conditional_config và napas_transfer_detail_{YYYYMM} phải sẵn sàng.", "tool": "MongoDB"},
+    {"dependency": "Yidu/Airflow and recon-api", "description": "Chạy job hourly, export task, tổng hợp số tiền, gửi mail và ghi log trạng thái.", "tool": "Yidu / Airflow / recon-api"},
+    {"dependency": "Bank Portal Web and ZAS posting API", "description": "Cung cấp UI Operational Data/Reconciliation entries và API review/post/tạo ticket.", "tool": "Bank Portal / ZAS"}
+  ]
+}

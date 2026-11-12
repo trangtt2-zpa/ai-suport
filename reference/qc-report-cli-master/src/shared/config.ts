@@ -1,0 +1,11 @@
+export const PLAN_PREFIX = "[PC][Payment Core] - Regression - Sprint ";
+export const SUITE_NAME = "Squad PCP Payment Engine";
+export const DEFAULT_TESTLINK_URL = "https://testlink.zalopay.vn";
+export const DEFAULT_JIRA_URL = "https://jira.zalopay.vn";
+export const DEFAULT_USER_DATA_DIR = "~/.cache/chrome-devtools-mcp/qc-report";
+export const DEFAULT_CHROME_EXECUTABLE =
+  "~/.agent-browser/browsers/chrome-151.0.7922.34/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+export const ACTION_TIMEOUT = 300_000;
+export const REPORT_TIMEOUT = 60_000;
+export const NAVIGATION_TIMEOUT = 300_000;
+export const READY_FOR_TESTING_QC = "Ready For Testing QC";
