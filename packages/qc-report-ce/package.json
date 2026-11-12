@@ -1,0 +1,26 @@
+{
+  "name": "qc-report",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "otp:create": "bun run src/commands/create-otp.ts",
+    "testlink:create-builds": "bun run src/commands/create-testlink-builds.ts",
+    "testlink:create-plan": "bun run src/commands/create-testlink-plan.ts",
+    "testlink:run-qc": "bun run src/commands/run-testlink-qc.ts --environment=QC",
+    "testlink:run-stg": "bun run src/commands/run-testlink-qc.ts --environment=STG",
+    "testlink:run-prd": "bun run src/commands/run-testlink-qc.ts --environment=PRD",
+    "jira:test-fixtures": "bun run src/commands/cleanup-jira-test-fixtures.ts",
+    "build": "rm -rf dist && bun build --target=bun --external playwright src/commands/run-testlink-qc.ts --outfile dist/qc-report",
+    "test": "bun test tests",
+    "test:integration": "RUN_LIVE_INTEGRATION=true bun test integration/report-cli.integration.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "latest"
+  }
+}
