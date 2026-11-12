@@ -21,7 +21,7 @@ Code Python chia thành 3 package; **tên file không đổi**, nên mọi tên 
 | `app.py` (gốc) | Entry point (`app:app`, ~630 dòng): tạo FastAPI app, session middleware, login/logout, `include_router` các router, re-export tên để test dùng `webapp.<name>` |
 | `web_core.py` (gốc) | Jinja `templates`, `render`, `flash`, `require_login`, `NotAuthenticated` |
 | `web_shared.py` (gốc) | Helper và hằng dùng chung giữa nhiều router (`*_TC_CONFIG`, `*_TC_OVERRIDE_FIELDS`, `_grouped_regression_cases`, `_require_test_user_id`, `_test_design_file`, ...) |
-| `routers/` | Một file một nhóm URL: `features` (/features, ~2.000 dòng: tài liệu, test design, regression Run), `data_test`, `overview`, `qc_report`, `test_plan`, `jira`, `kb`, `notes`, `plans` (TestLink), `quality_time_machine`, `tc_requests`, `test_design`, `tools`. Mỗi file có `router = APIRouter()` |
+| `routers/` | Một file một nhóm URL: `features` (trang /features chung: chi tiết, test design, test data, bug, ~550 dòng) cùng các router chạy regression theo module CS Tool `features_outapp`, `features_freeze`, `features_recovery`, `features_user_query`, `features_tpe`, `features_chat`; và `data_test`, `overview`, `qc_report`, `test_plan`, `jira`, `kb`, `notes`, `plans` (TestLink), `quality_time_machine`, `tc_requests`, `test_design`, `tools`. Mỗi file có `router = APIRouter()` |
 | `config/` | Dữ liệu tĩnh: `features.py` (MAIN_FEATURES), `regression_cases.py` (REGRESSION_CASES + hàm dựng bước mẫu), `tc_configs.py`, `test_data_guide.py` |
 | `app_paths.py` (gốc) | `APP_DIR`, `REPO_ROOT` — module nào cần đường dẫn đều import từ đây, **không** dùng `Path(__file__)` |
 | `services/` | `service*.py`, `assistant.py`, `llm.py` — gọi TestLink/Jira/Confluence/gRPC/SQLite, LLM |
@@ -37,7 +37,7 @@ Lệnh chạy web app, chạy test và CI **không đổi**.
 **Quy tắc khi viết test patch handler:** patch tên *ở module nơi hàm được gọi*, không phải `app`. Ví dụ
 `patch.object(feature_routes, "render")` (với `from routers import features as feature_routes`), không phải
 `patch.object(webapp, "render")`. Tên định nghĩa trong `web_shared` mà cả `web_shared` lẫn `routers/features.py` cùng dùng
-(`_require_test_user_id`, `_test_design_file`) phải patch ở **cả hai** module. Patch lệch module khiến handler chạy thật
+(`_require_test_user_id`, `_test_design_file`) phải patch ở module web_shared **và** ở module router đang gọi nó (ví dụ `routers.features_recovery`). Patch lệch module khiến handler chạy thật
 (có thể mở Playwright) — gặp test treo thì kiểm tra đích patch trước.
 
 ## Commands

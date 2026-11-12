@@ -14,7 +14,7 @@ Luồng chất lượng được khuyến nghị:
 |---|---|
 | `app.py` | Entry point: FastAPI app, session, login/logout, include các router |
 | `web_core.py`, `web_shared.py` | Render/login dùng chung; helper và cấu hình dùng chung giữa các router |
-| `routers/` | Route theo nhóm URL (features, data_test, overview, qc_report, test_plan, jira, kb, notes, plans, quality_time_machine, tc_requests, test_design, tools) |
+| `routers/` | Route theo nhóm URL (features + features_outapp/freeze/recovery/user_query/tpe/chat, data_test, overview, qc_report, test_plan, jira, kb, notes, plans, quality_time_machine, tc_requests, test_design, tools) |
 | `config/` | Dữ liệu tĩnh: MAIN_FEATURES, REGRESSION_CASES, TC config, hướng dẫn dữ liệu test |
 | `services/assistant.py` | Tìm context CE trực tiếp từ Confluence |
 | `services/llm.py` | Gọi `claude -p` cho CE Knowledge, Test Design và release pre-mortem |

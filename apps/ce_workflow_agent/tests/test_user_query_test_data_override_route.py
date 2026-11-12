@@ -12,7 +12,6 @@ os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
 import web_shared  # noqa: E402
-from routers import features as feature_routes  # noqa: E402
 
 
 # Route Run giờ ghi lịch sử chạy (_recorded_run) — trỏ sang DB tạm để test không ghi vào
@@ -132,8 +131,7 @@ class SaveResetOverrideRouteTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_reset_route_resets_and_returns_default(self):
         with patch.object(webapp.tdovsvc, "reset_to_default") as reset_to_default, \
-             patch.object(web_shared, "_require_test_user_id", return_value="250505000000976"), \
-             patch.object(feature_routes, "_require_test_user_id", return_value="250505000000976"):
+             patch.object(web_shared, "_require_test_user_id", return_value="250505000000976"):
             response = await webapp.test_data_override_reset(
                 "user-query", tc_id="TC-02", field_key="search_value", user="qe",
             )

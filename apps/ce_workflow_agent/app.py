@@ -238,21 +238,12 @@ from routers.features import (
     REGRESSION_BUG_EPIC,
     regression_report_bug,
     regression_bug_status,
-    FREEZE_UNFREEZE_TC_CONFIG,
-    FREEZE_BULK_TC_CONFIG,
-    FREEZE_FILTER_TC_CONFIG,
-    MONEY_RECOVERY_BULK_TC_CONFIG,
-    MONEY_RECOVERY_FILTER_TC_CONFIG,
     _resolve_override_values,
-    TPE_EXPORT_TC_CONFIG,
     _STALENESS_CACHE_TTL,
     _staleness_cache,
     _doc_last_modified,
     _check_staleness,
-    EKYC_TC_RUNNERS,
-    _run_ekyc_case,
     _checks_to_result,
-    outapp_list_regression_run,
     _split_regression_checklist,
     _distinct_regression_groups,
     _build_test_data_override_rows,
@@ -265,6 +256,12 @@ from routers.features import (
     feature_verify_test_data_pack,
     test_data_override_save,
     test_data_override_reset,
+    _run_test_design_case,
+    _legacy_run_summary,
+    _recorded_run,
+)
+from routers.features_outapp import (
+    outapp_list_regression_run,
     OUTAPP_STATUS_PENDING,
     OUTAPP_STATUS_DONE,
     _OUTAPP_TICKET_USERS_FILE,
@@ -293,9 +290,21 @@ from routers.features import (
     _outapp_approve_steps,
     outapp_regression_check_and_approve,
     _outapp_regression_check_and_approve_impl,
-    _run_test_design_case,
+)
+from routers.features_freeze import (
+    FREEZE_UNFREEZE_TC_CONFIG,
+    FREEZE_BULK_TC_CONFIG,
+    FREEZE_FILTER_TC_CONFIG,
     freeze_balance_regression_run,
+)
+from routers.features_recovery import (
+    MONEY_RECOVERY_BULK_TC_CONFIG,
+    MONEY_RECOVERY_FILTER_TC_CONFIG,
     money_recovery_regression_run,
+)
+from routers.features_user_query import (
+    EKYC_TC_RUNNERS,
+    _run_ekyc_case,
     USER_QUERY_LOCK_DESCRIPTION,
     USER_QUERY_UNLOCK_DESCRIPTION,
     USER_QUERY_MMF_RESTORE_REASON,
@@ -308,10 +317,11 @@ from routers.features import (
     _kyc_face_verify_step,
     _USER_QUERY_LOOKUP_STEP_TCS,
     _user_query_lookup_steps,
-    _legacy_run_summary,
-    _recorded_run,
     user_query_regression_run,
     _user_query_run_impl,
+)
+from routers.features_tpe import (
+    TPE_EXPORT_TC_CONFIG,
     _tpe_find_cell,
     _TPE_MATCH_COLUMN,
     _tpe_match_check,
@@ -320,13 +330,21 @@ from routers.features import (
     _tpe_reftransid_detail_steps,
     _tpe_excel_export_steps,
     _tpe_pdf_export_steps,
+    tpe_transaction_regression_run,
+    _tpe_run_impl,
+)
+from routers.features_chat import (
     submit_ticket_regression_run,
     livechat_regression_run,
     chatbot_regression_run,
     _chatbot_run_impl,
-    tpe_transaction_regression_run,
-    _tpe_run_impl,
 )
+from routers.features_outapp import router as features_outapp_router
+from routers.features_freeze import router as features_freeze_router
+from routers.features_recovery import router as features_recovery_router
+from routers.features_user_query import router as features_user_query_router
+from routers.features_tpe import router as features_tpe_router
+from routers.features_chat import router as features_chat_router
 from routers.data_test import (
     data_test_page,
     DATA_TEST_DEFAULT_PIN,
@@ -393,6 +411,12 @@ async def auth_exception_handler(request: Request, exc: NotAuthenticated):
 
 
 app.include_router(features_router)
+app.include_router(features_outapp_router)
+app.include_router(features_freeze_router)
+app.include_router(features_recovery_router)
+app.include_router(features_user_query_router)
+app.include_router(features_tpe_router)
+app.include_router(features_chat_router)
 app.include_router(data_test_router)
 app.include_router(overview_router)
 app.include_router(qc_report_router)
