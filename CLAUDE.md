@@ -18,10 +18,11 @@ Code Python chia thành 3 package; **tên file không đổi**, nên mọi tên 
 
 | Thư mục | Chứa |
 |---|---|
-| `app.py` (gốc) | FastAPI app, login, các route `/features`, `/data-test`, `/overview`, `/qc-report`, `/test-plan` + helper chạy regression (entry point, giữ nguyên `app:app`); `include_router` các router bên dưới |
-| `web_core.py` (gốc) | Phần dùng chung: Jinja `templates`, `render`, `flash`, `require_login`, helper dùng chung giữa router |
-| `routers/` | Một file một nhóm URL: `jira`, `kb`, `notes`, `plans` (TestLink), `quality_time_machine`, `tc_requests`, `test_design`, `tools` (locator canary). Mỗi file có `router = APIRouter()` |
-| `config/` | Dữ liệu tĩnh tách khỏi app.py: `features.py` (MAIN_FEATURES), `regression_cases.py` (REGRESSION_CASES + hàm dựng bước mẫu), `tc_configs.py` (OUTAPP/MONEY_RECOVERY TC config), `test_data_guide.py` |
+| `app.py` (gốc) | Entry point (`app:app`, ~630 dòng): tạo FastAPI app, session middleware, login/logout, `include_router` các router, re-export tên để test dùng `webapp.<name>` |
+| `web_core.py` (gốc) | Jinja `templates`, `render`, `flash`, `require_login`, `NotAuthenticated` |
+| `web_shared.py` (gốc) | Helper và hằng dùng chung giữa nhiều router (`*_TC_CONFIG`, `*_TC_OVERRIDE_FIELDS`, `_grouped_regression_cases`, `_require_test_user_id`, `_test_design_file`, ...) |
+| `routers/` | Một file một nhóm URL: `features` (/features, ~2.000 dòng: tài liệu, test design, regression Run), `data_test`, `overview`, `qc_report`, `test_plan`, `jira`, `kb`, `notes`, `plans` (TestLink), `quality_time_machine`, `tc_requests`, `test_design`, `tools`. Mỗi file có `router = APIRouter()` |
+| `config/` | Dữ liệu tĩnh: `features.py` (MAIN_FEATURES), `regression_cases.py` (REGRESSION_CASES + hàm dựng bước mẫu), `tc_configs.py`, `test_data_guide.py` |
 | `app_paths.py` (gốc) | `APP_DIR`, `REPO_ROOT` — module nào cần đường dẫn đều import từ đây, **không** dùng `Path(__file__)` |
 | `services/` | `service*.py`, `assistant.py`, `llm.py` — gọi TestLink/Jira/Confluence/gRPC/SQLite, LLM |
 | `automation/` | `browser_*.py` (Playwright), `regression_*.py`, `*_fixture.py`, `*_form.py`, `test_fixture.py` (thư viện, không phải test) |
@@ -29,9 +30,15 @@ Code Python chia thành 3 package; **tên file không đổi**, nên mọi tên 
 | `templates/`, `static/`, `docs/`, `proto/`, `grpc_stubs/`, `https/` | giữ nguyên chỗ cũ |
 
 Import dùng dạng `from services import service_jira as jsvc` / `from automation import browser_outapp`
-(test vẫn `import app as webapp` rồi patch qua alias). Dữ liệu chạy (`.data/`, `.playwright_*_state.json`,
+(test vẫn `import app as webapp` rồi patch qua alias của module service). Dữ liệu chạy (`.data/`, `.playwright_*_state.json`,
 `_debug_*`) vẫn nằm ở `apps/ce_workflow_agent/` vì `APP_DIR` trỏ về thư mục chứa `app.py`.
 Lệnh chạy web app, chạy test và CI **không đổi**.
+
+**Quy tắc khi viết test patch handler:** patch tên *ở module nơi hàm được gọi*, không phải `app`. Ví dụ
+`patch.object(feature_routes, "render")` (với `from routers import features as feature_routes`), không phải
+`patch.object(webapp, "render")`. Tên định nghĩa trong `web_shared` mà cả `web_shared` lẫn `routers/features.py` cùng dùng
+(`_require_test_user_id`, `_test_design_file`) phải patch ở **cả hai** module. Patch lệch module khiến handler chạy thật
+(có thể mở Playwright) — gặp test treo thì kiểm tra đích patch trước.
 
 ## Commands
 

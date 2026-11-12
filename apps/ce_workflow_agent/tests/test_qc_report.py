@@ -12,6 +12,7 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+from routers import qc_report as qc_report_routes  # noqa: E402
 from services import service_qc_report as qcsvc  # noqa: E402
 
 
@@ -66,7 +67,7 @@ class QcReportRouteTest(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(webapp.qcreportsvc, "preview", return_value=preflight) as preview,
             patch.object(webapp.qcreportsvc, "configuration_status", return_value={"ready": False, "missing": []}),
-            patch.object(webapp, "render", side_effect=lambda request, name, **ctx: {"name": name, **ctx}),
+            patch.object(qc_report_routes, "render", side_effect=lambda request, name, **ctx: {"name": name, **ctx}),
         ):
             response = await webapp.qc_report_preview(
                 request, ticket="pc-1", environment="qc", sprint="", test_case_ids="", user="qe",
@@ -80,7 +81,7 @@ class QcReportRouteTest(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(webapp.qcreportsvc, "execute") as execute,
             patch.object(webapp.qcreportsvc, "configuration_status", return_value={"ready": False, "missing": []}),
-            patch.object(webapp, "render", side_effect=lambda request, name, **ctx: {"name": name, **ctx}),
+            patch.object(qc_report_routes, "render", side_effect=lambda request, name, **ctx: {"name": name, **ctx}),
         ):
             response = await webapp.qc_report_run(
                 request, ticket="PC-1", environment="QC", sprint="", test_case_ids="",

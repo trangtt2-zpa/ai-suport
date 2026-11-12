@@ -455,6 +455,7 @@ def summary_text(ctx):
 import json  # noqa: E402
 
 import app as webapp  # noqa: E402
+import web_shared  # noqa: E402
 
 
 async def _noop(ctx):
@@ -495,7 +496,7 @@ class FreezeRegressionWiringTest(unittest.TestCase):
              patch.object(webapp.tdovsvc, "list_overrides", return_value={}), \
              patch.object(webapp.tdsvc, "approved_testcases",
                           patches.get("approved", tdsvc.approved_testcases)), \
-             patch.object(webapp, "_test_design_file",
+             patch.object(web_shared, "_test_design_file",
                           patches.get("td_file", webapp._test_design_file)):
             return [c["id"] for c in webapp._grouped_regression_cases("freeze-balance")]
 

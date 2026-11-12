@@ -11,6 +11,7 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+from routers import features as feature_routes  # noqa: E402
 from services import service_docs as docsvc  # noqa: E402
 
 
@@ -52,8 +53,8 @@ class FeatureDetailTestDesignTabTest(unittest.IsolatedAsyncioTestCase):
             captured.update(ctx)
             return ctx
 
-        with patch.object(webapp, "render", side_effect=fake_render), \
-             patch.object(webapp, "_check_staleness", return_value=None):
+        with patch.object(feature_routes, "render", side_effect=fake_render), \
+             patch.object(feature_routes, "_check_staleness", return_value=None):
             await webapp.feature_detail(_Req(tab), slug, user="qe")
         return captured
 

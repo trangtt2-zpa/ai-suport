@@ -14,6 +14,8 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+import web_shared  # noqa: E402
+from routers import features as feature_routes  # noqa: E402
 from automation import regression_recovery as rr  # noqa: E402
 from services import service_test_design as tdsvc  # noqa: E402
 from automation import recovery_form as rf  # noqa: E402
@@ -92,7 +94,8 @@ class RecoveryRouteTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict(rr.HANDLERS, {"TC-MR-001": AsyncMock()}, clear=True), \
              patch.object(webapp.rrsvc, "run_case", AsyncMock(return_value=result)) as run, \
              patch.object(webapp.runsvc, "record") as record, \
-             patch.object(webapp, "_require_test_user_id", side_effect=AssertionError("không được gọi")):
+             patch.object(web_shared, "_require_test_user_id", side_effect=AssertionError("không được gọi")), \
+             patch.object(feature_routes, "_require_test_user_id", side_effect=AssertionError("không được gọi")):
             out = await webapp.money_recovery_regression_run("TC-MR-001", user="qc")
         run.assert_awaited_once_with("TC-MR-001")
         record.assert_called_once()

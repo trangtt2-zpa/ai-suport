@@ -11,6 +11,7 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+from routers import overview as overview_routes  # noqa: E402
 from services import service_overview as ovsvc  # noqa: E402
 from services import service_regression_runs as runsvc  # noqa: E402
 
@@ -66,7 +67,7 @@ class OverviewPageTest(unittest.TestCase):
 
         class Req:
             session = {}
-        with patch.object(webapp, "render", side_effect=fake_render):
+        with patch.object(overview_routes, "render", side_effect=fake_render):
             webapp.overview(Req(), user="qe")
         return captured
 

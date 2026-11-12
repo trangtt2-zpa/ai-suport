@@ -11,6 +11,7 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+from routers import data_test as data_test_routes  # noqa: E402
 
 
 class DataTestDefaultValuesTest(unittest.TestCase):
@@ -50,7 +51,7 @@ class DataTestPagePrefillTest(unittest.TestCase):
         def fake_render(request, template, **ctx):
             captured.update(ctx)
             return ctx
-        with patch.object(webapp, "render", side_effect=fake_render):
+        with patch.object(data_test_routes, "render", side_effect=fake_render):
             webapp._render_data_test_page(_RequestStub())
         self.assertRegex(captured["default_phone"], r"^84\d{9}$")
         self.assertRegex(captured["default_identity"], r"^\d{12}$")

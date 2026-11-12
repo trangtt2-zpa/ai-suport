@@ -11,6 +11,7 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+from routers import test_plan as test_plan_routes  # noqa: E402
 from services import service_confluence as csvc  # noqa: E402
 from services import service_jira as jsvc  # noqa: E402
 from services import service_test_plan as testplansvc  # noqa: E402
@@ -170,7 +171,7 @@ class TestPlanRouteTest(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(webapp.testplansvc, "generate_test_plan", return_value=plan),
             patch.object(webapp.testplansvc, "content_to_markdown", return_value="# Plan"),
-            patch.object(webapp, "render", side_effect=lambda request, name, **ctx: {"name": name, **ctx}),
+            patch.object(test_plan_routes, "render", side_effect=lambda request, name, **ctx: {"name": name, **ctx}),
         ):
             response = await webapp.test_plan_generate(
                 request,
