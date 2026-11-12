@@ -7,6 +7,7 @@ Nguồn thật của skill nằm ở `~/.claude/skills/<tên>/` (nơi Claude Cod
 | Skill | Dùng để |
 |---|---|
 | `ce-ticket-test-flow` | Luồng test trọn vẹn cho 1 ticket PCPOP: chuẩn bị, checklist, comment round, bug, verify, pass |
+| `ce-ticket-report` | Sau khi test pass: execute case có sẵn trong plan là Passed trên build QC của TestLink, đặt SBQC Status, báo kết quả |
 | `testaz-fast-work` | Làm việc với TestAZ tiết kiệm token (đối chiếu, đổi tên, gắn run profile hàng loạt) |
 | `ce-knowledge-base` | Tra cứu kiến thức domain CE (KB cục bộ rồi Confluence/Jira) |
 | `jira-ce` | Tạo/sửa/tìm/chuyển trạng thái ticket Jira của CE |
@@ -30,7 +31,7 @@ từ thư mục gốc của repo này.
 
 ```bash
 cd ~/.claude/skills
-for n in ce-ticket-test-flow testaz-fast-work automating-antd-apps release-readiness prompt-master \
+for n in ce-ticket-test-flow ce-ticket-report testaz-fast-work automating-antd-apps release-readiness prompt-master \
          ce-knowledge-base jira-ce testlink-ce confluence-ce; do
   rm -f <repo>/skills-export/$n.skill
   zip -q -r -X <repo>/skills-export/$n.skill "$n" -x "*.DS_Store" -x "*/__pycache__/*"
