@@ -18,7 +18,10 @@ Code Python chia thành 3 package; **tên file không đổi**, nên mọi tên 
 
 | Thư mục | Chứa |
 |---|---|
-| `app.py` (gốc) | FastAPI app + route (entry point, giữ nguyên `app:app`) |
+| `app.py` (gốc) | FastAPI app, login, các route `/features`, `/data-test`, `/overview`, `/qc-report`, `/test-plan` + helper chạy regression (entry point, giữ nguyên `app:app`); `include_router` các router bên dưới |
+| `web_core.py` (gốc) | Phần dùng chung: Jinja `templates`, `render`, `flash`, `require_login`, helper dùng chung giữa router |
+| `routers/` | Một file một nhóm URL: `jira`, `kb`, `notes`, `plans` (TestLink), `quality_time_machine`, `tc_requests`, `test_design`, `tools` (locator canary). Mỗi file có `router = APIRouter()` |
+| `config/` | Dữ liệu tĩnh tách khỏi app.py: `features.py` (MAIN_FEATURES), `regression_cases.py` (REGRESSION_CASES + hàm dựng bước mẫu), `tc_configs.py` (OUTAPP/MONEY_RECOVERY TC config), `test_data_guide.py` |
 | `app_paths.py` (gốc) | `APP_DIR`, `REPO_ROOT` — module nào cần đường dẫn đều import từ đây, **không** dùng `Path(__file__)` |
 | `services/` | `service*.py`, `assistant.py`, `llm.py` — gọi TestLink/Jira/Confluence/gRPC/SQLite, LLM |
 | `automation/` | `browser_*.py` (Playwright), `regression_*.py`, `*_fixture.py`, `*_form.py`, `test_fixture.py` (thư viện, không phải test) |

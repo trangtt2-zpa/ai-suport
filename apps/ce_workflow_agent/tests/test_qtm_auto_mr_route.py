@@ -11,6 +11,7 @@ os.environ.setdefault("WEB_PASSWORD", "test-password")
 os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 
 import app as webapp  # noqa: E402
+from routers import quality_time_machine as qtm_routes  # noqa: E402
 
 
 class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
@@ -129,7 +130,7 @@ class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
             patch.object(webapp.qtmsvc, "get_feedback", return_value=None),
             patch.object(webapp.qtmsvc, "learning_metrics", return_value={}),
             patch.object(
-                webapp,
+                qtm_routes,
                 "render",
                 side_effect=lambda _request, _name, **context: context,
             ),
@@ -172,7 +173,7 @@ class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
             patch.object(webapp.qtmsvc, "get_feedback", return_value=None),
             patch.object(webapp.qtmsvc, "learning_metrics", return_value={}),
             patch.object(
-                webapp,
+                qtm_routes,
                 "render",
                 side_effect=lambda _request, _name, **context: context,
             ),
@@ -210,7 +211,7 @@ class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
             patch.object(webapp.qtmsvc, "get_feedback", return_value=None),
             patch.object(webapp.qtmsvc, "learning_metrics", return_value={}),
             patch.object(
-                webapp,
+                qtm_routes,
                 "render",
                 side_effect=lambda _request, _name, **context: context,
             ),

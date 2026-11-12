@@ -12,7 +12,8 @@ Luồng chất lượng được khuyến nghị:
 
 | File/thư mục | Trách nhiệm |
 |---|---|
-| `app.py` | FastAPI app, login/session, route và cấu hình Main Features/regression cases |
+| `app.py` | FastAPI app, login/session, route /features, /data-test, /overview, /qc-report, /test-plan; include các router |
+| `web_core.py`, `routers/`, `config/` | Phần dùng chung (render, require_login), router theo nhóm URL, dữ liệu cấu hình tĩnh (REGRESSION_CASES, MAIN_FEATURES...) |
 | `services/assistant.py` | Tìm context CE trực tiếp từ Confluence |
 | `services/llm.py` | Gọi `claude -p` cho CE Knowledge, Test Design và release pre-mortem |
 | `services/service.py` | Service TestLink XML-RPC |
