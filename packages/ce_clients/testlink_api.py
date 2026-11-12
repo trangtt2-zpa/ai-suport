@@ -163,6 +163,82 @@ def cmd_create_case(args):
     })))
 
 
+# ── B2. Tạo case có kiểm tra trùng tên (dùng cho skill ce-ticket-report) ──────
+
+def _as_list(result):
+    """Chuẩn hoá kết quả TestLink về list[dict]: '' (rỗng) / dict phẳng 1 phần tử / dict keyed theo id."""
+    if isinstance(result, dict):
+        if result and all(isinstance(v, dict) for v in result.values()):
+            return list(result.values())
+        return [result] if "id" in result else []
+    if isinstance(result, list):
+        return [x for x in result if isinstance(x, dict)]
+    return []
+
+
+def _norm_name(name):
+    return " ".join((name or "").split()).casefold()
+
+
+def find_case_by_name(cases, name):
+    """Tìm case cùng tên (bỏ khác biệt hoa/thường và khoảng trắng thừa) trong danh sách case của 1 suite."""
+    target = _norm_name(name)
+    for tc in cases:
+        if _norm_name(tc.get("name") or tc.get("tcase_name")) == target:
+            return tc
+    return None
+
+
+def cmd_ensure_case(args):
+    """Dùng lại case cùng tên trong suite nếu có; chưa có thì tạo (kèm step). Rồi bảo đảm case thuộc plan.
+
+    --dry: chỉ đọc — báo sẽ dùng lại hay tạo mới và có cần thêm vào plan không, không ghi gì.
+    """
+    c = client()
+    suite_cases = _as_list(guard(c.tl.getTestCasesForTestSuite({
+        **DEV_KEY, "testsuiteid": args.suite_id, "deep": False, "details": "simple"})))
+    found = find_case_by_name(suite_cases, args.name)
+    created = False
+    tc_id = str(found.get("id")) if found else None
+    if not found and not args.dry:
+        author = args.author or TESTLINK_DEFAULT_AUTHOR
+        if not author:
+            err("Thiếu author login TestLink hợp lệ — truyền --author hoặc cấu hình TESTLINK_DEFAULT_AUTHOR trong .env.")
+        res = _as_list(guard(c.tl.createTestCase({
+            **DEV_KEY, "testsuiteid": args.suite_id, "testprojectid": args.project_id,
+            "testcasename": args.name, "authorlogin": author, "summary": args.summary or "",
+            "steps": json.loads(args.steps) if args.steps else [],
+            "preconditions": args.preconditions or "", "importance": 2, "executiontype": 1,
+            "order": 0, "checkduplicatedname": 1, "actiononduplicatedname": "block"})))
+        tc_id = str(res[0].get("id")) if res else None
+        if not tc_id:
+            err("Tạo test case không trả về id.")
+        created = True
+    out = {"action": "reuse" if found else ("create" if args.dry else "created"), "testcase_id": tc_id,
+           "name": args.name, "external_id": None, "in_plan": None, "added_to_plan": False}
+    if tc_id:
+        detail = c.tl.getTestCase({**DEV_KEY, "testcaseid": tc_id})
+        if isinstance(detail, list):
+            detail = detail[0] if detail else {}
+        if isinstance(detail, dict):
+            out["external_id"] = detail.get("full_tc_external_id") or None
+            version = int(detail.get("version", 1))
+        else:
+            version = 1
+        if args.plan_id:
+            plan_cases = guard(c.tl.getTestCasesForTestPlan({**DEV_KEY, "testplanid": args.plan_id}))
+            plan_ids = {str(k) for k in plan_cases} if isinstance(plan_cases, dict) else set()
+            out["in_plan"] = tc_id in plan_ids
+            if not out["in_plan"] and not args.dry:
+                guard(c.tl.addTestCaseToTestPlan({**DEV_KEY, "testprojectid": args.project_id,
+                    "testplanid": args.plan_id, "testcaseid": tc_id, "version": version}))
+                out["in_plan"] = True
+                out["added_to_plan"] = True
+    out["created"] = created
+    ok(out)
+
+
+
 def cmd_update_case(args):
     params = {**DEV_KEY, "testcaseid": args.case_id}
     if args.name:
@@ -452,6 +528,17 @@ def main():
     sp.add_argument("--execution-type", default=1, help="1=manual 2=automated")
     sp.add_argument("--author", default=None)
 
+    sp = sub.add_parser("ensure-case", help="Dùng lại case cùng tên trong suite, chưa có thì tạo; rồi đảm bảo case thuộc plan")
+    sp.add_argument("--suite-id", required=True)
+    sp.add_argument("--project-id", required=True)
+    sp.add_argument("--plan-id", default=None, help="Nếu có: thêm case vào plan khi chưa thuộc plan")
+    sp.add_argument("--name", required=True)
+    sp.add_argument("--summary", default="")
+    sp.add_argument("--steps", default=None, help='JSON: [{"step_number":1,"actions":"...","expected_results":"...","execution_type":1}]')
+    sp.add_argument("--preconditions", default="")
+    sp.add_argument("--author", default=None)
+    sp.add_argument("--dry", action="store_true", help="Chỉ đọc: báo sẽ dùng lại hay tạo mới, không ghi")
+
     sp = sub.add_parser("update-case")
     sp.add_argument("--case-id", required=True)
     sp.add_argument("--name", default=None)
@@ -530,6 +617,7 @@ def main():
         "list-cases": cmd_list_cases,
         "get-case": cmd_get_case,
         "create-case": cmd_create_case,
+        "ensure-case": cmd_ensure_case,
         "update-case": cmd_update_case,
         "add-cases": cmd_add_cases,
         "remove-cases": cmd_remove_cases,
