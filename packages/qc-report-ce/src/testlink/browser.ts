@@ -157,6 +157,7 @@ export async function createOrReuseBuild(
   baseUrl: string,
   planId: string,
   title: string,
+  options: { allowCreate?: boolean } = {},
 ): Promise<"created" | "already-exists"> {
   const buildViewUrl = `${baseUrl}/lib/plan/buildView.php?tplan_id=${planId}`;
   await page.goto(buildViewUrl, {
@@ -169,6 +170,12 @@ export async function createOrReuseBuild(
   );
   if ((await buildFrame.getByText(title, { exact: true }).count()) > 0) {
     return "already-exists";
+  }
+  // Bản CE: build do ce-ticket-test-flow (giai đoạn 0.4) tạo; báo cáo chỉ dùng lại, không tạo thêm.
+  if (options.allowCreate === false) {
+    throw new Error(
+      `Build "${title}" does not exist on plan ${planId}. Create it first (ce-ticket-test-flow phase 0.4); this workflow only reuses builds.`,
+    );
   }
 
   await buildFrame

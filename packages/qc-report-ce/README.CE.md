@@ -12,6 +12,7 @@ phiên bản gốc 0.1.0) rồi chỉnh cho ticket PCPOP. **Luồng giữ nguyê
 | Tên plan (`src/shared/config.ts`) | `[PC][Payment Core] - Regression - Sprint …` | `[OPF][UO] - Regression - Sprint …` |
 | Vị trí test case mới | suite `Squad PCP Payment Engine > TC-<năm>` | `--suite="A > B"` — đường dẫn suite dưới `Zalopay 2025 > 63 ES Product - Customer Experience` (CE chia suite theo tính năng) |
 | Tên build | `<KEY> QC R`, `STG R`, `PRD R` | `<KEY> QC F`, `STG R`, `PRD F` (khớp 3 build skill `ce-ticket-test-flow` tạo ở giai đoạn 0) |
+| Tạo build | tự tạo nếu thiếu | **không tạo** — báo lỗi nếu thiếu build (plan cũng chỉ chọn, không tạo) |
 | `--test-case=TEST-xxx` | chỉ STG/PRD | **cả QC**: execute thêm các case có sẵn bên cạnh case tạo từ summary |
 | Step của test case mới | không có | tạo case trước bằng `packages/ce_clients/testlink_api.py create-case --steps …` (skill `ce-ticket-report` làm), CLI tìm thấy trong cây suite và dùng lại |
 

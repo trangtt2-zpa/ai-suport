@@ -165,7 +165,7 @@ export async function runTestLinkQc(
     }
 
     const build = await runStep(`Create or reuse build ${buildTitle}`, () =>
-      createOrReuseBuild(page, baseUrl, planId, buildTitle),
+      createOrReuseBuild(page, baseUrl, planId, buildTitle, { allowCreate: false }),
     );
     let repository: {
       status: "created" | "already-exists" | "reused-from-qc";
