@@ -10,12 +10,19 @@
 | # | Câu hỏi | Vì sao cần | Hỏi ai | Trạng thái / trả lời (ngày) |
 |---|---|---|---|---|
 
-## 3. Thiết kế checklist
-(Feature / Regression, lý do chọn, loại test khác nếu có)
+## 3. Checklist / testcase (bảng trạng thái)
+Trạng thái: ⬜ chưa chạy · ✅ PASS · ❌ FAIL · ⏸ cần kiểm tay / bị chặn. Cập nhật cột Trạng thái sau mỗi round, không xoá dòng.
+
+| ID | Nhóm | Case (thao tác → kết quả mong đợi) | Trạng thái | Round cuối | Bug / ghi chú |
+|---|---|---|---|---|---|
+| F1 | Feature | | ⬜ | | |
+| R1 | Regression | | ⬜ | | |
+
+Lý do chọn case / loại test khác: (ghi ngắn)
 
 ## 4. Thực thi — nhật ký các round
 ### Round N (ngày) — PASSED/FAILED
-(dữ liệu dùng, kết quả từng mục, bug link, ⏸ cần kiểm tay)
+Tóm tắt: Feature x/y PASS, Regression x/y PASS. Dữ liệu dùng, bug link, ⏸ cần kiểm tay.\n\n| ID | Kết quả round này | Bằng chứng |\n|---|---|---|
 
 ## 5. Quyết định & blocker
 (ngày — nội dung — ai quyết)
