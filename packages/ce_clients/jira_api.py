@@ -70,10 +70,13 @@ def get_issue(key, fields=None, expand=None):
     return _call("GET", f"/rest/api/2/issue/{key}", params=params or None)
 
 
-def search(jql, max_results=50, fields=None, start_at=0):
+def search(jql, max_results=50, fields=None, start_at=0, validate_query=True):
     params = {"jql": jql, "maxResults": max_results, "startAt": start_at}
     if fields:
         params["fields"] = fields
+    if not validate_query:
+        # Key không tồn tại (bị xoá) chỉ thành cảnh báo thay vì lỗi 400 cho cả câu JQL.
+        params["validateQuery"] = "false"
     return _call("GET", "/rest/api/2/search", params=params)
 
 

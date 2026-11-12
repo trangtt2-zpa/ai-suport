@@ -34,19 +34,23 @@ class ConfluenceError(Exception):
     pass
 
 
-def _call(path, params=None):
+def _call(path, params=None, method="GET", body=None, timeout=20):
     url = f"{CONFLUENCE_URL}{path}"
     if params:
         url += "?" + urllib.parse.urlencode(params)
+    data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(
         url,
+        data=data,
+        method=method,
         headers={
             "Authorization": f"Bearer {CONFLUENCE_API_TOKEN}",
             "Accept": "application/json",
+            "Content-Type": "application/json",
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
@@ -81,6 +85,23 @@ def search_pages(text_query, limit=5, spaces=("PD", "DOCS")):
 
 def get_page(page_id, expand="body.storage,space"):
     return _call(f"/rest/api/content/{page_id}", params={"expand": expand})
+
+
+def create_page(space_key, title, storage_value, status="draft"):
+    payload = {
+        "type": "page",
+        "title": title,
+        "space": {"key": space_key},
+        "body": {
+            "storage": {
+                "value": storage_value,
+                "representation": "storage",
+            }
+        },
+    }
+    if status:
+        payload["status"] = status
+    return _call("/rest/api/content", method="POST", body=payload, timeout=30)
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────

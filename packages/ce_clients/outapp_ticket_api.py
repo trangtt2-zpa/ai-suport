@@ -141,8 +141,8 @@ def main():
     sp = sub.add_parser("create-ticket")
     sp.add_argument("--user-id", required=True)
     sp.add_argument("--request-type", required=True,
-                     help="RESET_PIN, PHONE_RECYCLING, ACCOUNT_REGISTER, LIQUIDATE_BALANCE, "
-                          "CLOSE_ACCOUNT, TRUST_CARD, IDENTITY_VERIFICATION")
+                     help="RESET_PIN, PHONE_RECYCLING, UNLOCK_ACCOUNT, LIQUIDATE_BALANCE, "
+                          "CLOSE_ACCOUNT, TRUST_CARD, VERIFY_IDENTITY")
     sp.add_argument("--notes", default="")
 
     sp = sub.add_parser("get-detail")

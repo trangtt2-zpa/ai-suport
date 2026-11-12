@@ -26,6 +26,10 @@ load_env()
 
 TESTLINK_URL = os.getenv("TESTLINK_URL", "https://testlink.zalopay.vn")
 TESTLINK_API_KEY = os.getenv("TESTLINK_API_KEY", "")
+# "api" từng là giá trị mặc định ở đây nhưng KHÔNG phải user TestLink có thật — mọi lệnh tạo/sửa
+# test case dùng mặc định này đều lỗi "[10000] Cannot Find User Login provided (api)". Phải cấu
+# hình đúng 1 login TestLink thật qua biến này.
+TESTLINK_DEFAULT_AUTHOR = os.getenv("TESTLINK_DEFAULT_AUTHOR", "")
 API_ENDPOINT = f"{TESTLINK_URL.rstrip('/')}/lib/api/xmlrpc/v1/xmlrpc.php"
 DEV_KEY = {"devKey": TESTLINK_API_KEY}
 
@@ -137,13 +141,17 @@ def cmd_get_case(args):
 # ── B. Tạo / Cập nhật Test Case ──────────────────────────────────────────────
 
 def cmd_create_case(args):
+    author = args.author or TESTLINK_DEFAULT_AUTHOR
+    if not author:
+        err("Thiếu author login TestLink hợp lệ — truyền --author hoặc cấu hình "
+            "TESTLINK_DEFAULT_AUTHOR trong .env.")
     steps = json.loads(args.steps) if args.steps else []
     ok(guard(client().tl.createTestCase({
         **DEV_KEY,
         "testsuiteid": args.suite_id,
         "testprojectid": args.project_id,
         "testcasename": args.name,
-        "authorlogin": args.author or "api",
+        "authorlogin": author,
         "summary": args.summary or "",
         "steps": steps,
         "preconditions": args.preconditions or "",
@@ -442,7 +450,7 @@ def main():
     sp.add_argument("--preconditions", default="")
     sp.add_argument("--importance", default=2)
     sp.add_argument("--execution-type", default=1, help="1=manual 2=automated")
-    sp.add_argument("--author", default="api")
+    sp.add_argument("--author", default=None)
 
     sp = sub.add_parser("update-case")
     sp.add_argument("--case-id", required=True)

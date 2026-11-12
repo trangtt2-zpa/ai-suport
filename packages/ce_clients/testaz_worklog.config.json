@@ -1,0 +1,48 @@
+{
+  "_doc": "Cấu hình testaz_worklog.py. task_map = story → taskNumber của task TestAZ đã có sẵn tên tự do (story không có trong map → task 'PCPOP-xxxxx + summary', tự tạo nếu thiếu). node_id = node TestAZ của workstream User Operation (BẮT BUỘC điền trước khi --run). rules: issue KHÔNG link story/task (Bug mồ côi) — 'key' (mã issue) hoặc 'match' (regex summary, không phân biệt hoa thường) -> story. git: '<hash> <commit message>' -> story; không khớp -> automationTask. releaseTask: gom story có phần chia < 30 phút (không phải viết automation).",
+  "jira_project": "PCPOP",
+  "workstream": "User Operation",
+  "daily_minutes": 420,
+  "node_id": "6a41e3beebd0ad7b7ae6ce51",
+  "git_authors": [
+    "trangtt2",
+    "Trang Trang"
+  ],
+  "regression_status_regex": "staging|production|done|live|closed|resolved",
+  "task_map": {
+    "PCPOP-154255": 481,
+    "PCPOP-156203": 112
+  },
+  "rules": [
+    {
+      "key": "PCPOP-156203",
+      "story": "PCPOP-156203",
+      "summary": "[Security] Fix broken access control & stored XSS in CS Internal tool"
+    },
+    {
+      "key": "PCPOP-164315",
+      "story": "PCPOP-164315",
+      "summary": "[Logout] Logout but no revoke session"
+    }
+  ],
+  "git": [],
+  "automationTask": {
+    "key": "UO-QC-AUTOMATION",
+    "title": "UO-QC-AUTOMATION\n[UO] QC automation & tooling — CE Agent, regression automation",
+    "summary": "[UO] QC automation & tooling"
+  },
+  "releaseTask": {
+    "key": "UO-QC-RELEASE",
+    "title": "UO-QC-RELEASE\n[UO] QC regression / release — story chỉ có chuyển trạng thái, regression",
+    "summary": "[UO] QC regression / release"
+  },
+  "daily_meeting_minutes": 30,
+  "meetingTask": {
+    "key": "UO-QC-MEETING",
+    "title": "UO-QC-MEETING\n[UO] Daily meeting & họp team",
+    "summary": "[UO] Daily meeting & họp team"
+  },
+  "troubleshooting_regex": "chờ dev|đợi dev|nguyên nhân|root cause|blocked|không thể test|chưa test được|môi trường|lỗi do|data stub",
+  "comment_edit_min_chars": 80,
+  "done_statuses": ["Done", "Closed"]
+}
