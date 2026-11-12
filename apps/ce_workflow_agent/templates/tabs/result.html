@@ -1,7 +1,7 @@
 <div class="grid-2">
   <div class="card">
     <h2>Report kết quả 1 Test Case</h2>
-    <form method="post" action="/plans/{{ plan_id }}/report-result">
+    <form method="post" action="/plans/{{ plan_id }}/report-result" id="report-result-form">
       <input type="hidden" name="project_id" value="{{ project_id }}">
       <div class="form-row">
         <label>Build</label>
@@ -13,7 +13,12 @@
       </div>
       <div class="form-row">
         <label>External ID Test Case</label>
-        <input type="text" name="external_id" required placeholder="CE-T42">
+        <div class="case-autocomplete" id="result-case-autocomplete">
+          <input type="text" id="result-case-search" autocomplete="off"
+                 placeholder="Nhập External ID hoặc tên test case để tìm...">
+          <input type="hidden" name="external_id" id="result-case-value">
+          <div class="case-autocomplete-list" id="result-case-list" hidden></div>
+        </div>
       </div>
       <div class="form-row">
         <label>Status</label>
@@ -46,3 +51,71 @@
     </form>
   </div>
 </div>
+
+<script id="result-case-data" type="application/json">{{ cases|tojson }}</script>
+<script>
+(function () {
+  const container = document.getElementById('result-case-autocomplete');
+  const search = document.getElementById('result-case-search');
+  const hiddenInput = document.getElementById('result-case-value');
+  const list = document.getElementById('result-case-list');
+  const form = document.getElementById('report-result-form');
+  const dataEl = document.getElementById('result-case-data');
+  if (!container || !search || !hiddenInput || !list || !form || !dataEl) return;
+
+  const cases = JSON.parse(dataEl.textContent || '[]');
+
+  function showMatches(query) {
+    const q = query.trim().toLowerCase();
+    list.innerHTML = '';
+    if (!q) {
+      list.hidden = true;
+      return;
+    }
+    const matches = cases.filter(function (c) {
+      return (c.external_id + ' ' + c.name).toLowerCase().includes(q);
+    }).slice(0, 50);
+    if (!matches.length) {
+      const empty = document.createElement('div');
+      empty.className = 'case-autocomplete-empty';
+      empty.textContent = 'Không tìm thấy test case';
+      list.appendChild(empty);
+      list.hidden = false;
+      return;
+    }
+    matches.forEach(function (c) {
+      const item = document.createElement('div');
+      item.className = 'case-autocomplete-item';
+      item.textContent = c.external_id + ' - ' + c.name;
+      item.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        hiddenInput.value = c.external_id;
+        search.value = c.external_id + ' - ' + c.name;
+        search.setCustomValidity('');
+        list.hidden = true;
+      });
+      list.appendChild(item);
+    });
+    list.hidden = false;
+  }
+
+  search.addEventListener('input', function () {
+    hiddenInput.value = '';
+    search.setCustomValidity('');
+    showMatches(search.value);
+  });
+  search.addEventListener('focus', function () {
+    if (search.value.trim()) showMatches(search.value);
+  });
+  document.addEventListener('click', function (e) {
+    if (!container.contains(e.target)) list.hidden = true;
+  });
+  form.addEventListener('submit', function (e) {
+    if (!hiddenInput.value) {
+      e.preventDefault();
+      search.setCustomValidity('Vui lòng chọn 1 test case từ danh sách gợi ý.');
+      search.reportValidity();
+    }
+  });
+})();
+</script>

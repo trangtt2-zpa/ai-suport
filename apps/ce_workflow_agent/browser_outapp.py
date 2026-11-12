@@ -41,7 +41,9 @@ khi mới cho duyệt tiếp.
 """
 
 import asyncio
+import json
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -131,7 +133,7 @@ async def _navigate_to_outapp_ticket(page):
     await page.get_by_text("Outapp - Quản lý chứng từ", exact=True).first.click(timeout=5000)
 
 
-async def _ensure_logged_in(page):
+async def _ensure_logged_in(page, navigate=None, ready=None):
     """Điều hướng tới CS Tool qua menu/search thật (xem _navigate_to_outapp_ticket()); nếu chưa
     đăng nhập (session hết hạn — xảy ra ~hàng ngày), tự lái qua bấm "Login" + chọn account
     trong picker (hoặc điền email nếu picker không hiện) — verify thật 2026-07-29 các bước này
@@ -145,10 +147,18 @@ async def _ensure_logged_in(page):
 
     GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
     browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    # Mặc định vào Quản lý chứng từ và chờ nút "Tạo Link"; module khác truyền `navigate` (đi tới trang của mình)
+    # và `ready` (chờ dấu hiệu trang đã tải xong, nhận page + timeout_ms).
+    navigate = navigate or _navigate_to_outapp_ticket
+
+    async def default_ready(pg, timeout_ms):
+        await pg.get_by_role("button", name="Tạo Link").wait_for(timeout=timeout_ms)
+
+    ready = ready or default_ready
     await page.goto(CS_ROOT_URL, wait_until="domcontentloaded")
     try:
-        await _navigate_to_outapp_ticket(page)
-        await page.get_by_role("button", name="Tạo Link").wait_for(timeout=5000)
+        await navigate(page)
+        await ready(page, 5000)
         return  # đã đăng nhập sẵn (storage_state còn hiệu lực)
     except Exception:
         pass
@@ -175,13 +185,14 @@ async def _ensure_logged_in(page):
     deadline_polls = LOGIN_WAIT_TIMEOUT_MS // 20000
     for _ in range(deadline_polls):
         try:
-            await _navigate_to_outapp_ticket(page)
-            await page.get_by_role("button", name="Tạo Link").wait_for(timeout=20000)
+            await navigate(page)
+            await ready(page, 20000)
             await _session.save_state()
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
             except Exception:
                 pass
 
@@ -397,6 +408,21 @@ async def _upload_stage(page, file_paths, stage_label):
 MAX_DOCUMENT_STAGES = 6  # an toàn chặn loop vô hạn nếu DOM đổi bất ngờ — thực tế quan sát 2-3 giai đoạn
 
 
+# Ô "Thiết bị từng giao dịch hoặc đăng nhập" hiện hay không tuỳ điều kiện thật của user (số bank
+# liên kết, eKYC...) chứ không cố định theo TC — verify 2026-10-06: TC-01 fail vì user test giờ có
+# >3 bank, form hiện ô này (bắt buộc) mà TC-01 không truyền extra_fields → 'Tiếp tục' bị chặn, không
+# gửi upload nào. Luôn điền giá trị mặc định nếu ô xuất hiện; extra_fields của TC vẫn được ưu tiên.
+DEVICE_FIELD_PLACEHOLDER = "Nhập thông tin thiết bị (VD: Iphone 17, ...)"
+DEFAULT_DEVICE_TEXT = "iPhone 15 Pro Max (test)"
+
+
+def _user_search_box(page):
+    """Ô tìm "User ID / SĐT" ở danh sách Quản lý chứng từ — placeholder đổi 2026-10-06 từ
+    "User ID/Số điện thoại" sang "User ID hoặc số điện thoại"; nhận cả 2 để không gãy khi đổi lại."""
+    return page.get_by_placeholder("User ID hoặc số điện thoại").or_(
+        page.get_by_placeholder("User ID/Số điện thoại")).first
+
+
 async def _fill_extra_text_fields(page, extra_fields):
     """Điền các input text KHÔNG PHẢI file mà 1 số request type yêu cầu ngay trên cùng màn hình
     upload ảnh — vd. "Số điện thoại cần đăng ký Zalopay" của Tái sử dụng SĐT (verify thật
@@ -404,9 +430,8 @@ async def _fill_extra_text_fields(page, extra_fields):
     request nào nên _click_continue_and_verify báo thiếu response, dễ hiểu lầm là lỗi API).
     `extra_fields` là dict {placeholder text: value}; bỏ qua an toàn nếu không tìm thấy field
     đó trên trang, vì hầu hết request type khác không có field phụ nào."""
-    if not extra_fields:
-        return
-    for placeholder, value in extra_fields.items():
+    fields = {DEVICE_FIELD_PLACEHOLDER: DEFAULT_DEVICE_TEXT, **(extra_fields or {})}
+    for placeholder, value in fields.items():
         try:
             field = page.get_by_placeholder(placeholder)
             if await field.count():
@@ -641,6 +666,23 @@ CCCD_SECTION_LABEL = "Hình chụp 2 mặt giấy tờ tuỳ thân(CCCD/VNEID)"
 SELFIE_SECTION_LABEL = "Hình chân dung rõ mặt (cầm giấy tờ tuỳ thân)"
 
 
+async def _observe_stage_ui(page):
+    """Chụp lại những gì màn upload ĐANG HIỂN THỊ (trước khi điền/bấm gì) để TC đối chiếu với kỳ
+    vọng theo điều kiện user: có section ảnh bank không, có 2 mặt giấy tờ + chân dung không, có ô
+    "Thiết bị từng giao dịch hoặc đăng nhập" không."""
+    async def present(locator):
+        try:
+            return await locator.count() > 0
+        except Exception:
+            return False
+    return {
+        "bank_section": await present(page.get_by_text(BANK_CARD_SECTION_LABEL, exact=True)),
+        "id_section": await present(page.get_by_text(CCCD_SECTION_LABEL, exact=True)),
+        "selfie_section": await present(page.get_by_text(SELFIE_SECTION_LABEL, exact=True)),
+        "device_field": await present(page.get_by_placeholder(DEVICE_FIELD_PLACEHOLDER)),
+    }
+
+
 async def _run_document_stages(page, extra_fields=None):
     """Lặp qua TẤT CẢ giai đoạn upload mà form thực tế hiển thị cho ticket này, thay vì giả
     định cố định 2 giai đoạn (2 ảnh số dư rồi 3 ảnh CCCD/chân dung) như trước — số giai đoạn và
@@ -675,6 +717,7 @@ async def _run_document_stages(page, extra_fields=None):
         stage = await _upload_stage(page, BANK_TEST_IMAGE_PATH, f"Giai đoạn {stage_index}")
         if stage["slots_found"] == 0:
             break
+        stage["ui"] = await _observe_stage_ui(page)
         await _fill_extra_text_fields(page, extra_fields)
         stage["uploads"] = await _click_continue_and_verify(page, stage["slots_set"])
         stages.append(stage)
@@ -693,16 +736,39 @@ async def _click_continue_and_verify(page, expected_upload_count):
         if "upload-file" in resp.url:
             responses.append(resp)
 
+    requests_seen = []
+
+    def on_req(req):
+        if "upload-file" in req.url:
+            requests_seen.append(req)
+
     page.on("response", on_resp)
+    page.on("request", on_req)
     try:
+        # Verify sống 2026-10-06: chọn ảnh bank giờ gọi ngay OCR `extract-bank-card` (vài giây/ảnh);
+        # bấm 'Tiếp tục' khi OCR chưa xong thì nút không nhận → không gửi upload nào (TC-01 fail
+        # "thiếu 3 response" lúc 21:10). Chờ trang hết request đang chạy rồi mới bấm, và bấm lại
+        # tối đa 2 lần nếu 15s sau vẫn chưa có request upload-file nào.
+        try:
+            await page.wait_for_load_state("networkidle", timeout=15000)
+        except Exception:
+            pass
         await page.get_by_text("Tiếp tục", exact=False).click()
         deadline_checks = 60  # 60 x 1s = tối đa 60s chờ đủ response
-        for _ in range(deadline_checks):
+        retries_left = 2
+        for second in range(1, deadline_checks + 1):
             if len(responses) >= expected_upload_count:
                 break
             await page.wait_for_timeout(1000)
+            if not requests_seen and second % 15 == 0 and retries_left:
+                retries_left -= 1
+                try:
+                    await page.get_by_text("Tiếp tục", exact=False).click()
+                except Exception:
+                    pass
     finally:
         page.remove_listener("response", on_resp)
+        page.remove_listener("request", on_req)
 
     results = []
     for i, resp in enumerate(responses):
@@ -728,8 +794,52 @@ async def _click_continue_and_verify(page, expected_upload_count):
     return results
 
 
+LIQUIDATE_OPTION_VALUES = {"Thanh lý về Bank": "Bank", "Thanh lý về Ví mới": "Wallet", "Từ bỏ số dư": "Give Up"}
+
+
+async def _complete_liquidation(page, liquidation):
+    """Màn cuối của "Thanh lý số dư" (verify sống 2026-10-12): "Chọn 1 nguồn tiền" với 3 lựa chọn
+    (label value="Bank"|"Wallet"|"Give Up"). "Thanh lý về ngân hàng" mở thêm: nút "Chọn ngân hàng"
+    (danh sách ngân hàng, vd "Bản Việt"), ô "Số tài khoản/Số thẻ", ô "Tên chủ tài khoản/chủ thẻ" (ô
+    tick "Tên chủ tài khoản khác thông tin Zalopay" KHÔNG bắt buộc). Bấm "Tiếp tục" → màn "Bổ sung
+    thông tin thành công". `liquidation`: dict option/bank/full_name/account_no."""
+    value = LIQUIDATE_OPTION_VALUES.get(liquidation["option"])
+    if value is None:
+        raise BrowserOutAppError(f"Phương án thanh lý không hỗ trợ: {liquidation['option']!r}")
+    option = page.locator(f'label[value="{value}"]').first
+    await option.wait_for(state="visible", timeout=30000)
+    await option.click()
+    await page.wait_for_timeout(1000)
+    if value == "Bank":
+        await page.get_by_text("Chọn ngân hàng", exact=True).nth(1).click()
+        bank = page.get_by_text(liquidation["bank"], exact=True).first
+        await bank.wait_for(state="visible", timeout=8000)
+        await bank.click()
+        await page.wait_for_timeout(500)
+        await page.get_by_placeholder("Số tài khoản/Số thẻ").fill(liquidation["account_no"])
+        await page.get_by_placeholder("Tên chủ tài khoản/chủ thẻ").fill(liquidation["full_name"])
+        if liquidation.get("name_differs"):
+            # Tên chủ tài khoản ngân hàng KHÁC tên eKYC của user (user test eKYC mặc định "VO VAN A")
+            await page.get_by_text("Tên chủ tài khoản ngân hàng khác với thông tin tài khoản Zalopay của tôi",
+                                   exact=False).first.click()
+        await page.wait_for_timeout(500)
+    elif value == "Wallet":
+        # Thanh lý về Ví mới: chỉ 1 ô "Số điện thoại" (input number) của ví nhận tiền
+        await page.get_by_placeholder("Số điện thoại").fill(liquidation["phone"])
+        await page.wait_for_timeout(500)
+    await page.get_by_text("Tiếp tục", exact=False).first.click()
+    success = page.get_by_text(UPDATE_SUCCESS_TEXT, exact=False)
+    try:
+        await success.first.wait_for(state="visible", timeout=20000)
+        ok = True
+    except Exception:
+        ok = False
+    return {**{k: liquidation.get(k) for k in ("option", "bank", "full_name", "account_no", "name_differs", "phone")},
+            "success_screen": ok}
+
+
 async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch sử giao dịch ngân hàng",
-                            extra_fields=None, bank_binding_evidence_choice="Có"):
+                            extra_fields=None, bank_binding_evidence_choice="Có", liquidation=None):
     """Tự động hoá bước "Submit chứng từ" (giữa nút ①②) trên tab do create_ticket() mở sẵn
     (_session.submit_page) — dùng CHUNG 1 ảnh test thật tại BANK_TEST_IMAGE_PATH
     (~/Downloads/bank_test.jpg, đổi qua OUTAPP_TICKET_TEST_IMAGE_PATH nếu cần) cho MỌI ô upload,
@@ -796,6 +906,8 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch s�
             pass
 
         results["stages"] = await _run_document_stages(page, extra_fields=extra_fields)
+        if liquidation:
+            results["liquidation"] = await _complete_liquidation(page, liquidation)
         # Luôn chụp lại trang submit ngay sau khi hết giai đoạn upload (0 file input nữa) — có
         # thể trang vẫn CHƯA thực sự xong (vd. Thanh lý số dư còn 1 bước chọn phương án Bank/
         # Ví/Từ bỏ sau ảnh, không phải file input nên loop không thấy) nên cần nhìn DOM thật để
@@ -817,7 +929,7 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch s�
             # ticket_id (unique) ở bước dưới. Cũng cần đổi Trạng thái sang "Tất cả" phòng khi
             # trạng thái mới không nằm trong filter mặc định.
             if user_id:
-                await cs_page.get_by_placeholder("User ID/Số điện thoại").fill(str(user_id))
+                await _user_search_box(cs_page).fill(str(user_id))
             status_dd = cs_page.locator('[id="basic_status"]')
             if await status_dd.count():
                 await status_dd.click(force=True)
@@ -849,7 +961,8 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch s�
         # không tìm thấy) để không báo pass giả khi thực chất chẳng upload được gì.
         all_uploads_ok = bool(all_uploads) and all(r["ok"] for r in all_uploads)
         results["all_uploads_ok"] = all_uploads_ok
-        results["passed"] = all_uploads_ok and results["final_status"] == "Chờ xử lý"
+        results["passed"] = (all_uploads_ok and results["final_status"] == "Chờ xử lý"
+                             and (not liquidation or results["liquidation"]["success_screen"]))
         return results
 
     try:
@@ -897,8 +1010,425 @@ async def _read_labeled_value(page, label):
     return None
 
 
+REJECT_COMPARE_FIELDS = ("user_id", "request_type", "request_name", "request_source", "source",
+                         "phone_number", "phone_zns")
+
+
+async def _search_user_tickets_json(page, user_id):
+    """Tìm theo user_id với Trạng thái "Tất cả" và trả danh sách ticket (JSON thật của
+    pageable-search, đủ trường để so sánh) — danh sách UI chỉ có cột rút gọn, JSON mới có
+    request_source/phone_zns/status số... Dùng cho bước so sánh ticket cũ/mới sau khi từ chối."""
+    if user_id:
+        await _user_search_box(page).fill(str(user_id))
+    status_dd = page.locator('[id="basic_status"]')
+    if await status_dd.count():
+        await status_dd.click(force=True)
+        status_all = page.get_by_text("Tất cả", exact=False).last
+        await status_all.wait_for(state="visible", timeout=5000)
+        await status_all.click()
+    async with page.expect_response(
+        lambda r: "pageable-search" in r.url and r.request.method == "POST", timeout=15000
+    ) as resp_info:
+        await page.get_by_role("button", name="Tìm kiếm").click()
+    body = await (await resp_info.value).json()
+    await page.wait_for_load_state("networkidle", timeout=10000)
+    return ((body.get("data") or {}).get("content")) or []
+
+
+async def _dump_reject_debug(target_page):
+    debug_dir = Path(__file__).resolve().parent
+    try:
+        await target_page.screenshot(path=str(debug_dir / "_debug_outapp_reject.png"), full_page=True)
+        (debug_dir / "_debug_outapp_reject.html").write_text(await target_page.content(), encoding="utf-8")
+    except Exception:
+        pass
+
+
+async def reject_ticket(ticket_id, user_id=None, reason="", expected_request_type=DEFAULT_REQUEST_TYPE):
+    """Từ chối ticket "Chờ xử lý" với 1 lý do rồi verify hệ thống TẠO TICKET MỚI trạng thái "Tạo mới"
+    mang thông tin giống ticket cũ vừa bị từ chối (cùng user, loại yêu cầu, nguồn, SĐT ZNS...).
+
+    Luồng: search theo user_id (chụp JSON ticket cũ) → "Xử lý" mở tab chi tiết → verify
+    Loại yêu cầu/Trạng thái "Chờ xử lý" → bấm "Từ chối" → chọn `reason` trong dialog → "Đồng ý" →
+    đọc lại Trạng thái trên trang chi tiết (kỳ vọng "Từ chối") → search lại cùng user_id, tìm ticket
+    MỚI (id khác, status "Tạo mới", tạo sau ticket cũ) và so các trường REJECT_COMPARE_FIELDS."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    detail_holder = []
+
+    async def _do_reject():
+        await _ensure_logged_in(page)
+        await page.bring_to_front()
+        before = await _search_user_tickets_json(page, user_id)
+        old = next((r for r in before if str(r.get("id")) == str(ticket_id)), None)
+        if old is None:
+            raise BrowserOutAppError(f"Không thấy ticket {ticket_id} trong danh sách của user {user_id}")
+        known_ids = {str(r.get("id")) for r in before}
+
+        row = page.locator("tr", has_text=str(ticket_id)).first
+        await row.wait_for(state="visible", timeout=8000)
+        async with page.context.expect_page() as new_page_info:
+            await row.get_by_role("button", name="Xử lý").click()
+        detail_page = await new_page_info.value
+        detail_holder.append(detail_page)
+        await detail_page.wait_for_load_state("networkidle", timeout=10000)
+        await detail_page.wait_for_timeout(1000)
+
+        request_type = await _read_labeled_value(detail_page, "Loại yêu cầu")
+        status_before = await _read_labeled_value(detail_page, "Trạng thái")
+        errors = []
+        if request_type != expected_request_type:
+            errors.append(f"Loại yêu cầu không đúng (kỳ vọng {expected_request_type!r}, thực tế: {request_type!r})")
+        if status_before != "Chờ xử lý":
+            errors.append(f"Trạng thái không phải 'Chờ xử lý' (thực tế: {status_before!r})")
+        if errors:
+            raise BrowserOutAppError("Verify thông tin ticket trước khi từ chối thất bại: " + "; ".join(errors))
+
+        reject_btn = detail_page.get_by_role("button", name="Từ chối")
+        await reject_btn.scroll_into_view_if_needed()
+        await reject_btn.click()
+        dialog = detail_page.locator(".ant-modal:visible, [role='dialog']:visible").last
+        await dialog.wait_for(state="visible", timeout=8000)
+        select = dialog.locator(".ant-select").first
+        if await select.count():
+            await select.click()
+            option = detail_page.locator(".ant-select-dropdown:visible").get_by_text(reason, exact=False).first
+        else:
+            option = dialog.get_by_text(reason, exact=False).first
+        try:
+            # Dropdown antd là virtual list: chỉ ~10 lựa chọn đầu được render, lý do ở cuối danh
+            # sách chỉ xuất hiện sau khi cuộn — vừa chờ vừa cuộn dần tới khi thấy.
+            for _ in range(20):
+                if await option.count() and await option.is_visible():
+                    break
+                await detail_page.evaluate(
+                    """() => { const h = document.querySelector('.ant-select-dropdown:not([style*="display: none"]) .rc-virtual-list-holder');
+                               if (h) h.scrollTop += 120; }""")
+                await detail_page.wait_for_timeout(250)
+            await option.wait_for(state="visible", timeout=3000)
+        except Exception:
+            seen = await detail_page.locator(
+                ".ant-select-item-option-content, .ant-modal label, .ant-modal .ant-radio-wrapper"
+            ).all_inner_texts()
+            raise BrowserOutAppError(
+                f"Không thấy lý do {reason!r} trong dialog Từ chối; các lựa chọn đang hiện: {seen}")
+        await option.click()
+        confirm_btn = dialog.get_by_role("button", name="Đồng ý")
+        await confirm_btn.wait_for(state="visible", timeout=5000)
+        await confirm_btn.click()
+        await detail_page.wait_for_timeout(2500)
+        status_after = await _read_labeled_value(detail_page, "Trạng thái") or "?"
+
+        # Ticket mới (nếu có): search lại cùng user_id trên tab danh sách
+        await page.bring_to_front()
+        after = await _search_user_tickets_json(page, user_id)
+        new_rows = [r for r in after if str(r.get("id")) not in known_ids and r.get("status") == 1]
+        new = max(new_rows, key=lambda r: r.get("created_date") or 0) if new_rows else None
+        diffs = []
+        if new is not None:
+            for f in REJECT_COMPARE_FIELDS:
+                if str(old.get(f)) != str(new.get(f)):
+                    diffs.append({"field": f, "old": old.get(f), "new": new.get(f)})
+        await _session.save_state()
+        return {
+            "status": status_after,
+            "rejected": status_after == "Từ chối",
+            "reason": reason,
+            "verified_before_reject": {"request_type": request_type, "status_before": status_before},
+            "old_ticket": {f: old.get(f) for f in ("id", "status") + REJECT_COMPARE_FIELDS},
+            "new_ticket": ({f: new.get(f) for f in ("id", "status", "hash_link") + REJECT_COMPARE_FIELDS}
+                           if new else None),
+            "new_ticket_count": len(new_rows),
+            "diffs": diffs,
+            "same_info": new is not None and not diffs,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="outapp-reject_ticket",
+            debug_path=Path(__file__).resolve().parent / "_debug_outapp_reject_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_reject(), timeout=ACTION_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        raise BrowserOutAppError(f"Timeout sau {ACTION_TIMEOUT_S}s khi từ chối ticket") from e
+    except BrowserOutAppError:
+        await _dump_reject_debug(detail_holder[-1] if detail_holder else page)
+        raise
+    except Exception as e:
+        await _dump_reject_debug(detail_holder[-1] if detail_holder else page)
+        raise BrowserOutAppError(f"Lỗi khi từ chối ticket qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+
+
+KNOWN_TICKET_STATUSES = ("Tạo mới", "Chờ xử lý", "Chờ bộ phận khác xử lý", "Chờ khách hàng", "Chờ Risk",
+                         "Chờ Lead", "Chờ thanh lý số dư", "Từ chối", "Hoàn thành", "Hết hạn", "Đóng")
+
+
+def _status_only(text):
+    """Trường Trạng thái ở "Chờ khách hàng" dính liền nút "Tạo link cập nhật" cùng ô (đọc ra
+    'Chờ khách hàngTạo link cập nhật', verify sống 2026-10-12) — cắt về đúng tên trạng thái."""
+    text = (text or "").strip()
+    for known in sorted(KNOWN_TICKET_STATUSES, key=len, reverse=True):
+        if text.startswith(known):
+            return known
+    return text
+
+
+def _re_urls(text):
+    import re
+    return re.findall(r"https?://\S+", " ".join((text or "").split()))
+
+
+UPDATE_SUCCESS_TEXT = "Bổ sung thông tin thành công"
+UPDATE_FILL_TEXT = "Test tự động"
+
+
+async def _fill_empty_text_inputs(page):
+    """Điền mọi ô text/textarea đang trống trên form cập nhật (nhóm thông tin khác nhau yêu cầu ô
+    text khác nhau, vd "Thiết bị từng giao dịch hoặc đăng nhập") — ô Thiết bị dùng giá trị mặc định
+    sẵn có, các ô khác dùng UPDATE_FILL_TEXT."""
+    await _fill_extra_text_fields(page, None)
+    boxes = page.locator("textarea:visible, input[type='text']:visible, input:not([type]):visible")
+    for i in range(await boxes.count()):
+        box = boxes.nth(i)
+        try:
+            if not (await box.input_value()).strip():
+                await box.fill(UPDATE_FILL_TEXT)
+        except Exception:
+            pass
+
+
+async def _submit_update_link(url):
+    """Mở LINK CẬP NHẬT (ghi ở Lịch sử "Link update: ...") trong tab mới và nộp như khách hàng.
+    Form chỉ hỏi đúng NHÓM THÔNG TIN đã chọn khi tạo link (ngẫu nhiên) nên mỗi vòng xử lý theo
+    những gì đang hiển thị: chọn "Có" nếu có câu hỏi Có/Không, điền ô text trống, set ảnh test vào
+    mọi ô tải ảnh rồi bấm 'Tiếp tục' và verify qua network upload-file (return_code 1); lặp tới khi
+    thấy màn "Bổ sung thông tin thành công" (verify sống 2026-10-12)."""
+    page = await _session.context.new_page()
+    try:
+        return await _drive_update_form(page, url)
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_outapp_update_fail.png"), full_page=True)
+            (debug_dir / "_debug_outapp_update_fail.html").write_text(await page.content(), encoding="utf-8")
+            visible = " ".join((await page.locator("body").inner_text()).split())[:400]
+        except Exception:
+            visible = "?"
+        raise BrowserOutAppError(f"Không nộp được link cập nhật {url}: {e} | Màn hình: {visible}") from e
+    finally:
+        try:
+            await page.close()
+        except Exception:
+            pass
+
+
+async def _drive_update_form(page, url):
+    if True:
+        await page.goto(url, wait_until="domcontentloaded")
+        await page.wait_for_timeout(3000)
+        success_loc = page.get_by_text(UPDATE_SUCCESS_TEXT, exact=False)
+        stages = []
+        for index in range(1, MAX_DOCUMENT_STAGES + 1):
+            if await success_loc.count():
+                break
+            ui = await _observe_stage_ui(page)
+            yes = page.locator('label[value="YES"]')
+            if await yes.count():
+                try:
+                    await yes.first.click()
+                except Exception:
+                    pass
+            await _fill_empty_text_inputs(page)
+            stage = await _upload_stage(page, BANK_TEST_IMAGE_PATH, f"Giai đoạn {index}")
+            stage["ui"] = ui
+            if stage["slots_found"]:
+                stage["uploads"] = await _click_continue_and_verify(page, stage["slots_set"])
+            else:
+                stage["uploads"] = []
+                await page.get_by_text("Tiếp tục", exact=False).first.click()
+            stages.append(stage)
+            await page.wait_for_timeout(2000)
+        success = await success_loc.count() > 0
+        success_text = ""
+        if success:
+            try:
+                success_text = " ".join((await success_loc.first.locator("xpath=..").inner_text()).split())[:200]
+            except Exception:
+                success_text = UPDATE_SUCCESS_TEXT
+        uploads_ok = all(u.get("ok") for st in stages for u in st.get("uploads", []))
+        try:
+            await page.screenshot(path=str(Path(__file__).resolve().parent / "_debug_outapp_update_submit.png"),
+                                  full_page=True)
+        except Exception:
+            pass
+        return {"url": url, "stages": stages, "all_uploads_ok": uploads_ok, "success_screen": success,
+                "success_text": success_text, "submitted_ok": bool(success and uploads_ok)}
+
+
+async def _click_centered(locator):
+    """Cuộn nút vào GIỮA khung nhìn rồi click — header cố định và vùng form phía trên có thể che
+    nút khi chỉ scroll_into_view mặc định (verify sống 2026-10-12: "Tạo link cập nhật" bị header
+    chặn pointer events, click timeout 30s)."""
+    await locator.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest'})")
+    await locator.page.wait_for_timeout(300)
+    # "Tạo link cập nhật" nằm chồng lên ô "Người xử lý" (xem _debug_outapp_reject.png) nên click theo
+    # toạ độ trúng div bên dưới, không trúng nút — gọi click() trực tiếp trên chính phần tử nút.
+    await locator.evaluate("el => el.click()")
+
+
+async def _open_ticket_detail(page, ticket_id, user_id):
+    """Search theo user_id (Trạng thái "Tất cả") rồi bấm "Xử lý" trên đúng dòng → tab chi tiết."""
+    await _search_user_tickets_json(page, user_id)
+    row = page.locator("tr", has_text=str(ticket_id)).first
+    await row.wait_for(state="visible", timeout=8000)
+    async with page.context.expect_page() as new_page_info:
+        await row.get_by_role("button", name="Xử lý").click()
+    detail_page = await new_page_info.value
+    await detail_page.wait_for_load_state("networkidle", timeout=10000)
+    await detail_page.wait_for_timeout(1000)
+    return detail_page
+
+
+async def wait_customer_and_create_update_link(ticket_id, user_id=None,
+                                               expected_request_type=DEFAULT_REQUEST_TYPE,
+                                               update_group=None):
+    """Chuyển ticket "Chờ xử lý" sang "Chờ khách hàng" rồi "Tạo link cập nhật":
+    1) Xử lý → bấm "Chờ khách hàng" (xác nhận "Đồng ý" nếu có dialog) → Trạng thái phải là
+       "Chờ khách hàng".
+    2) Bấm "Tạo link cập nhật" → chọn Nhóm thông tin (`update_group` nếu truyền, mặc định NGẪU
+       NHIÊN) và 1 Lý do ngẫu nhiên → "Tạo link".
+    3) Verify tạo thành công: bảng Lịch sử thao tác có dòng "Link update: ..." (lấy text dòng đó)."""
+    import random
+    await _session.ensure_ready()
+    page = _session.page
+    holder = []
+
+    async def _do():
+        await _ensure_logged_in(page)
+        await page.bring_to_front()
+        detail = await _open_ticket_detail(page, ticket_id, user_id)
+        holder.append(detail)
+
+        request_type = await _read_labeled_value(detail, "Loại yêu cầu")
+        status_before = _status_only(await _read_labeled_value(detail, "Trạng thái"))
+        errors = []
+        if request_type != expected_request_type:
+            errors.append(f"Loại yêu cầu không đúng (kỳ vọng {expected_request_type!r}, thực tế: {request_type!r})")
+        already_waiting = status_before == "Chờ khách hàng"  # chỉ gặp khi chạy lại ③ trên ticket cũ
+        if status_before not in ("Chờ xử lý", "Chờ khách hàng"):
+            errors.append(f"Trạng thái không phải 'Chờ xử lý' (thực tế: {status_before!r})")
+        if errors:
+            raise BrowserOutAppError("Verify thông tin ticket thất bại: " + "; ".join(errors))
+
+        if not already_waiting:
+            wait_btn = detail.get_by_role("button", name="Chờ khách hàng")
+            await _click_centered(wait_btn)
+            confirm = detail.get_by_role("button", name="Đồng ý")
+            try:
+                await confirm.wait_for(state="visible", timeout=3000)
+                await confirm.click()
+            except Exception:
+                pass  # không phải lúc nào cũng có dialog xác nhận
+            await detail.wait_for_timeout(2500)
+        status_waiting = _status_only(await _read_labeled_value(detail, "Trạng thái")) or "?"
+
+        links_before = {m for h in await detail.locator("tr", has_text="Link update").all_inner_texts()
+                        for m in _re_urls(h)}
+        create_btn = detail.get_by_role("button", name="Tạo link cập nhật")
+        await create_btn.wait_for(state="visible", timeout=8000)
+        await _click_centered(create_btn)
+        dialog = detail.locator(
+            ".ant-modal:visible, [role='dialog']:visible, .ant-drawer-content:visible, .ant-popover:visible").last
+        await dialog.wait_for(state="visible", timeout=8000)
+
+        # Dialog "Tạo link cập nhật chứng từ" (verify sống 2026-10-12): ô "Nhóm thông tin"
+        # (#components_0_componentId) + ô "Chọn lý do (không bắt buộc)" (#components_0_reasonId), nút
+        # "Tạo link". Chọn nhóm ngẫu nhiên trước (danh sách lý do có thể phụ thuộc nhóm), rồi chọn
+        # 1 lý do ngẫu nhiên trong ô thứ hai.
+        async def _pick_random_option(select_locator, fixed=None):
+            await select_locator.click()
+            options = detail.locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+            await options.first.wait_for(state="visible", timeout=8000)
+            labels = [t.strip() for t in await options.all_inner_texts() if t.strip()]
+            if fixed:
+                matches = [t for t in labels if fixed in t]
+                if not matches:
+                    raise BrowserOutAppError(f"Không thấy nhóm {fixed!r} trong dialog; các nhóm: {labels}")
+                choice = matches[0]
+            else:
+                choice = random.choice(labels)
+            await detail.locator(".ant-select-dropdown:visible").get_by_text(choice, exact=True).first.click()
+            await detail.wait_for_timeout(400)
+            return choice
+
+        selects = dialog.locator(".ant-select")
+        if await selects.count() < 1:
+            raise BrowserOutAppError("Không thấy ô Nhóm thông tin trong dialog Tạo link cập nhật")
+        chosen = await _pick_random_option(selects.nth(0), update_group)
+        chosen_reason = None
+        if await selects.count() >= 2:
+            try:
+                chosen_reason = await _pick_random_option(selects.nth(1))
+            except Exception:
+                chosen_reason = None  # ô lý do không bắt buộc, nhóm này có thể không có lý do nào
+        try:  # lưu lại dialog đã chọn để đối chiếu cấu trúc khi UI đổi
+            await detail.screenshot(path=str(Path(__file__).resolve().parent / "_debug_outapp_update_dialog.png"))
+            (Path(__file__).resolve().parent / "_debug_outapp_update_dialog.html").write_text(
+                await dialog.inner_html(), encoding="utf-8")
+        except Exception:
+            pass
+        submit = dialog.get_by_role("button", name="Tạo link")
+        await submit.click()
+        await detail.wait_for_timeout(2500)
+        await detail.reload()
+        await detail.wait_for_load_state("networkidle", timeout=10000)
+        await detail.wait_for_timeout(1000)
+        history = await detail.locator("tr", has_text="Link update").all_inner_texts()
+        waiting_rows = await detail.locator("tr", has_text="RS_PENDING_FOR_WAITING_CUSTOMER").count()
+        update_submit = None
+        # Link VỪA TẠO = link chưa có trong Lịch sử trước khi bấm "Tạo link" (ticket chạy lại nhiều
+        # lần có nhiều dòng "Link update"; lấy dòng đầu từng mở nhầm link cũ đã nộp → "Đã quá 72 giờ").
+        new_links = [u for h in history for u in _re_urls(h) if u not in links_before]
+        if new_links:
+            update_submit = await _submit_update_link(new_links[0])
+        await _session.save_state()
+        return {
+            "status": status_waiting,
+            "waiting_customer": status_waiting == "Chờ khách hàng",
+            "chosen_group": chosen,
+            "chosen_reason": chosen_reason,
+            "link_update_rows": [" ".join(h.split()) for h in history],
+            "update_submit": update_submit,
+            "link_update_created": bool(history),
+            "waiting_history_rows": waiting_rows,
+            "verified_before": {"request_type": request_type, "status_before": status_before},
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="outapp-update_link",
+            debug_path=Path(__file__).resolve().parent / "_debug_outapp_update_link_trace.zip",
+        ):
+            return await asyncio.wait_for(_do(), timeout=ACTION_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        raise BrowserOutAppError(f"Timeout sau {ACTION_TIMEOUT_S}s khi tạo link cập nhật") from e
+    except BrowserOutAppError:
+        await _dump_reject_debug(holder[-1] if holder else page)
+        raise
+    except Exception as e:
+        await _dump_reject_debug(holder[-1] if holder else page)
+        raise BrowserOutAppError(f"Lỗi khi tạo link cập nhật qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
 async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_REQUEST_TYPE,
-                          expected_final_status="Hoàn thành"):
+                          expected_final_status="Hoàn thành", settle_seconds=0):
     """Verify thật 2026-07-29 (ticket 8691785320805083, Tạo mới → Chờ xử lý → Hoàn thành đầy đủ)
     — CHỈ cho luồng "Xác minh chính chủ" (`expected_request_type`/`expected_final_status` mặc
     định); verify riêng phần verify-info + comment 2026-07-30. 6 loại request type khác dùng
@@ -934,7 +1464,7 @@ async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_
         await page.bring_to_front()
 
         if user_id:
-            await page.get_by_placeholder("User ID/Số điện thoại").fill(str(user_id))
+            await _user_search_box(page).fill(str(user_id))
         status_dd = page.locator('[id="basic_status"]')
         if await status_dd.count():
             await status_dd.click(force=True)
@@ -993,8 +1523,15 @@ async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_
         await confirm_btn.wait_for(state="visible", timeout=5000)
         await confirm_btn.click()
         await detail_page.wait_for_timeout(2000)
+        if settle_seconds:
+            # Thanh lý về Bank chuyển tiền IBFT bất đồng bộ — chờ rồi tải lại trang chi tiết để lấy
+            # lại Trạng thái thật (không đọc ngay lúc vừa bấm Đồng ý).
+            await detail_page.wait_for_timeout(int(settle_seconds * 1000))
+            await detail_page.reload()
+            await detail_page.wait_for_load_state("networkidle", timeout=15000)
+            await detail_page.wait_for_timeout(1000)
 
-        status = await _read_labeled_value(detail_page, "Trạng thái") or "?"
+        status = _status_only(await _read_labeled_value(detail_page, "Trạng thái")) or "?"
         passed = status == expected_final_status
         if not passed:
             # Trạng thái cuối không khớp kỳ vọng — chụp lại trang chi tiết để debug (khác case
@@ -1043,3 +1580,236 @@ async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_
         raise BrowserOutAppError(f"Lỗi khi duyệt ticket qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()
+
+
+# ---------------------------------------------------------------------------
+# Tra cứu danh sách ticket (TC-17 lọc User ID + Ngày tạo + Trạng thái, TC-18 tìm theo Ticket Id).
+# Verify sống 2026-10-13: bộ lọc gọi POST .../api/ticket/pageable-search; "Đặt lại" xoá cả khoảng
+# ngày lẫn Trạng thái (body gửi begin_date/end_date/status = null); ô ngày nhận gõ dd/mm/yyyy + Enter;
+# created_date trong JSON là epoch ms (giờ VN +07), mỗi trang 10 dòng, nút phân trang ".ant-pagination-next".
+# ---------------------------------------------------------------------------
+_VN_TZ = timezone(timedelta(hours=7))
+LIST_MAX_PAGES = 10
+
+
+def _is_search_response(r):
+    return "pageable-search" in r.url and r.request.method == "POST"
+
+
+async def _search_and_capture(page):
+    async with page.expect_response(_is_search_response, timeout=20000) as resp_info:
+        await page.get_by_role("button", name="Tìm kiếm").click()
+    resp = await resp_info.value
+    body = await resp.json()
+    await page.wait_for_load_state("networkidle", timeout=10000)
+    return json.loads(resp.request.post_data or "{}"), (body.get("data") or {})
+
+
+async def _set_status_all(page):
+    await page.locator('[id="basic_status"]').click(force=True)
+    await page.wait_for_timeout(400)
+    option = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) "
+                          ".ant-select-item-option-content", has_text="Tất cả").first
+    await option.wait_for(state="visible", timeout=5000)
+    await option.click()
+
+
+async def _set_created_range(page, date_from, date_to):
+    start = page.locator('[id="basic_createdDate"]')
+    end = page.get_by_placeholder("Đến ngày").first
+    for box, value in ((start, date_from), (end, date_to)):
+        await box.click()
+        await box.press("Control+a")
+        await box.fill(value)
+        await box.press("Enter")
+
+
+def _check(key, ok, actual):
+    return {"key": key, "status": "pass" if ok else "fail", "actual": actual}
+
+
+def _fmt_ts(ms):
+    return datetime.fromtimestamp(int(ms) / 1000, _VN_TZ).strftime("%d/%m/%Y %H:%M:%S")
+
+
+async def _list_action(name, fn, debug_prefix):
+    await _session.ensure_ready()
+    page = _session.page
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name=f"outapp-{name}",
+            debug_path=Path(__file__).resolve().parent / f"_debug_outapp_{name}_trace.zip",
+        ):
+            return await asyncio.wait_for(fn(page), timeout=ACTION_TIMEOUT_S)
+    except BrowserOutAppError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / f"_debug_outapp_{debug_prefix}.png"), full_page=True)
+            (debug_dir / f"_debug_outapp_{debug_prefix}.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        kind = "Timeout" if isinstance(e, asyncio.TimeoutError) else "Lỗi"
+        raise BrowserOutAppError(f"{kind} khi tra cứu danh sách ticket qua browser: {e!r}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+async def filter_tickets_by_user_and_dates(user_id, date_from, date_to, expected_ticket_ids):
+    """Danh sách Quản lý chứng từ: nhập User ID + Ngày tạo (Từ–Đến) + Trạng thái "Tất cả" → Tìm kiếm.
+    Verify request gửi đúng 3 điều kiện, MỌI dòng (duyệt hết các trang) đúng user + Ngày tạo nằm trong
+    khoảng, có đủ `expected_ticket_ids` và không dòng nào của user/ngày khác. Trả {"checks": [...]}."""
+    async def _do(page):
+        await _ensure_logged_in(page)
+        await _user_search_box(page).fill(str(user_id))
+        await _set_status_all(page)
+        await _set_created_range(page, date_from, date_to)
+        sent, data = await _search_and_capture(page)
+        total = data.get("totalElements")
+        rows = list(data.get("content") or [])
+        pages = 1
+        while len(rows) < (total or 0) and pages < LIST_MAX_PAGES:
+            nxt = page.locator(".ant-pagination-next")
+            if "ant-pagination-disabled" in (await nxt.get_attribute("class") or ""):
+                break
+            async with page.expect_response(_is_search_response, timeout=20000) as resp_info:
+                await nxt.click()
+            rows += ((await (await resp_info.value).json()).get("data") or {}).get("content") or []
+            pages += 1
+        lo = datetime.strptime(date_from, "%d/%m/%Y").replace(tzinfo=_VN_TZ)
+        hi = datetime.strptime(date_to, "%d/%m/%Y").replace(tzinfo=_VN_TZ) + timedelta(days=1)
+        lo_ms, hi_ms = int(lo.timestamp() * 1000), int(hi.timestamp() * 1000)
+
+        sent_ok = (sent.get("user_id") == str(user_id) and sent.get("begin_date") == date_from
+                   and sent.get("end_date") == date_to and sent.get("status") is None)
+        wrong_user = [r["id"] for r in rows if str(r.get("user_id")) != str(user_id)]
+        out_of_range = [f"{r['id']} ({_fmt_ts(r['created_date'])})" for r in rows
+                        if not lo_ms <= int(r["created_date"]) < hi_ms]
+        have = {str(r["id"]) for r in rows}
+        missing = [t for t in expected_ticket_ids if str(t) not in have]
+        return {"total": total, "loaded": len(rows), "checks": [
+            _check("request", sent_ok, f"Request gửi user_id={sent.get('user_id')}, begin_date={sent.get('begin_date')}, "
+                   f"end_date={sent.get('end_date')}, status={sent.get('status')}"
+                   + ("" if sent_ok else f" (mong đợi {user_id}, {date_from}, {date_to}, status null = Tất cả)")),
+            _check("rows", bool(rows) and not wrong_user and not out_of_range,
+                   f"{len(rows)}/{total} dòng đã duyệt qua {pages} trang"
+                   + (f"; ❌ sai user: {wrong_user[:5]}" if wrong_user else "")
+                   + (f"; ❌ ngoài khoảng ngày: {out_of_range[:5]}" if out_of_range else "")
+                   + ("" if rows else "; ❌ không có dòng nào")),
+            _check("tickets", not missing,
+                   f"Có đủ ticket {', '.join(map(str, expected_ticket_ids))}" if not missing
+                   else f"❌ thiếu ticket {missing} trong kết quả"),
+        ]}
+
+    return await _list_action("filter_list", _do, "filter_list")
+
+
+async def search_ticket_by_id(ticket_id, expected_status_text="Hoàn thành"):
+    """Danh sách Quản lý chứng từ: bấm "Đặt lại" (bỏ khoảng ngày + Trạng thái) rồi CHỈ nhập Ticket Id →
+    Tìm kiếm. Verify request chỉ có `id` (begin_date/end_date/status = null), kết quả đúng 1 dòng
+    ticket đó, Trạng thái `expected_status_text` và cột Tác vụ hiện nút "Xem". Trả {"checks": [...]}."""
+    async def _do(page):
+        await _ensure_logged_in(page)
+        await page.get_by_role("button", name="Đặt lại").click()
+        await page.wait_for_timeout(800)
+        await page.locator('[id="basic_ticketId"]').fill(str(ticket_id))
+        sent, data = await _search_and_capture(page)
+        rows = data.get("content") or []
+        sent_ok = (str(sent.get("id")) == str(ticket_id) and sent.get("begin_date") is None
+                   and sent.get("end_date") is None and sent.get("status") is None and not sent.get("user_id"))
+        one = len(rows) == 1 and str(rows[0].get("id")) == str(ticket_id)
+        ui_rows = page.locator("tbody tr.ant-table-row")
+        row_text = " ".join((await ui_rows.first.inner_text()).split()) if await ui_rows.count() else ""
+        action_btns = [t.strip() for t in await ui_rows.first.locator("button").all_inner_texts()] if await ui_rows.count() else []
+        return {"checks": [
+            _check("request", sent_ok, f"Request chỉ gửi id={sent.get('id')}; begin_date={sent.get('begin_date')}, "
+                   f"end_date={sent.get('end_date')}, status={sent.get('status')}"
+                   + ("" if sent_ok else " (mong đợi chỉ có id, các điều kiện khác null)")),
+            _check("rows", one and await ui_rows.count() == 1,
+                   f"Bảng có đúng 1 dòng, Mã ticket {ticket_id}" if one else
+                   f"❌ mong đợi đúng 1 dòng {ticket_id}, thực tế {len(rows)} dòng {[r.get('id') for r in rows][:5]}"),
+            _check("status", expected_status_text in row_text,
+                   f"Trạng thái \"{expected_status_text}\"" if expected_status_text in row_text
+                   else f"❌ dòng không có trạng thái \"{expected_status_text}\": {row_text[-60:]}"),
+            _check("action", "Xem" in action_btns and "Xử lý" not in action_btns,
+                   f"Cột Tác vụ hiện nút: {', '.join(action_btns)}" if "Xem" in action_btns and "Xử lý" not in action_btns
+                   else f"❌ cột Tác vụ mong đợi nút \"Xem\", thực tế: {action_btns}"),
+        ]}
+
+    return await _list_action("search_by_id", _do, "search_by_id")
+
+
+# ---------------------------------------------------------------------------
+# Thanh lý về Ví mới (TC-08): sau "Chấp thuận" ticket sang "Chờ thanh lý số dư" và tự tạo ticket Thu hồi (link ở
+# dòng "Ticket thu hồi" của trang chi tiết, .../cxm_regain_money_module/request/<id>). Verify sống 2026-10-13:
+# trang Thu hồi có nút "Xử lý" → dialog "Phê duyệt yêu cầu" (Ghi chú* + Reject/Approve); phải Approve 2 lần
+# (Trưởng phòng Vận hành → Kế toán trưởng) rồi hệ thống tự thu hồi ("Thu hồi tiền thành công"), ~10s sau ticket
+# Thanh lý chuyển "Hoàn thành".
+# ---------------------------------------------------------------------------
+RECOVERY_APPROVE_COMMENT = "Oke"
+RECOVERY_DONE_TEXT = "Thu hồi tiền thành công"
+RECOVERY_MAX_APPROVALS = 4
+LIQUIDATION_DONE_WAIT_S = 90
+
+
+async def _recovery_current_step(page):
+    text = " ".join((await page.locator("body").inner_text()).split())
+    marker = text.find("Hiện tại")
+    return text[marker + len("Hiện tại"):marker + 90].split("Tiếp theo")[0].split("Người tạo yêu cầu")[0].strip() if marker >= 0 else ""
+
+
+async def approve_liquidation_recovery(ticket_id):
+    """Từ ticket Thanh lý (đã "Chờ thanh lý số dư"): mở link Ticket thu hồi → Approve qua các cấp phê duyệt tới khi
+    "Thu hồi tiền thành công" → chờ ticket Thanh lý "Hoàn thành". Trả {"recovery_id", "approvals", "recovery_status",
+    "final_status", "checks": [...]}."""
+    async def _do(page):
+        detail_url = f"{OUTAPP_TICKET_CS_URL}/{ticket_id}"
+        await page.goto(detail_url, wait_until="domcontentloaded")
+        link = page.locator("a[href*='cxm_regain_money_module/request/']").first
+        await link.wait_for(state="visible", timeout=20000)
+        recovery_id = (await link.inner_text()).strip()
+        await link.click()
+        await page.wait_for_url("**/cxm_regain_money_module/request/**", timeout=20000)
+        approvals = 0
+        step = ""
+        for _ in range(RECOVERY_MAX_APPROVALS + 1):
+            await page.wait_for_timeout(2500)
+            step = await _recovery_current_step(page)
+            if RECOVERY_DONE_TEXT in step:
+                break
+            if approvals >= RECOVERY_MAX_APPROVALS:
+                break
+            await page.locator("button", has_text="Xử lý").first.click()
+            await page.locator(".ant-modal:visible textarea").first.fill(RECOVERY_APPROVE_COMMENT)
+            await page.get_by_role("button", name="Approve", exact=True).click()
+            approvals += 1
+            await page.wait_for_timeout(3000)
+            await page.reload(wait_until="domcontentloaded")
+        recovery_done = RECOVERY_DONE_TEXT in step
+
+        final_status = ""
+        deadline = LIQUIDATION_DONE_WAIT_S
+        waited = 0
+        while recovery_done and waited <= deadline:
+            await page.goto(detail_url, wait_until="domcontentloaded")
+            await page.wait_for_timeout(3500)
+            final_status = (await _read_labeled_value(page, "Trạng thái")) or ""
+            if final_status == "Hoàn thành":
+                break
+            await page.wait_for_timeout(6000)
+            waited += 10
+        await _session.save_state()
+        return {"recovery_id": recovery_id, "approvals": approvals, "recovery_status": step,
+                "final_status": final_status, "checks": [
+            _check("recovery", recovery_done,
+                   f"Mở ticket Thu hồi {recovery_id}, Approve {approvals} lần (Ghi chú '{RECOVERY_APPROVE_COMMENT}') → {step}"
+                   if recovery_done else
+                   f"❌ ticket Thu hồi {recovery_id} sau {approvals} lần Approve vẫn ở '{step}' (mong đợi: {RECOVERY_DONE_TEXT})"),
+            _check("final", final_status == "Hoàn thành",
+                   f"Ticket Thanh lý {ticket_id} chuyển 'Hoàn thành' sau khi thu hồi thành công"
+                   if final_status == "Hoàn thành" else
+                   f"❌ ticket Thanh lý {ticket_id} ở '{final_status or 'chưa đọc được'}' (mong đợi: Hoàn thành)"),
+        ]}
+
+    return await _list_action("liquidation_recovery", _do, "liquidation_recovery")

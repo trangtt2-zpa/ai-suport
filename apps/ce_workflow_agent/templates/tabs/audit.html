@@ -1,31 +1,39 @@
 <div class="card">
-  <h2>CI/CD Audit — Coverage theo Build</h2>
+  <h2>CI/CD Audit — Coverage theo Jira ticket</h2>
+  <p class="muted" style="font-size:12px">Gộp các build QC F / STG R / PRD F của cùng 1 Jira ticket thành 1 dòng, không phân biệt môi trường.</p>
   <table>
     <thead>
-      <tr><th>Build</th><th>Active</th><th>Total</th><th>Run</th><th>Pass</th><th>Fail</th><th>Blocked</th><th>Coverage</th></tr>
+      <tr><th>Jira ticket</th><th>Build</th><th>CI/CD</th><th>Total</th><th>Run</th><th>Pass</th><th>Fail</th><th>Blocked</th><th>Coverage</th></tr>
     </thead>
     <tbody>
-      {% for b in audit.builds %}
+      {% for t in audit.tickets %}
       <tr>
-        <td>{{ b.build_name }}</td>
-        <td>{{ "✅" if b.active else "❌" }}</td>
-        <td>{{ b.total }}</td>
-        <td>{{ b.executed }}</td>
-        <td>{{ b.passed }}</td>
-        <td>{{ b.failed }}</td>
-        <td>{{ b.blocked }}</td>
-        <td><span class="badge">{{ b.coverage_pct }}%</span></td>
+        <td>{{ t.ticket }}</td>
+        <td class="muted" style="font-size:12px">{{ t.build_names|join(", ") }}</td>
+        <td>
+          {% if t.cicd_link %}
+          <a href="{{ t.cicd_link.url }}" target="_blank" rel="noopener">{{ t.cicd_link.key }}</a>
+          {% else %}
+          <span class="muted">—</span>
+          {% endif %}
+        </td>
+        <td>{{ t.total }}</td>
+        <td>{{ t.executed }}</td>
+        <td>{{ t.passed }}</td>
+        <td>{{ t.failed }}</td>
+        <td>{{ t.blocked }}</td>
+        <td><span class="badge">{{ t.coverage_pct }}%</span></td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="muted">Không có build nào.</td></tr>
+      <tr><td colspan="9" class="muted">Không có build nào.</td></tr>
       {% endfor %}
     </tbody>
   </table>
 
-  {% set incomplete = audit.builds|selectattr("coverage_pct", "lt", 100)|list %}
+  {% set incomplete = audit.tickets|selectattr("coverage_pct", "lt", 100)|list %}
   {% if incomplete %}
-  <p style="margin-top:12px">⚠️ Build chưa đạt coverage 100%:
-    {% for b in incomplete %}{{ b.build_name }} (còn {{ b.total - b.executed }} case chưa chạy){{ ", " if not loop.last }}{% endfor %}
+  <p style="margin-top:12px">⚠️ Ticket chưa đạt coverage 100%:
+    {% for t in incomplete %}{{ t.ticket }} (còn {{ t.total - t.executed }} case chưa chạy){{ ", " if not loop.last }}{% endfor %}
   </p>
   {% endif %}
 </div>

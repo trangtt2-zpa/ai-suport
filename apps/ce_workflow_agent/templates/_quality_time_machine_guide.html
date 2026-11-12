@@ -10,6 +10,7 @@
         </p>
       </div>
       <button class="qtm-guide-close" type="button" data-qtm-guide-close
+              onclick="window.CEDialog.close('qtm-guide-dialog')"
               aria-label="Đóng hướng dẫn">×</button>
     </header>
 
@@ -125,7 +126,6 @@
           <div><b>N nguồn</b><span>Số tài liệu hoặc bằng chứng được đưa vào phân tích, không phải số hệ thống.</span></div>
           <div><b>GitLab MR context</b><span>QTM ưu tiên tìm link trong comment Impact Analysis; nếu không có MR hợp lệ thì quét toàn bộ comment Jira, rồi tự đọc metadata, changed files và diff.</span></div>
           <div><b>Context thủ công</b><span>Fallback khi chưa kết nối GitLab hoặc QE cần bổ sung thông tin cấu hình/rollout không có trong diff.</span></div>
-          <div><b>Bug signal từ Teams</b><span>Tin nhắn có dấu hiệu liên quan bug/incident, chưa phải bug đã xác nhận.</span></div>
           <div><b>Điểm chưa đủ dữ liệu</b><span>Nguồn chưa truy cập được hoặc thông tin còn thiếu; thiếu bằng chứng không chứng minh rằng không có rủi ro.</span></div>
         </div>
       </section>
@@ -152,7 +152,8 @@
     </div>
 
     <footer class="qtm-guide-footer">
-      <button class="btn" type="button" data-qtm-guide-close>Đã hiểu</button>
+      <button class="btn" type="button" data-qtm-guide-close
+              onclick="window.CEDialog.close('qtm-guide-dialog')">Đã hiểu</button>
     </footer>
   </div>
 </dialog>

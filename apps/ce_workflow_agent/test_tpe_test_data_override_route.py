@@ -13,19 +13,48 @@ os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 import app as webapp  # noqa: E402
 
 
-class TpeOverrideConfigTest(unittest.TestCase):
-    def test_tc01_has_only_user_id_field(self):
-        fields = webapp.TPE_TC_OVERRIDE_FIELDS["TC-01"]
-        self.assertEqual({f["key"] for f in fields}, {"user_id"})
+# Route Run giờ ghi lịch sử chạy (_recorded_run) — trỏ sang DB tạm để test không ghi vào
+# .data/regression_runs.sqlite3 thật.
+import tempfile as _tempfile  # noqa: E402
+import service_regression_runs as _runsvc  # noqa: E402
+_RUNS_TMP = _tempfile.TemporaryDirectory()
+_RUNS_PATCH = patch.object(_runsvc, "DB_PATH", Path(_RUNS_TMP.name) / "runs.sqlite3")
 
-    def test_search_tcs_have_only_search_value_field(self):
-        # TC-06 is excluded here — it also has a "date" override field (see dedicated test below),
-        # since its RefTransID only matches data on one specific transaction date.
-        for tc_id in ["TC-02", "TC-03", "TC-04", "TC-05", "TC-09"]:
+
+def setUpModule():
+    _RUNS_PATCH.start()
+
+
+def tearDownModule():
+    _RUNS_PATCH.stop()
+    _RUNS_TMP.cleanup()
+
+
+class TpeOverrideConfigTest(unittest.TestCase):
+    def test_tc01_has_user_id_and_date_range_fields(self):
+        fields = webapp.TPE_TC_OVERRIDE_FIELDS["TC-01"]
+        self.assertEqual({f["key"] for f in fields}, {"user_id", "date_from", "date_to"})
+
+    def test_search_tcs_without_time_filter_have_only_search_value_field(self):
+        # TransID / AppTransID không có ô Thời gian trên TPE (verify sống 2026-10-06).
+        for tc_id in ["TC-02", "TC-04"]:
             fields = webapp.TPE_TC_OVERRIDE_FIELDS[tc_id]
             self.assertEqual(
                 {f["key"] for f in fields}, {"search_value"}, f"unexpected fields for {tc_id}",
             )
+
+    def test_search_tcs_with_time_filter_have_date_range_defaulting_to_july_2026(self):
+        # TC-06 is excluded — it keeps a single "date" field (see dedicated test below).
+        for tc_id in ["TC-03", "TC-05", "TC-09"]:
+            fields = {f["key"]: f for f in webapp.TPE_TC_OVERRIDE_FIELDS[tc_id]}
+            self.assertEqual(set(fields), {"search_value", "date_from", "date_to"}, tc_id)
+        for tc_id in ["TC-01", "TC-03", "TC-05", "TC-09", "TC-10", "TC-11"]:
+            fields = {f["key"]: f for f in webapp.TPE_TC_OVERRIDE_FIELDS[tc_id]}
+            self.assertEqual((fields["date_from"]["default"](), fields["date_to"]["default"]()),
+                             ("01/07/2026", "31/07/2026"), tc_id)
+
+    def test_tc09_default_description_has_july_data(self):
+        self.assertEqual(webapp.TPE_TC_CONFIG["TC-09"]["search_value"], "Nhận tiền tự động vào Số dư sinh lời")
 
     def test_tc06_has_search_value_and_date_fields(self):
         fields = webapp.TPE_TC_OVERRIDE_FIELDS["TC-06"]
@@ -228,6 +257,32 @@ class TpeRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCase):
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
             await webapp.tpe_transaction_regression_run("TC-01", user="qe")
 
+    async def test_time_filter_tcs_run_with_july_2026_by_default(self):
+        seen = {}
+
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None, verify_ref_detail=False):
+            seen[info_type] = (date_from, date_to)
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+            for tc_id in ["TC-01", "TC-02", "TC-03", "TC-04", "TC-05", "TC-09"]:
+                await webapp.tpe_transaction_regression_run(tc_id, user="qe")
+        july = ("01/07/2026", "31/07/2026")
+        self.assertEqual(seen, {"UserID": july, "AppUser": july, "Phone number": july, "Description": july,
+                                "TransID": (None, None), "AppTransID": (None, None)})
+
+    async def test_overridden_date_range_is_used(self):
+        async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None, verify_ref_detail=False):
+            self.assertEqual((date_from, date_to), ("01/08/2026", "15/08/2026"))
+            return {"total_rows": 1, "headers": [], "first_row": []}
+
+        overrides = {"date_from": "01/08/2026", "date_to": "15/08/2026"}
+        with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search_transactions), \
+             patch.object(webapp.tdovsvc, "get_current_value",
+                          side_effect=lambda _f, tc, k, default: overrides.get(k, default) if tc == "TC-05" else default):
+            await webapp.tpe_transaction_regression_run("TC-05", user="qe")
+
     async def test_tc06_run_passes_date_filter_matching_transaction_date(self):
         async def fake_search_transactions(user_id, info_type=None, search_value=None, date_from=None, date_to=None, verify_ref_detail=False):
             self.assertEqual(date_from, "2026-09-07")
@@ -311,6 +366,76 @@ class TpeReftransidDetailStepsTest(unittest.TestCase):
         self.assertEqual(set(steps.keys()), {"search", "verify_row", "detail_verify"})
 
 
+TPE_HEADERS = ["", "userID", "Mã giao dịch", "Mã đơn hàng", "Ghi chú", "App User", "RefTransId"]
+
+
+def _tpe_result(info_type, search_value, first_row, total_rows=1):
+    return {"info_type": info_type, "search_value": search_value, "total_rows": total_rows,
+            "headers": TPE_HEADERS, "first_row": first_row}
+
+
+class TpeMatchCheckTest(unittest.TestCase):
+    ROW = ["", "250505000000976", "260730000001405", "260818_123020_1787025705980",
+           "Rút sổ kỳ hạn 3 tháng", "demo", "260907000000662"]
+
+    def test_each_info_type_passes_when_its_column_matches(self):
+        for info_type, value in [("UserID", "250505000000976"), ("TransID", "260730000001405"),
+                                 ("AppTransID", "260818_123020_1787025705980"),
+                                 ("AppUser", "demo"), ("Description", "Rút sổ kỳ hạn"),
+                                 ("RefTransID", "260907000000662")]:
+            ok, _ = webapp._tpe_match_check(_tpe_result(info_type, value, self.ROW))
+            self.assertTrue(ok, info_type)
+
+    def test_wrong_transaction_in_first_row_fails(self):
+        ok, actual = webapp._tpe_match_check(_tpe_result("TransID", "999999999999999", self.ROW))
+        self.assertFalse(ok)
+        self.assertIn("KHÔNG khớp", actual)
+
+    def test_zero_rows_fails(self):
+        ok, _ = webapp._tpe_match_check(_tpe_result("TransID", "260730000001405", [], total_rows=0))
+        self.assertFalse(ok)
+
+    def test_missing_column_fails(self):
+        result = {"info_type": "TransID", "search_value": "1", "total_rows": 1,
+                  "headers": ["userID"], "first_row": ["u1"]}
+        ok, _ = webapp._tpe_match_check(result)
+        self.assertFalse(ok)
+
+    def test_phone_number_only_requires_a_trans_id(self):
+        ok, actual = webapp._tpe_match_check(_tpe_result("Phone number", "0332154460", self.ROW))
+        self.assertTrue(ok)
+        self.assertIn("không có cột SĐT", actual)
+        ok, _ = webapp._tpe_match_check(_tpe_result("Phone number", "0332154460", ["", "u1", ""]))
+        self.assertFalse(ok)
+
+    def test_tc02_verify_row_also_checks_user_id(self):
+        result = _tpe_result("TransID", "260730000001405", self.ROW)
+        steps = webapp._tpe_lookup_steps(result, include_login=False, expected_user_id="250505000000976")
+        self.assertEqual(steps["verify_row"]["status"], "pass")
+        steps = webapp._tpe_lookup_steps(result, include_login=False, expected_user_id="111")
+        self.assertEqual(steps["verify_row"]["status"], "fail")
+
+    def test_single_run_step_fails_on_mismatch(self):
+        steps = webapp._tpe_single_run_step(_tpe_result("AppUser", "other-user", self.ROW))
+        self.assertEqual(set(steps), {"run"})
+        self.assertEqual(steps["run"]["status"], "fail")
+
+
+class TpeRunRouteStepsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_tc03_tc04_tc09_now_return_steps(self):
+        for tc_id in ["TC-03", "TC-04", "TC-09"]:
+            cfg = webapp.TPE_TC_CONFIG[tc_id]
+
+            async def fake_search(user_id, info_type, search_value, **_kwargs):
+                return _tpe_result(info_type, search_value, ["", user_id, "x", "y", "z", "w", "v"])
+
+            with patch.object(webapp.btpesvc, "search_transactions", side_effect=fake_search), \
+                 patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
+                result = await webapp.tpe_transaction_regression_run(tc_id, user="qe")
+            self.assertIn("run", result["steps"], tc_id)
+            self.assertEqual(result["steps"]["run"]["status"], "fail", f"{tc_id} {cfg['info_type']}")
+
+
 class BuildTestDataOverrideRowsTest(unittest.TestCase):
     def test_tpe_rows_built_for_every_configured_tc(self):
         with patch.object(webapp.tdovsvc, "list_overrides", return_value={}), \
@@ -354,3 +479,25 @@ class BuildTestDataOverrideRowsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TpeDateFormatTest(unittest.TestCase):
+    def test_to_ui_date(self):
+        b = webapp.btpesvc
+        self.assertEqual(b.to_ui_date("2026-09-07"), "07/09/2026")
+        self.assertEqual(b.to_ui_date("01/07/2026"), "01/07/2026")
+        with self.assertRaises(b.BrowserTpeError):
+            b.to_ui_date("1/7/2026")
+
+
+class TpeTc06StepsTest(unittest.TestCase):
+    def test_refransid_column_shows_detail_link_so_verify_row_checks_trans_id(self):
+        result = {"total_rows": 6, "search_value": "260907000000662", "info_type": "RefTransID",
+                  "headers": ["", "userID", "Mã giao dịch", "RefTransId"],
+                  "first_row": ["", "1", "260907000000668", "Detail"],
+                  "detail_trans_id": "260907000000662"}
+        steps = webapp._tpe_reftransid_detail_steps(result)
+        self.assertEqual({k: v["status"] for k, v in steps.items()},
+                         {"search": "pass", "verify_row": "pass", "detail_verify": "pass"})
+        steps = webapp._tpe_reftransid_detail_steps({**result, "detail_trans_id": "999"})
+        self.assertEqual(steps["detail_verify"]["status"], "fail")

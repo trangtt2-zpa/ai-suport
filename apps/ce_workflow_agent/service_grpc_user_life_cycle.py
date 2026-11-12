@@ -156,7 +156,7 @@ _DEFAULT_IDENTITY_PROFILE = {
 }
 
 
-def set_identity_profile(user_id, identity_number):
+def set_identity_profile(user_id, identity_number, full_name=None, birth_year=None):
     """Set KYC identity profile THẬT qua RPC `SetIdentityProfile` (cùng service UserLifeCycle,
     dùng chung `proto/UM/user_life_cycle_20250922.proto`) — dùng ngay sau khi tạo 1 user test mới
     (register_by_zalo_and_phone/register_by_phone) để user đó có hồ sơ định danh, phục vụ các
@@ -177,11 +177,18 @@ def set_identity_profile(user_id, identity_number):
     set KYC 1 lần qua RPC này.
 
     Raise UserLifeCycleError nếu kết nối/RPC thất bại (không giả kết quả)."""
-    data = _DEFAULT_IDENTITY_PROFILE
+    data = dict(_DEFAULT_IDENTITY_PROFILE)
+    if birth_year:
+        # Đổi năm sinh (vd user dưới 16 tuổi cho Thanh lý số dư): giữ ngày/tháng 25/11 của data mẫu,
+        # birthday là epoch giây (UTC) tương ứng.
+        import calendar
+        import datetime
+        data["birthday_ymd"] = {"day": 25, "month": 11, "year": int(birth_year)}
+        data["birthday"] = calendar.timegm(datetime.datetime(int(birth_year), 11, 25).timetuple())
     request = pb2.SetIdentityProfileRequest(
         user_id=user_id,
         identity_number=identity_number,
-        full_name=data["full_name"],
+        full_name=full_name or data["full_name"],
         birthday=data["birthday"],
         gender=data["gender"],
         identity_type=data["identity_type"],

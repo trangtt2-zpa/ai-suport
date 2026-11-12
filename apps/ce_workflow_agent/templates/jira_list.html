@@ -39,7 +39,7 @@
              data-loading-message="Đang tải chi tiết {{ it.key }}…"><code>{{ it.key }}</code></a>
           <a href="{{ it.url }}" target="_blank" rel="noopener noreferrer" title="Mở trên Jira">↗</a>
           {% if it.missing_format or it.missing_impact_analysis %}
-          <span title="Thiếu: {% if it.missing_format %}format Description (Context / Requirement — Front-end Technical / Acceptance Criteria){% endif %}{% if it.missing_format and it.missing_impact_analysis %}; {% endif %}{% if it.missing_impact_analysis %}comment IMPACT ANALYSIS{% endif %}">⚠️</span>
+          <span title="Thiếu: {% if it.missing_format %}format Description (Context / Requirement — Back-end Technical / Front-end Technical / Acceptance Criteria){% endif %}{% if it.missing_format and it.missing_impact_analysis %}; {% endif %}{% if it.missing_impact_analysis %}comment IMPACT ANALYSIS{% endif %}">⚠️</span>
           {% endif %}
         </td>
         <td>{{ it.summary }}</td>

@@ -1,7 +1,7 @@
 # CE Agent
 
 CE Agent là web app nội bộ cho Quality Engineering và Customer Experience của Zalopay. App hợp
-nhất CE Knowledge, Quality Time Machine, Test Design, Jira, TestLink, tài liệu Main Features và
+nhất CE Knowledge, Quality Time Machine, Test Design, Generate Test Plan, Jira, TestLink, tài liệu Main Features và
 browser regression vào một giao diện FastAPI/Jinja2 duy nhất.
 
 Luồng chất lượng được khuyến nghị:
@@ -18,15 +18,15 @@ Luồng chất lượng được khuyến nghị:
 | `service.py` | Service TestLink XML-RPC |
 | `service_jira.py` | Jira REST adapter |
 | `service_confluence.py` | Confluence search/page adapter, có cache TTL |
+| `service_test_plan.py` | Thu thập scope, chuẩn hóa JSON, preview và dựng Confluence Test Plan draft |
 | `service_quality_time_machine.py` | Evidence collection, risk report, versioning, sync và learning |
-| `service_teams.py` | Đồng bộ Teams read-only theo allowlist CE |
 | `service_gitlab.py` | Đọc và chuẩn hóa GitLab MR metadata/changed files/diff |
 | `service_docs.py` | Parse tài liệu Markdown của Main Features |
 | `service_outapp.py` | Direct API support cho Out-App Ticket |
 | `browser_*.py` | Browser automation thật cho các luồng CSTool |
 | `docs/features/` | Knowledge/Test/Nguồn tài liệu của từng Main Feature |
 | `templates/`, `static/` | Jinja2 UI, loading bot, CSS và favicon |
-| `test_*.py` | Unit/contract test cho QTM, Teams và loading UI |
+| `test_*.py` | Unit/contract test cho QTM và loading UI |
 
 CE Knowledge trên web không dùng KB local. App truy vấn trực tiếp Confluence để tránh nội dung
 local và nguồn thật bị lệch. Skill export `ce-knowledge-base` ở repository root vẫn giữ KB local
@@ -72,6 +72,7 @@ JIRA_API_TOKEN=replace-me
 
 CONFLUENCE_URL=https://confluence.zalopay.vn
 CONFLUENCE_API_TOKEN=replace-me
+CONFLUENCE_DRAFT_SPACE_KEY=~username
 
 TESTLINK_URL=https://testlink.example.internal
 TESTLINK_API_KEY=replace-me
@@ -79,6 +80,47 @@ TESTLINK_API_KEY=replace-me
 
 Jira/Confluence nội bộ dùng Personal Access Token dạng Bearer. Không dùng Basic Auth kiểu Jira
 Cloud và không ghi token trực tiếp vào README, source code hoặc Git remote URL.
+
+### Generate Test Plan
+
+Route `/test-plan` nhận Epic key/title, danh sách Jira ticket và link Confluence do QE xác định.
+Bot tạo preview theo cấu trúc A–F của `Test Plan - Template`: overview, feature scope, regression,
+test design Happy/Unhappy, entry/exit criteria, risk, assumption và dependency. Mỗi ticket đọc
+thành công luôn xuất hiện trong scope; trạng thái thực thi và quality evaluation được giữ
+`TODO/TBD`.
+
+```env
+CONFLUENCE_DRAFT_SPACE_KEY=~username
+TEST_PLAN_CLAUDE_TIMEOUT_SECONDS=240
+# Tuỳ chọn khi muốn dùng template cache khác
+TEST_PLAN_TEMPLATE_PATH=
+```
+
+Tạo preview chỉ đọc Jira/Confluence. Nút `Tạo Confluence Draft` là write action riêng có xác nhận,
+chỉ chấp nhận personal space key bắt đầu bằng `~` và không fallback sang publish nếu Confluence
+không hỗ trợ `status=draft`. User tự mở Confluence và bấm Publish sau khi review.
+
+### QC Report Automation
+
+Route `/qc-report` tích hợp workflow từ `reference/qc-report-cli-master`. Trang web luôn chạy
+preflight trước, sau đó mới cho phép user xác nhận thao tác ghi TestLink/Jira. Workflow hỗ trợ
+QC, STG và PRD; STG/PRD có thể chọn TestLink case ID cụ thể. Các lần chạy lặp lại dùng lại plan,
+build, test case và plan link mà CLI đã tạo.
+
+Runtime cần Bun 1.3+, dependencies của CLI (`npm ci` trong folder reference), Chrome và:
+
+```env
+QC_USER=
+QC_PASS=
+QC_OTP_SECRET=
+# Có thể bỏ trống nếu app đã có JIRA_API_TOKEN
+QC_JIRA_TOKEN=
+TESTLINK_CHROME_EXECUTABLE=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+QC_REPORT_TIMEOUT_SECONDS=900
+```
+
+Nút chạy chỉ xuất hiện khi preflight không có blocker. Workflow sẽ đánh Passed và sync Jira,
+nên UI bắt buộc checkbox và hộp thoại xác nhận ngay trước khi chạy.
 
 ### Quality Time Machine
 
@@ -111,37 +153,6 @@ token có scope `read_api` và chỉ cấp quyền trên những project QE cầ
 MR metadata và endpoint `/diffs`; diff bị collapsed/too-large hoặc vượt giới hạn được ghi thành
 data gap.
 
-### Microsoft Teams evidence
-
-Chọn một trong hai cách xác thực Microsoft Graph:
-
-```env
-# Chạy thử bằng delegated token ngắn hạn
-TEAMS_GRAPH_ACCESS_TOKEN=
-
-# Hoặc app registration nội bộ cho host chạy lâu dài
-TEAMS_TENANT_ID=
-TEAMS_CLIENT_ID=
-TEAMS_CLIENT_SECRET=
-
-QTM_TEAMS_SYNC_DAYS=30
-QTM_TEAMS_MAX_MESSAGES_PER_SOURCE=50
-QTM_TEAMS_CACHE_PATH=
-```
-
-Host web cần credential Microsoft Graph riêng và quyền đọc do Microsoft 365 admin cấp. Token của
-Teams connector trong Codex không được chia sẻ cho app.
-
-Allowlist hiện tại:
-
-- `Zalopay Production Communication Channel`: General, Bug Report, Emergency và Issues
-- `BUG_CSTOOL`
-- `Submit ticket - Urgent`
-
-Adapter chỉ lưu message có đồng thời tín hiệu bug/incident và tín hiệu thuộc phạm vi CE; không
-lưu tên người gửi. Sau khi cấu hình thành công, QE bấm **Đồng bộ Teams** trên QTM để cập nhật
-cache cục bộ.
-
 ### Browser regression
 
 Các biến thường dùng:
@@ -164,6 +175,7 @@ MONEY_RECOVERY_TEST_AMOUNT=1000
 MONEY_RECOVERY_TEST_DEPARTMENT=CS
 MONEY_RECOVERY_TEST_TYPE_INDEX=3
 MONEY_RECOVERY_TEST_MONEY_SOURCE=Ví
+MONEY_RECOVERY_BULK_TEST_FILE=~/Downloads/filetest_Thu hồi hàng loạt.xlsx
 
 USER_QUERY_TEST_INFO_TYPE=ZALOPAY_ID
 TPE_TEST_INFO_TYPE=UserID
@@ -193,8 +205,12 @@ Truy cập:
 - Máy khác cùng VPN: `http://<IP-máy-host>:8800`
 
 Sau login, người dùng có thể chọn CE Knowledge, Main Features, Quality Time Machine, TestLink,
-Jira hoặc Test Design từ sidebar. Route `/` ưu tiên TestLink: nếu chỉ có một project, app chuyển
+Jira, Test Design hoặc Notes từ sidebar. Notes lưu ghi chú cá nhân bằng SQLite, cho phép mở lại,
+chỉnh sửa và tìm theo tiêu đề hoặc nội dung. Route `/` ưu tiên TestLink: nếu chỉ có một project, app chuyển
 thẳng sang danh sách plan; nếu có nhiều project, app hiển thị trang chọn project.
+
+Notes mặc định được lưu tại `.data/notes.sqlite3`; có thể đổi bằng `CE_NOTES_DB_PATH`. Note được
+tách theo username đăng nhập. Không lưu credential, secret hoặc dữ liệu khách hàng thật trong note.
 
 ## Các chức năng
 
@@ -241,7 +257,10 @@ Regression automation thật hiện có (nhóm CSTool, browser automation qua Pl
 
 - Out-App Ticket: bảy case, hỗ trợ tạo ticket, submit chứng từ và kiểm tra/duyệt.
 - Phong tỏa số dư: hai case browser automation.
-- Thu hồi tiền: hai case browser automation.
+- Thu hồi tiền: 14 case browser automation (TC-01→04, TC-16→25 — tạo ticket đơn lẻ, hành vi
+  TransID, tạo hàng loạt, filter/export, và 10 case theo từng Loại yêu cầu) — 11/14 pass thật,
+  2/14 fail thật chưa rõ nguyên nhân gốc (TC-02, TC-17), 1/14 pending (TC-03, đổi cách upload
+  bulk sang file cố định, chưa verify sống lại).
 - Thông tin tài khoản: ba case browser automation.
 - TPE: hai case browser automation.
 
@@ -297,7 +316,7 @@ Route: `/quality-time-machine`
 QTM dùng cho story/task/bug mới và GitLab MR cần đánh giá trước release:
 
 1. Đọc Jira change hiện tại và GitLab MR nếu được cung cấp.
-2. Tìm historical evidence liên quan trong Jira, Confluence, TestLink, Teams đã đồng bộ và
+2. Tìm historical evidence liên quan trong Jira, Confluence, TestLink và
    Quality Learning.
 3. Tách `observed evidence → change connection → failure hypothesis`.
 4. Tính risk priority theo rubric cố định và sinh regression pack.
@@ -347,7 +366,6 @@ Các khả năng bổ sung:
 SQLite runtime mặc định:
 
 - `.data/quality_time_machine.sqlite3`: report, feedback, sync audit và change context
-- `.data/qtm_teams.sqlite3`: Teams evidence cache
 
 Thư mục `.data/` không được commit.
 
@@ -416,7 +434,6 @@ Test suite hiện kiểm tra:
 
 - QTM normalization, risk/test coverage, caching/versioning, MR context, sync audit và learning
 - GitLab MR parsing, host validation, diff truncation và secret redaction
-- Teams filtering, privacy và evidence retrieval
 - Loading container, cancel contract và nhãn regression thật/mô phỏng
 
 `.gitlab-ci.yml` dùng Python 3.11, cài dependencies rồi chạy unittest và compileall.
@@ -428,7 +445,7 @@ Test suite hiện kiểm tra:
 - Máy host phải bật, giữ VPN và giữ uvicorn chạy. Muốn ổn định cần VM/server nội bộ.
 - Không commit `.env`, `.mcp.json`, SQLite `.data/`, Playwright state, token hoặc client secret.
 - Rotate ngay credential từng xuất hiện trong log/Git history; commit xóa file không xóa lịch sử cũ.
-- Teams cần quyền Graph riêng; GitLab MR cần read-only API token riêng.
+- GitLab MR cần read-only API token riêng.
 - Browser automation tạo dữ liệu/tác động thật trên hệ thống test; chỉ chạy với test account và
   kiểm tra trạng thái trước khi retry.
 - Mọi AI output cần QE review. `PASS` không thay thế execution evidence, approval hoặc monitoring

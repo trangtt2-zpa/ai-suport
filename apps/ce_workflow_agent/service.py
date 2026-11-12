@@ -142,6 +142,8 @@ def find_suite_id_by_name(project_id, name):
 def list_plans(project=None, project_id=None):
     c = _c()
     if not project_id:
+        if not project:
+            raise TestLinkError("Thiếu project_id hoặc tên project để tra cứu test plan.")
         proj = _guard(c.tl.getTestProjectByName({**DEV_KEY, "testprojectname": project}))
         if isinstance(proj, dict):
             project_id = proj.get("id")
@@ -231,13 +233,19 @@ def get_case(case_id=None, external_id=None):
 # ── Tạo / Cập nhật Test Case ─────────────────────────────────────────────
 
 def create_case(suite_id, project_id, name, summary="", steps=None,
-                 preconditions="", importance=2, execution_type=1, author="api"):
+                 preconditions="", importance=2, execution_type=1, author=None):
+    author = author or tla.TESTLINK_DEFAULT_AUTHOR
+    if not author:
+        raise TestLinkError(
+            "Thiếu author login TestLink hợp lệ — cấu hình TESTLINK_DEFAULT_AUTHOR trong .env "
+            "(login TestLink thật, KHÔNG dùng placeholder \"api\")."
+        )
     return _guard(_c().tl.createTestCase({
         **DEV_KEY,
         "testsuiteid": suite_id,
         "testprojectid": project_id,
         "testcasename": name,
-        "authorlogin": author or "api",
+        "authorlogin": author,
         "summary": summary or "",
         "steps": steps or [],
         "preconditions": preconditions or "",
@@ -297,6 +305,29 @@ def create_build_triplet(plan_id, task_id, notes=""):
         r = create_build(plan_id, name, notes)
         results.append({"name": name, "result": r})
     return results
+
+
+def add_case_to_plan(plan_id, project_id, case_id, version=1):
+    """Thêm 1 test case (theo id nội bộ) vào plan, dùng version chỉ định."""
+    return _guard(_c().tl.addTestCaseToTestPlan({
+        **DEV_KEY,
+        "testprojectid": project_id,
+        "testplanid": plan_id,
+        "testcaseid": case_id,
+        "version": version,
+    }))
+
+
+def create_case_and_add_to_plan(plan_id, suite_id, project_id, name, summary="", steps=None,
+                                 preconditions="", importance=2, execution_type=1, author=None):
+    """Tạo test case mới rồi thêm ngay vào plan hiện tại (version 1, vừa tạo)."""
+    result = create_case(suite_id, project_id, name, summary, steps, preconditions,
+                          importance, execution_type, author)
+    created = _as_list(result)
+    case_id = created[0].get("id") if created else None
+    if case_id:
+        add_case_to_plan(plan_id, project_id, case_id, version=1)
+    return result
 
 
 def add_cases_by_suite(plan_id, project_id, suite_id, version=None):
@@ -449,49 +480,83 @@ def flatten_cases(cases):
 
 # ── CI/CD Audit ──────────────────────────────────────────────────────────
 
+# Hậu tố quy ước đặt tên build của create_build_triplet() — "{task_id} <hậu tố>".
+_BUILD_ENV_LABELS = ("QC F", "STG R", "PRD F")
+
+_EXEC_STATUS_RANK = {"n": 0, "p": 1, "f": 2, "b": 3}
+
+
+def _ticket_key_from_build_name(name):
+    """Bóc Jira ticket key khỏi tên build kiểu '{ticket} QC F' / '{ticket} STG R' / '{ticket} PRD F'."""
+    name = (name or "").strip()
+    for label in _BUILD_ENV_LABELS:
+        suffix = f" {label}"
+        if name.endswith(suffix):
+            return name[: -len(suffix)].strip()
+    return name
+
+
 def audit_cicd(plan_id):
+    """Coverage theo build, và gộp theo Jira ticket (không phân biệt môi trường QC/STG/PRD).
+
+    getTestCasesForTestPlan bỏ qua param buildid (server quirk — xem CLAUDE.md), luôn trả về
+    toàn bộ case của plan bất kể build nào được truyền vào. Nên phải gọi 1 lần duy nhất rồi tự
+    lọc theo field exec_on_build (build_id sau khi flatten_cases) để tách đúng số liệu từng build.
+    """
     c = _c()
-    builds = _guard(c.tl.getBuildsForTestPlan({**DEV_KEY, "testplanid": plan_id}))
+    builds = _as_list(_guard(c.tl.getBuildsForTestPlan({**DEV_KEY, "testplanid": plan_id})))
+    rows = flatten_cases(_guard(c.tl.getTestCasesForTestPlan({**DEV_KEY, "testplanid": plan_id})))
+    total_case_count = len({r["id"] for r in rows})
+
+    by_build = {}
+    for row in rows:
+        by_build.setdefault(str(row.get("build_id") or ""), []).append(row)
+
+    def _tally(statuses):
+        statuses = list(statuses)
+        failed = sum(1 for s in statuses if s == "f")
+        blocked = sum(1 for s in statuses if s == "b")
+        passed = sum(1 for s in statuses if s == "p")
+        executed = failed + blocked + passed
+        return {
+            "total": total_case_count,
+            "executed": executed,
+            "passed": passed,
+            "failed": failed,
+            "blocked": blocked,
+            "not_run": total_case_count - executed,
+            "coverage_pct": round(executed / total_case_count * 100, 1) if total_case_count else 0,
+        }
 
     audit = []
-    if isinstance(builds, list):
-        for build in builds:
-            bid = build.get("id")
-            cases = c.tl.getTestCasesForTestPlan({
-                **DEV_KEY,
-                "testplanid": plan_id,
-                "buildid": bid,
-            })
-            executed = not_run = total = 0
-            failed = blocked = 0
-            if isinstance(cases, dict):
-                for _, platforms in cases.items():
-                    if isinstance(platforms, dict):
-                        for _, tc in platforms.items():
-                            total += 1
-                            s = tc.get("exec_status", "n")
-                            if s == "p":
-                                executed += 1
-                            elif s == "f":
-                                executed += 1
-                                failed += 1
-                            elif s == "b":
-                                executed += 1
-                                blocked += 1
-                            else:
-                                not_run += 1
-            audit.append({
-                "build_id": bid,
-                "build_name": build.get("name", ""),
-                "active": build.get("active", "0") == "1",
-                "release_date": build.get("release_date", ""),
-                "total": total,
-                "executed": executed,
-                "passed": executed - failed - blocked,
-                "failed": failed,
-                "blocked": blocked,
-                "not_run": not_run,
-                "coverage_pct": round(executed / total * 100, 1) if total else 0,
-            })
+    for build in builds:
+        bid = str(build.get("id"))
+        audit.append({
+            "build_id": bid,
+            "build_name": build.get("name", ""),
+            "active": build.get("active", "0") == "1",
+            "release_date": build.get("release_date", ""),
+            **_tally(r.get("status") for r in by_build.get(bid, [])),
+        })
 
-    return {"plan_id": plan_id, "builds": audit}
+    ticket_builds = {}
+    for b in audit:
+        ticket = _ticket_key_from_build_name(b["build_name"])
+        ticket_builds.setdefault(ticket, []).append(b)
+
+    tickets = []
+    for ticket, builds_for_ticket in ticket_builds.items():
+        best_status = {}
+        for b in builds_for_ticket:
+            for row in by_build.get(b["build_id"], []):
+                case_id = row["id"]
+                s = row.get("status", "n")
+                if _EXEC_STATUS_RANK.get(s, 0) > _EXEC_STATUS_RANK.get(best_status.get(case_id), 0):
+                    best_status[case_id] = s
+        tickets.append({
+            "ticket": ticket,
+            "build_names": [b["build_name"] for b in builds_for_ticket],
+            **_tally(best_status.values()),
+        })
+
+    return {"plan_id": plan_id, "builds": audit, "tickets": tickets}

@@ -4,42 +4,188 @@
 <h1>CE Knowledge</h1>
 <p class="muted">Hỏi bất kỳ điều gì về domain Customer Experience của Zalopay — kiến trúc hệ thống, luồng nghiệp vụ, service nào gọi service nào, PRD ở đâu...</p>
 
-<form class="toolbar" method="get" action="/kb"
+<form class="toolbar" method="get" action="/kb" id="kb-form"
       data-loading-container-id="kb-results-workspace"
       data-loading-message="Đang tìm kiếm kiến thức trong Confluence…"
       data-cancel-label="Hủy tra cứu">
-  <input type="text" name="q" value="{{ q }}" placeholder="VD: CXM là gì? Freeze Balance chạy qua service nào?" style="flex:1">
-  <button class="btn" type="submit">Hỏi</button>
+  <input type="text" name="q" id="kb-question" value="{{ q }}" placeholder="VD: CXM là gì? Freeze Balance chạy qua service nào?" style="flex:1">
+  <button class="btn" type="submit" id="kb-submit">Hỏi</button>
 </form>
 
+<style>
+  /* .card / .btn / .ai-results-empty tự đặt display, nên thuộc tính hidden phải thắng rõ ràng. */
+  #kb-results-workspace [hidden] { display: none !important; }
+</style>
 <div class="ai-results-workspace" id="kb-results-workspace" data-loading-container>
-{% if q %}
-<div class="card">
-  <h3>Câu hỏi</h3>
-  <p style="margin:0 0 16px; font-weight:600;">{{ q }}</p>
-
-  {% if answer_html %}
-  <h3>Trả lời</h3>
-  <div class="answer-prose">{{ answer_html | safe }}</div>
-
-  {% if confluence_used %}
-  <h3>Trang Confluence đã tra cứu</h3>
-  <div style="display:flex; flex-direction:column; gap:6px;">
-    {% for p in confluence_used %}
-    <a href="{{ p.url }}" target="_blank" rel="noopener">🔗 {{ p.title }} <span class="muted">({{ p.space }})</span></a>
-    {% endfor %}
-  </div>
-  {% endif %}
-  {% else %}
-  <p class="muted">Chưa có câu trả lời.</p>
-  {% endif %}
-</div>
-{% else %}
-<div class="ai-results-empty">
+<div class="ai-results-empty" id="kb-empty">
   <span class="qtm-results-empty-icon" aria-hidden="true">?</span>
   <strong>Câu trả lời sẽ hiển thị tại đây</strong>
   <span>Nhập câu hỏi ở phía trên để tra cứu CE Knowledge.</span>
 </div>
-{% endif %}
+<div class="card" id="kb-card" hidden>
+  <h3>Câu hỏi</h3>
+  <p id="kb-card-question" style="margin:0 0 16px; font-weight:600;"></p>
+
+  <h3>Trang Confluence <span id="kb-sources-title">đang đọc</span></h3>
+  <div id="kb-sources" style="display:flex; flex-direction:column; gap:6px; margin-bottom:16px;"></div>
+
+  <div id="kb-answer-block" hidden>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <h3 style="margin-right:auto">Trả lời</h3>
+      <span id="kb-status" class="muted" style="font-size:12px"></span>
+      <button type="button" class="btn small secondary" id="kb-stop" hidden>Dừng</button>
+    </div>
+    <div id="kb-answer-stream" class="answer-prose" style="white-space:pre-wrap"></div>
+    <div id="kb-answer" class="answer-prose" hidden></div>
+  </div>
+  <p id="kb-error" class="muted" style="color:var(--danger, #c0392b)" hidden></p>
 </div>
+</div>
+
+<script>
+  (function () {
+    // Câu trả lời lấy qua /kb/stream (Server-Sent Events, đọc bằng fetch để huỷ được bằng
+    // AbortController): "sources" tới sau vài giây → hiện danh sách trang Confluence; các
+    // "delta" là chữ thô hiện dần; "done" thay bằng bản markdown đã render + chỉ các trang model
+    // thực sự dùng. Form vẫn giữ action GET /kb để link ?q=... chia sẻ được: trang tự hỏi lại.
+    const form = document.getElementById('kb-form');
+    const input = document.getElementById('kb-question');
+    const submitBtn = document.getElementById('kb-submit');
+    const el = (id) => document.getElementById(id);
+    let controller = null;
+
+    function renderSources(pages, title) {
+      el('kb-sources-title').textContent = title;
+      const box = el('kb-sources');
+      box.innerHTML = '';
+      if (!pages.length) {
+        box.innerHTML = '<span class="muted">Không có trang nào.</span>';
+        return;
+      }
+      for (const p of pages) {
+        const a = document.createElement('a');
+        a.href = p.url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = '🔗 ' + p.title + ' ';
+        const space = document.createElement('span');
+        space.className = 'muted';
+        space.textContent = '(' + p.space + ')';
+        a.appendChild(space);
+        box.appendChild(a);
+      }
+    }
+
+    function showError(message) {
+      el('kb-error').textContent = message;
+      el('kb-error').hidden = false;
+    }
+
+    function finishUi(statusText) {
+      el('kb-status').textContent = statusText || '';
+      el('kb-stop').hidden = true;
+      submitBtn.disabled = false;
+    }
+
+    function handleEvent(name, data, loadingHandle) {
+      if (name === 'sources') {
+        window.CELoading?.finish(loadingHandle);
+        renderSources(data.pages, data.pages.length ? 'đang đọc (' + data.pages.length + ')' : 'liên quan');
+        el('kb-answer-block').hidden = false;
+        el('kb-status').textContent = 'Đang viết câu trả lời…';
+        el('kb-stop').hidden = false;
+      } else if (name === 'delta') {
+        el('kb-answer-stream').textContent += data.text;
+      } else if (name === 'done') {
+        el('kb-answer').innerHTML = data.answer_html;
+        el('kb-answer').hidden = false;
+        el('kb-answer-stream').hidden = true;
+        renderSources(data.pages, 'đã tra cứu');
+        finishUi('');
+      } else if (name === 'error') {
+        window.CELoading?.finish(loadingHandle);
+        showError(data.message);
+        finishUi('');
+      }
+    }
+
+    async function ask(question) {
+      controller?.abort();
+      el('kb-empty').hidden = true;
+      el('kb-card').hidden = false;
+      el('kb-card-question').textContent = question;
+      el('kb-sources').innerHTML = '';
+      el('kb-sources-title').textContent = 'đang tìm';
+      el('kb-answer-block').hidden = true;
+      el('kb-answer-stream').textContent = '';
+      el('kb-answer-stream').hidden = false;
+      el('kb-answer').hidden = true;
+      el('kb-error').hidden = true;
+      submitBtn.disabled = true;
+
+      const loadingHandle = window.CELoading?.start({
+        containerId: 'kb-results-workspace',
+        message: 'Đang tìm kiếm kiến thức trong Confluence…',
+        cancelLabel: 'Hủy tra cứu',
+      });
+      controller = loadingHandle?.controller || new AbortController();
+      const signal = loadingHandle?.signal || controller.signal;
+
+      try {
+        const res = await fetch('/kb/stream?q=' + encodeURIComponent(question), {
+          credentials: 'same-origin', signal,
+        });
+        if (!res.ok || !res.body) throw new Error('Server phản hồi lỗi ' + res.status);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let cut;
+          while ((cut = buffer.indexOf('\n\n')) >= 0) {
+            const block = buffer.slice(0, cut);
+            buffer = buffer.slice(cut + 2);
+            let name = 'message';
+            let dataText = '';
+            for (const line of block.split('\n')) {
+              if (line.startsWith('event: ')) name = line.slice(7);
+              else if (line.startsWith('data: ')) dataText += line.slice(6);
+            }
+            if (dataText) handleEvent(name, JSON.parse(dataText), loadingHandle);
+          }
+        }
+        if (!submitBtn.disabled) return;
+        showError('Kết nối bị ngắt trước khi có câu trả lời đầy đủ.');
+        finishUi('');
+      } catch (error) {
+        window.CELoading?.finish(loadingHandle);
+        if (error.name === 'AbortError') {
+          finishUi('Đã dừng.');
+        } else {
+          showError('Không thể tra cứu: ' + error.message + '. Vui lòng thử lại.');
+          finishUi('');
+        }
+      }
+    }
+
+    form.addEventListener('submit', (event) => {
+      // Chặn trước handler submit chung ở base.html (lắng nghe ở document) — trang này tự lấy
+      // câu trả lời qua streaming thay vì tải lại cả trang.
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('q', question);
+      window.history.pushState({}, '', url.href);
+      ask(question);
+    });
+
+    el('kb-stop').addEventListener('click', () => controller?.abort());
+
+    const initial = input.value.trim();
+    if (initial) ask(initial);
+  })();
+</script>
 {% endblock %}

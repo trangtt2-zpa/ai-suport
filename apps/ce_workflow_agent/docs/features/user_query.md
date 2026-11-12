@@ -96,6 +96,7 @@ Lưu ý: `cxm-user-profile` cũng gọi trực tiếp `user-profile` (core) và 
 | GET | `/profile/api/user-rule-info` | Risk/blacklist của user | Session cookie |
 | GET | `/profile/api/internal/financial-info` | Thông tin tài chính (S2S) | HMAC |
 | GET | `/profile/api/internal/bank-link-info` | Danh sách liên kết ngân hàng (S2S) | HMAC |
+| POST | `/profile/api/bank-link/unlink` | Huỷ liên kết ngân hàng (nút "Huỷ liên kết" ở CS Tool); body: user_id, bank_code, payment_instrument (ACC, ...), first_no, last_no, force_remove | Session cookie |
 | POST | `/profile/api/internal/financial-profile` | Financial profile (S2S) | HMAC |
 | GET | `/internal/profile/api/financial-profile/{userId}` | Financial profile theo userId | Session cookie |
 | POST | `/profile/api/internal/filter-by-userid` / `filter-by-phone` / `filter-conditions` | Tìm kiếm user profile (S2S) | HMAC |
@@ -155,170 +156,125 @@ Lưu ý: `cxm-user-profile` cũng gọi trực tiếp `user-profile` (core) và 
 
 ## Quy trình test/check qua CXM Tool
 
-QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/ce_user_information>**
+**Màn hình:** TÀI KHOẢN › Thông tin & Yêu cầu, Hậu kiểm › Hậu Kiểm KYC / Hậu kiểm Face Authen · QC: <https://qc-support.zalopay.vn/ce/master/v4/apps/ce_user_information>
+**Cần chuẩn bị:** tài khoản CS đủ quyền; user test tạo bằng CE Agent › Data Test cho mọi thao tác ghi
 
-Hướng dẫn test thủ công từng chức năng của "Thông tin tài khoản" trên CXM Tool, viết cho người mới chưa từng dùng tool này — làm theo đúng thứ tự bước 1, 2, 3... trong mỗi mục. Không cần biết trước testcase tự động nào đang chạy ở tab Regression test; đây là cách 1 người tự tay bấm và kiểm tra.
+### A. Tra cứu tài khoản
 
-### A. Tra cứu thông tin tài khoản
+1. Chọn "Loại thông tin" (mặc định Số điện thoại; còn ZALOPAY_ID, ZALO_ID, Số giấy tờ, Số điện thoại Zalo), nhập giá trị, bấm "Tìm kiếm".
+2. 4 loại đầu ra 1 card "Thông tin khách hàng" (UserID phải khớp giá trị tra); "Số giấy tờ" ra bảng 7 cột, có thể nhiều dòng.
+3. Tra 1 giá trị không tồn tại, kiểm tra có thông báo không tìm thấy.
 
-1. Vào module **Thông tin tài khoản**.
-2. Chọn "Loại thông tin" (ZALOPAY_ID, Số điện thoại, Số điện thoại Zalo, ZALO_ID, hoặc Số giấy tờ), điền giá trị cần tra, bấm "Tìm kiếm".
-3. Nếu chọn 4 loại đầu, kết quả hiện dạng 1 **card** "Thông tin khách hàng" (profile, KYC level, số dư, ngân hàng liên kết...). Nếu chọn "Số giấy tờ", kết quả hiện dạng 1 **bảng** liệt kê mọi user khớp số giấy tờ đó (có thể nhiều hơn 1 người).
-4. Kiểm tra field UserID trong kết quả có khớp đúng với giá trị vừa tra không.
+**Kết quả đúng:** ZALOPAY_ID/Mã định danh sai định dạng báo lỗi ngay, không gọi tìm kiếm; SĐT dạng "0..." hay "84..." ra cùng kết quả.
 
-### B. Tra cứu 1 user không tồn tại
+### B. Xem chi tiết hồ sơ, mục mở rộng, Tap2pay & nhật ký thiết bị
 
-1. Nhập 1 UserID/SĐT/ZaloID không có thật.
-2. Bấm "Tìm kiếm".
-3. Kiểm tra tool báo rõ "không tìm thấy kết quả" — không được bị crash hay treo màn hình.
+1. Đọc field profile/KYC/số dư trên card; kiểm tra Số dư Ví = Số dư khả dụng + Số dư bị phong toả (Số dư tạm không cộng vào).
+2. Nếu KYC Level có tag "Chi tiết", bấm vào, kiểm tra modal "Thông tin định danh" hiện bảng tiêu chí, đóng được.
+3. Mở lần lượt 9 mục dưới card: Yêu cầu từ người dùng, Thông tin liên kết, Thông tin dịch vụ tài chính, Hạn mức giao dịch, Thông tin giao dịch tính phí tháng, Lịch sử tài khoản v2, Hoạt động, Promotion Abuse - Trạng thái Risk, Thông tin thẻ Tap2pay.
+4. Trong "Thông tin thẻ Tap2pay" bấm "Card Reference ID", mở modal "Lịch sử thẻ", bấm "Tìm kiếm", đóng lại; trong "Hoạt động" bấm 1 "Device ID", kiểm tra mở đúng tab mới hiển thị nhật ký thiết bị đó.
 
-### C. Xem chi tiết định danh (KYC)
+**Kết quả đúng:** 9 mục đều mở được, không lỗi ("Không có dữ liệu" là bình thường); user chưa định danh không có tag "Chi tiết"; nhật ký thiết bị có thể gồm cả user khác dùng chung thiết bị.
 
-1. Trong card kết quả tra cứu (mục A), tìm field "KYC Level".
-2. Nếu có tag "Chi tiết" cạnh field này, bấm vào.
-3. Kiểm tra modal "Thông tin định danh" mở ra, hiển thị đúng bảng tiêu chí KYC0/KYC1 (số điện thoại, PIN, liên kết bank, định danh CCCD...).
-4. Đóng modal lại, kiểm tra modal đóng bình thường.
+### C. Tạo yêu cầu Khóa/Mở khóa tài khoản
 
-### D. Xem các thông tin mở rộng dưới kết quả tra cứu
+1. Bấm "Tạo yêu cầu" trên card, chọn "Khóa tài khoản", chọn 1 Mô tả trong 15 lý do có sẵn, điền Chi tiết, xác nhận.
+2. Kiểm tra Trạng thái đổi ngay "Tài khoản bị khóa (lý do; chi tiết)" — không cần duyệt.
+3. Lặp lại với "Mở khóa tài khoản" (Mô tả tự do) để trả về "Đang hoạt động".
 
-1. Bên dưới card kết quả (mục A) có 9 mục dạng "xổ xuống": Yêu cầu từ người dùng, Thông tin liên kết, Thông tin dịch vụ tài chính, Hạn mức giao dịch, Thông tin giao dịch tính phí tháng, Lịch sử tài khoản v2, Hoạt động, Promotion Abuse - Trạng thái Risk, Thông tin thẻ Tap2pay.
-2. Bấm mở lần lượt từng mục một.
-3. Kiểm tra mỗi mục mở ra không bị lỗi. "Không có dữ liệu" là kết quả bình thường, không phải lỗi.
+**Kết quả đúng:** bỏ trống Mô tả báo lỗi bắt buộc; mỗi lần đổi trạng thái ghi thêm sự kiện Lock/UnlockUser vào "Lịch sử tài khoản v2".
 
-### E. Xem lịch sử thẻ Tap2pay
+### D. Đánh dấu / bỏ đánh dấu "Nghi ngờ gian lận"
 
-1. Mở mục "Thông tin thẻ Tap2pay" (xem mục D).
-2. Bấm vào giá trị ở cột "Card Reference ID".
-3. Kiểm tra modal "Lịch sử thẻ" mở ra.
-4. Bấm nút "Tìm kiếm" trong modal.
-5. Kiểm tra không có lỗi hiện ra — "Không có dữ liệu" là kết quả hợp lệ nếu thẻ chưa có lịch sử.
-6. Đóng modal lại.
+1. Bấm icon (không chữ) góc phải tiêu đề card để mở modal "Ghi chú khách hàng".
+2. Tick "Nghi ngờ gian lận", điền nội dung, bấm "Lưu".
+3. Mở lại modal, kiểm tra checkbox vẫn tick và dòng lịch sử mới nhất đúng nội dung.
+4. Bỏ tick, Lưu lại để trả về ban đầu.
 
-### F. Xem Device activity log
+**Kết quả đúng:** modal không tự đóng sau khi Lưu; mỗi lần Lưu thêm 1 dòng mới, không ghi đè dòng cũ.
 
-1. Mở mục "Hoạt động" (xem mục D).
-2. Trong bảng, bấm vào 1 giá trị ở cột "Device ID".
-3. Kiểm tra 1 tab mới mở ra, hiển thị danh sách hoạt động của thiết bị đó.
-4. Lưu ý: danh sách này có thể hiện cả những user khác từng dùng chung thiết bị đó, không chỉ riêng user đang tra.
+### E. Khóa/mở MMF & huỷ liên kết ngân hàng
 
-### G. Tạo yêu cầu Khóa/Mở khóa tài khoản
+1. MMF: mở mục "Thông tin dịch vụ tài chính" (mục B), ở dòng MMF bấm nút khoá/mở tuỳ trạng thái đang hiện, điền Lý do, xác nhận; lặp lại chiều ngược để trả về ban đầu.
+2. Huỷ liên kết: mở mục "Thông tin liên kết" (mục B), bấm "Huỷ liên kết" ở dòng cần gỡ, xác nhận nếu có hộp thoại.
 
-1. Trên card kết quả tra cứu (mục A), bấm nút "Tạo yêu cầu".
-2. Chọn "Khóa tài khoản", chọn 1 lý do, điền Mô tả, xác nhận tạo.
-3. Kiểm tra field "Trạng thái" của user đổi ngay sang "bị khóa" — không cần đợi ai duyệt.
-4. Lặp lại bước 1-2 với "Mở khóa tài khoản" để trả tài khoản về "Đang hoạt động".
+**Kết quả đúng:** bỏ trống Lý do MMF báo lỗi bắt buộc, MMF giữ nguyên trạng thái; chỉ huỷ liên kết sandbox của user test, không huỷ liên kết user thật.
 
-### H. Đánh dấu / bỏ đánh dấu "Nghi ngờ gian lận"
+### F. Xem, lọc và export danh sách "Yêu cầu"
 
-1. Trên card kết quả tra cứu (mục A), bấm nút icon (không có chữ) ở góc phải.
-2. Modal "Ghi chú khách hàng" mở ra — tick chọn "Nghi ngờ gian lận", điền Mô tả, bấm "Lưu".
-3. Kiểm tra dòng lịch sử ghi chú mới nhất hiện đúng nội dung vừa điền.
-4. Bỏ tick lại, điền Mô tả, Lưu lại để trả tài khoản về trạng thái ban đầu.
+1. Vào TÀI KHOẢN › Yêu cầu, lọc theo Yêu cầu (loại), Thông tin (Id/UserId/SĐT/tên), Trạng thái (mặc định ALL; còn WAITING/DONE/CLOSED), Thời gian.
+2. Kiểm tra kết quả khớp đúng điều kiện đã chọn.
+3. Bấm "Xuất pdf" hoặc "Xuất excel".
 
-### I. Khóa/Mở khóa dịch vụ tài chính MMF
+**Kết quả đúng:** file xuất khớp đúng tập dữ liệu đang lọc; lọc không ra kết quả thì bảng trống, không lỗi.
 
-1. Mở mục "Thông tin dịch vụ tài chính" (xem mục D).
-2. Ở dòng MMF, bấm nút "Khóa tài khoản" hoặc "Mở khóa tài khoản" (tuỳ trạng thái hiện tại đang hiện nút nào).
-3. Điền Lý do, xác nhận.
-4. Kiểm tra trạng thái MMF đổi đúng.
-5. Bấm lại (đổi chiều ngược lại) để trả MMF về trạng thái ban đầu.
+### G. Tạo & xử lý yêu cầu Reset / Đóng tài khoản
 
-### J. Xem và lọc danh sách "Yêu cầu"
+1. Ở trang Yêu cầu (mục F), bấm "Tạo yêu cầu mới", nhập "Mã định danh ZaloPay" (15 chữ số) rồi rời ô — các field thông tin user phải tự điền đúng.
+2. Chọn 1 trong 6 loại yêu cầu (Khóa/Mở khóa, Reset Mật khẩu thanh toán/Profile Level/KYC, Đóng tài khoản), điền Mô tả, bấm "Tạo yêu cầu".
+3. Bấm "Xử lý" trên dòng WAITING, bấm nút xử lý đúng tên loại yêu cầu ở cuối trang, điền Mô tả xử lý, xác nhận.
+4. Kiểm tra trạng thái chuyển "DONE".
 
-1. Vào **TÀI KHOẢN > Yêu cầu**.
-2. Lọc theo "Yêu cầu" (loại), "Thông tin" (UserId/SĐT/tên), "Trạng thái" (WAITING/DONE/CLOSED/ALL).
-3. Kiểm tra mọi dòng kết quả có khớp đúng cả 3 điều kiện đã chọn không.
-4. Thử bấm "Xuất pdf"/"Xuất excel", kiểm tra file mở/tải về đúng, không lỗi.
+**Kết quả đúng:** Mã định danh sai báo "Mã định danh gồm 15 chữ số"; không tồn tại báo "Không tìm thấy thông tin user"; Reset Mật khẩu thanh toán ghi sự kiện ResetPin; Reset KYC đưa KYC Level về chưa định danh.
 
-### K. Khóa/mở tài khoản hàng loạt qua Excel
+### H. Xử lý hàng loạt qua Excel (khoá/mở tài khoản, MMF)
 
-1. Ở trang "Yêu cầu" (mục J), bấm nút "Mở/Khóa hàng loạt".
-2. Chọn 1 file Excel danh sách userID cần xử lý.
-3. Kiểm tra hiện bảng xem trước danh sách.
-4. Bấm "Xử lý".
-5. Kiểm tra mỗi dòng trả về kết quả SUCCESS hoặc FAIL rõ ràng — 1 dòng lỗi không được làm hỏng cả file.
+1. Tải "Template Mở/Khóa hàng loạt", điền danh sách userID, bấm "Mở/Khóa hàng loạt" rồi chọn file đó, kiểm tra bảng xem trước, bấm "Xử lý".
+2. Với MMF: bấm "Tạo Khóa/Mở tài khoản SDSL hàng loạt", tải Template, điền rồi chọn lại file, bấm "Tiếp tục".
 
-### L. Khóa/mở MMF hàng loạt qua Excel
+**Kết quả đúng:** khoá/mở tài khoản — mỗi dòng trả SUCCESS/FAIL riêng, 1 dòng lỗi không hỏng cả file. SDSL MMF — chỉ báo đã nhận yêu cầu, kết quả trả qua email.
 
-1. Ở trang "Yêu cầu" (mục J), bấm nút "Tạo Khóa/Mở tài khoản SDSL hàng loạt".
-2. Tải file mẫu (Template), điền danh sách, tải file lên.
-3. Bấm "Tiếp tục".
-4. Kiểm tra hiện thông báo đã nhận yêu cầu thành công.
-5. Lưu ý: đây là xử lý ngầm — kết quả từng dòng chỉ biết được qua email sau đó, không hiện ngay trên màn hình.
+### I. Hậu kiểm KYC
 
-### M. Hậu kiểm KYC
+⚠️ Đa phần hồ sơ ở đây là khách hàng thật đang chờ duyệt — xác nhận người vận hành trước khi xử lý.
 
-⚠️ Đây là hồ sơ của KHÁCH HÀNG THẬT đang chờ duyệt, không phải account test — cần xác nhận với người vận hành trước khi làm.
+1. Vào Hậu kiểm › Hậu Kiểm KYC, lọc đúng hồ sơ cần xử lý, bấm "Hậu kiểm" ở dòng đó.
+2. Chọn "Đạt" hoặc "Không đạt"; nếu "Không đạt" phải chọn "Đối tượng" trước mới chọn được "Lý do".
+3. Điền Mô tả, bấm "Đồng ý".
 
-1. Vào **Hậu kiểm > Hậu Kiểm KYC**.
-2. Chọn 1 dòng trong danh sách, bấm "Hậu kiểm".
-3. Xem thông tin cá nhân trong modal, chọn "Đạt" hoặc "Không đạt".
-4. Nếu chọn "Không đạt", phải chọn "Đối tượng" trước rồi mới chọn được "Lý do" (chọn Lý do trước khi có Đối tượng sẽ không ra lựa chọn nào).
-5. Điền Mô tả, bấm "Đồng ý".
-6. Kiểm tra thông báo xác nhận thành công hiện ra.
+**Kết quả đúng:** hiện thông báo thành công; dòng vừa xử lý đổi sang hiện kết quả thay nút "Hậu kiểm"; đổi "Đối tượng" sau khi đã chọn Lý do sẽ xoá Lý do đã chọn.
 
-### N. Hậu kiểm Face Authen
+### J. Hậu kiểm Face Authen
 
-⚠️ Cùng lưu ý như mục M — đây cũng là hồ sơ khách hàng thật.
+⚠️ Cùng lưu ý như mục I.
 
-1. Vào **Hậu kiểm > Hậu kiểm Face Authen**.
-2. Chọn 1 dòng, bấm "Xử lý".
-3. Trong modal, bấm "Accept" (đồng ý) hoặc "Cancel" (huỷ).
-4. Kiểm tra thông báo xác nhận thành công hiện ra, modal tự đóng.
+1. Vào Hậu kiểm › Hậu kiểm Face Authen, lọc theo UserID (mặc định hiện "Chưa hậu kiểm"), bấm "Xử lý" ở dòng cần duyệt.
+2. Trong modal, bấm "Accept" hoặc chọn Đối tượng + điền Mô tả rồi bấm "Reject".
 
-### O. Tạo & xử lý yêu cầu Reset Mật khẩu thanh toán / Reset Profile Level / Reset KYC
+**Kết quả đúng:** hiện thông báo thành công, modal tự đóng, trạng thái hậu kiểm đổi đúng.
 
-1. Vào **TÀI KHOẢN > Yêu cầu**, bấm "+ Tạo yêu cầu mới".
-2. Chọn loại yêu cầu, điền UserID (đủ 15 chữ số) và Mô tả.
-3. Bấm "Tạo yêu cầu".
-4. Kiểm tra yêu cầu xuất hiện trong danh sách ở trạng thái chờ xử lý.
-5. Bấm "Xử lý" trên dòng vừa tạo, điền Mô tả xử lý, xác nhận.
-6. Kiểm tra trạng thái chuyển thành "DONE".
+### K. Tra cứu Yêu cầu KYC (Yêu cầu định danh)
 
-### P. Snapshot lịch sử tài khoản
+1. Vào Yêu cầu từ người dùng › Yêu cầu định danh › Yêu cầu KYC (trang "Quản lý yêu cầu định danh").
+2. Chọn Trạng thái (mặc định PROCESSING, chọn ALL để xem tất cả), Ngày tạo (tối đa 60 ngày), có thể chọn thêm Kyc Source, rồi bấm "Tìm kiếm".
+3. Chọn Thông tin = UserID, Số điện thoại hoặc Số giấy tờ, nhập giá trị của 1 hồ sơ đang có trong danh sách, bấm "Tìm kiếm".
+4. Bấm "Xem" ở 1 dòng để mở chi tiết hồ sơ.
+5. Bấm "Xuất EXCEL" và "Xuất EXCEL (cập nhật)".
 
-1. Chọn 1 user.
-2. Xem lại thông tin (profile, KYC, khóa/mở, PIN, số dư) tại 1 thời điểm quá khứ cụ thể.
-3. Kiểm tra dữ liệu snapshot có khớp đúng với trạng thái thực tế của user tại thời điểm đó không.
+**Kết quả đúng:** kết quả ở cả 2 bảng ("Yêu cầu định danh", "Cập nhật định danh") khớp bộ lọc; chọn Ngày tạo quá 60 ngày báo "Thời gian tìm kiếm không thể vượt quá 60 ngày"; lọc không có hồ sơ hiện "Không tìm thấy dữ liệu phù hợp"; modal "Chi tiết yêu cầu định danh - <Mã yêu cầu>" có đúng thông tin KYC/NFC của dòng đã chọn. Không bấm duyệt/từ chối hồ sơ khi chỉ kiểm tra tra cứu.
 
-### Q. Tra cứu Risk / Fraud / Blacklist
+### Lưu ý khi test
 
-1. Tra cứu thông tin risk/net profit của 1 user.
-2. Kiểm tra hiển thị đúng thông tin risk, loại vi phạm (nếu có), ngày vào blacklist (nếu có).
-3. Nếu user đã bị đánh dấu gian lận (xem mục H), kiểm tra cảnh báo fraud hiển thị đúng khi tra cứu lại.
-
-### R. NFC eKYC Ticket
-
-1. Xem danh sách ticket NFC eKYC, lọc theo nguồn/trạng thái.
-2. Xem chi tiết 1 ticket.
-3. Phê duyệt hoặc từ chối ticket, kiểm tra trạng thái cập nhật đúng.
-4. Bấm "Export" để xuất danh sách ra Excel, kiểm tra nhận được file qua email đúng dữ liệu đã lọc.
-5. Thử export 2 lần liên tiếp của cùng 1 user, kiểm tra lần thứ 2 bị chặn (chỉ 1 export/user tại 1 thời điểm).
-
-### S. Pay by Wallet & Lì xì
-
-1. Tra cứu danh sách thẻ Pay by Wallet của 1 user, xem lịch sử vòng đời thẻ.
-2. Tra cứu thông tin lì xì: bundle, lịch sử mua, lịch sử mở.
-3. Kiểm tra dữ liệu hiển thị có đúng với thực tế của user không.
-
-### Lưu ý chung khi test
-
-- Dữ liệu đi qua **3 tầng service** (`user-profile` → `owl-user-profile` → `cxm-user-profile`) phải nhất quán — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, kiểm tra rõ đây là hành vi chấp nhận được hay lỗi thật.
-- Cảnh báo fraud/risk phải đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi) — thử lại tốc độ cập nhật khi user vừa bị đánh dấu gian lận.
-- Phân quyền theo nhóm endpoint (`read`/`update`/`export`): user thiếu quyền phải bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào.
-- Tab **Update Data** cho chọn 1 testcase (dropdown) để đổi UserID/giá trị tra cứu/lý do/đường dẫn file mà TC-01→13, TC-20 sẽ dùng khi bấm Run ở tab Regression, không cần sửa code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…" liệt kê các giá trị đã từng lưu + option "(mặc định)" để quay về bất cứ lúc nào. Không áp dụng cho TC-14/15/16 (hồ sơ khách hàng thật) hay TC-17/18/19 (tự tạo UserID mới mỗi lần Run).
+- TTL cache Redis 30 ngày ở core có thể gây lệch dữ liệu tạm thời giữa 3 tầng service, không phải luôn là lỗi.
+- Thao tác ghi (C, D, E, G, H) dùng user tạo bằng Data Test, không dùng user/hồ sơ thật.
+- Chưa xác nhận (kiểm tra khi gặp): ZALOPAY_ID/ZALO_ID không tồn tại có thể chỉ trống màn hình; huỷ liên kết ngân hàng xác nhận/ghi sự kiện gì; khoá tổng có kéo khoá MMF; kết quả đúng Reset Profile Level/Đóng tài khoản.
+- Trang Yêu cầu KYC chỉ ghi nhận giá trị bộ lọc khi rời ô — gõ xong bấm ra ngoài rồi mới bấm "Tìm kiếm". Đã thấy (chờ dev xác nhận): tìm theo Số điện thoại gửi đi giá trị cũ, Số giấy tờ bị đổi sang dạng số điện thoại; Xuất EXCEL không tải file về trình duyệt (API chỉ trả SUCCESS).
+- Upload Excel hàng loạt có thể hiện toast "Upload file thất bại" dù xử lý thật thành công — tin kết quả ở bảng, không tin toast.
+- NFC eKYC ticket riêng, Pay by Wallet, Lì xì, Snapshot lịch sử tài khoản cũng tồn tại nhưng chưa khảo sát kỹ trên live.
+- Phân quyền theo nhóm endpoint không nằm trong phạm vi hướng dẫn này.
 
 
 # Regression test
 
 ## Checklist regression — Truy vấn thông tin user
 
-Chạy lại khi có thay đổi ở bất kỳ tầng nào trong 3 tầng service (`user-profile` → `owl-user-profile` → `cxm-user-profile`), vì rất nhiều feature CS Tool khác (Freeze Balance, Thu hồi tiền, TPE...) đọc số dư/thông tin user qua chuỗi này. 20 testcase (TC-01 → TC-20) đã tự động hoá qua `browser_userquery.py`, chạy được trực tiếp ở tab Regression test — danh sách dưới đây map từng nhóm nghiệp vụ với đúng TC tương ứng, kèm phần còn lại vẫn phải test tay.
+Chạy lại khi có thay đổi ở bất kỳ tầng nào trong 3 tầng service (`user-profile` → `owl-user-profile` → `cxm-user-profile`), vì rất nhiều feature CS Tool khác (Freeze Balance, Thu hồi tiền, TPE...) đọc số dư/thông tin user qua chuỗi này. 31 testcase (TC-01 → TC-31) đã tự động hoá — TC-01 → TC-20 và TC-31 qua `browser_userquery.py`, TC-21 → TC-30 (trang Yêu cầu KYC) qua `browser_ekyc_request.py`, chạy được trực tiếp ở tab Regression test — danh sách dưới đây map từng nhóm nghiệp vụ với đúng TC tương ứng, kèm phần còn lại vẫn phải test tay.
 
 - **Tính nhất quán 3 tầng**: đổi dữ liệu ở core `user-profile` phải phản ánh đúng lên `owl-user-profile`/`cxm-user-profile` — chú ý **TTL cache Redis 30 ngày** ở tầng core có thể gây lệch dữ liệu tạm thời, verify rõ đây là hành vi chấp nhận được hay lỗi thật. Mọi TC-01→20 đều đọc qua chuỗi này nên là nơi phát hiện lệch dữ liệu đầu tiên.
 - **Tra cứu profile cơ bản theo 5 loại thông tin** (TC-01 ZALOPAY_ID, TC-02 Số giấy tờ, TC-04 Số điện thoại, TC-05 Số điện thoại Zalo, TC-06 ZALO_ID): vẫn trả đúng, không lẫn dữ liệu giữa các user; UserID trong kết quả phải khớp đúng giá trị đã tra. **User không tồn tại** (TC-03): tool phải báo đúng "không tìm thấy", không crash.
 - **Modal "Thông tin định danh" (KYC detail)** mở từ tag "Chi tiết" ở field KYC Level trong card kết quả (verify trong TC-01): hiển thị đúng bảng tiêu chí KYC0/KYC1/KYC Condition, đóng modal lại bình thường.
 - **9 section mở rộng dưới card kết quả** (Yêu cầu từ người dùng/Thông tin liên kết/Thông tin dịch vụ tài chính/Hạn mức giao dịch/Thông tin giao dịch tính phí tháng/Lịch sử tài khoản v2/Hoạt động/Promotion Abuse - Trạng thái Risk/Thông tin thẻ Tap2pay): cả 9 vẫn mở được, không lỗi/crash, "Không có dữ liệu" là trạng thái hợp lệ (verify trong TC-01). Riêng **Tap2pay** có thêm TC-20 verify sâu hơn: bấm giá trị cột "Card Reference ID" mở đúng modal "Lịch sử thẻ", bấm "Tìm kiếm" không phát sinh lỗi kể cả khi account chưa gắn thẻ thật (Card Reference ID = "-").
+- **Số dư Ví khớp Sao kê tài khoản** (TC-31, chỉ đọc): bấm số dư Ví mở tab Sao kê của đúng user; số dư của giao dịch cuối cùng (trang cuối) và `closing_balance` đều bằng Số dư Ví trên Thông tin tài khoản.
 - **Khóa/Mở khóa tài khoản** (TC-07) và **Khóa/mở khóa dịch vụ tài chính MMF** (TC-09): đổi đúng trạng thái, TỰ khôi phục lại trạng thái ban đầu trong cùng 1 lần chạy (gọi hành động 2 lần liên tiếp) — nếu lần khôi phục fail, TC báo lỗi rõ ràng yêu cầu vào CS Tool đổi tay trước khi chạy TC khác.
 - **Đánh dấu/bỏ đánh dấu "Nghi ngờ gian lận"** (TC-08): cảnh báo fraud vẫn đồng bộ đúng với Risk Platform (titan-grpc/titan-rpi), tự khôi phục lại trạng thái ban đầu cùng pattern với TC-07/09.
 - **Device activity log** (TC-10, đọc thuần): bấm Device ID trong "Hoạt động" vẫn mở đúng tab mới hiển thị danh sách hoạt động của đúng device đó.
@@ -326,8 +282,9 @@ Chạy lại khi có thay đổi ở bất kỳ tầng nào trong 3 tầng servi
 - **Bulk hàng loạt qua upload Excel**: khóa/mở tài khoản (TC-12) và khóa/mở MMF (TC-13, xử lý bất đồng bộ, kết quả trả qua email) — dòng lỗi trong file không được chặn cả file, kết quả cuối vẫn phải đúng qua email.
 - **Hậu kiểm KYC** (TC-14 "Đạt" ở "Yêu cầu định danh", TC-15 "Không đạt" ở "Cập nhật định danh") và **Hậu kiểm Face Authen** (TC-16 "Accept"): GHI THẬT trên hồ sơ khách hàng thật đang chờ hậu kiểm (không phải account test) — verify trạng thái cập nhật đúng bằng cách lọc lại theo đúng verdict + tra theo UserID/Số giấy tờ vừa xử lý. Danh sách "Chưa hậu kiểm" có thể trống thật (không phải bug) — TC phải báo rõ "không có dòng nào để xử lý" thay vì timeout mơ hồ.
 - **Reset Mật khẩu thanh toán / Reset Profile Level / Reset KYC** qua menu "Yêu cầu" (TC-17/18/19): mỗi lần Run tự tạo UserID + số điện thoại HOÀN TOÀN MỚI qua gRPC (`register_by_phone`, không tái sử dụng/chia sẻ giữa 3 TC hay với form thủ công) → tạo yêu cầu → query lại xác nhận đúng dòng → bấm "Xử lý" → verify status chuyển "DONE".
+- **Yêu cầu KYC — Yêu cầu từ người dùng › Yêu cầu định danh** (TC-21 → TC-30, chỉ đọc, khoảng Ngày tạo mặc định 08/06–06/08/2026 sửa được trong Dữ liệu test): TC-21 vào trang qua menu + bộ lọc mặc định, TC-22 danh sách lựa chọn bộ lọc, TC-23 tìm ALL trong khoảng ngày, TC-24 lọc Trạng thái, TC-25 lọc Kyc Source, TC-26 tìm theo UserID/SĐT/Số giấy tờ (đang FAIL — SĐT gửi giá trị cũ, Số giấy tờ bị đổi dạng SĐT), TC-27 chặn khoảng > 60 ngày, TC-28 bộ lọc không có hồ sơ, TC-29 xem chi tiết, TC-30 Xuất EXCEL (API trả SUCCESS nhưng không tải file — chờ PO xác nhận nơi nhận file). Duyệt/từ chối hồ sơ chưa tự động hoá.
 - **Phân quyền theo nhóm endpoint** (`read`/`update`/`export` riêng cho từng resource): user thiếu quyền vẫn bị chặn đúng chỗ, không lộ thao tác ngoài quyền khi có endpoint mới thêm vào — **chưa tự động hoá**, vẫn cần test tay.
-- **Còn lại chưa có TC tự động** (test tay khi có thay đổi liên quan): Snapshot lịch sử tài khoản theo thời điểm quá khứ, danh sách/export NFC eKYC Ticket riêng biệt với Hậu kiểm KYC ở trên, Pay by Wallet & Lì xì — xem cách test tay chi tiết ở mục P/R/S trong phần "Quy trình test/check qua CXM Tool" phía trên.
+- **Còn lại chưa có TC tự động** (test tay khi có thay đổi liên quan): Snapshot lịch sử tài khoản theo thời điểm quá khứ, danh sách/export NFC eKYC Ticket riêng biệt với Hậu kiểm KYC ở trên, Pay by Wallet & Lì xì — các màn này chưa có hướng dẫn test tay riêng trong phần "Quy trình test/check qua CXM Tool" (chưa đối chiếu với CS Tool QC thật), xem mục "Lưu ý khi test" ở đó.
 
 # Nguồn tài liệu
 

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Tổng quan — CE Agent{% endblock %}
+{% block content %}
+{# Trang chủ cho người xem (triển lãm) — số liệu tính trực tiếp trong app.overview(), xem
+   docs/superpowers/specs/2026-10-05-overview-dashboard-design.md. Số None hiện "—". #}
+<style>
+  .ov-hero { padding: 28px 28px 24px; border-radius: var(--radius); color: #fff;
+    background: linear-gradient(120deg, var(--brand-dark), var(--brand) 55%, var(--violet)); box-shadow: var(--shadow); }
+  .ov-hero h1 { margin: 0 0 6px; font-size: clamp(22px, 3vw, 30px); color: #fff; }
+  .ov-hero p { margin: 0 0 18px; opacity: .92; }
+  .ov-cta { display: flex; flex-wrap: wrap; gap: 10px; }
+  .ov-cta a { padding: 10px 16px; border-radius: 999px; font-weight: 600; text-decoration: none;
+    background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  .ov-cta a.primary { background: #fff; color: var(--brand-dark); border-color: #fff; }
+  .ov-cta a:hover { text-decoration: none; filter: brightness(1.05); }
+  .ov-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 18px 0; }
+  .ov-stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
+  .ov-stat b { display: block; font-size: 34px; line-height: 1.1; color: var(--brand); font-variant-numeric: tabular-nums; }
+  .ov-stat span { color: var(--muted); font-size: 13px; }
+  .ov-stat.bug b { color: var(--danger); }
+  .ov-table-wrap { overflow-x: auto; }
+  .ov-table { width: 100%; border-collapse: collapse; }
+  .ov-table th, .ov-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .ov-table th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .ov-table td.num { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ov-bar { display: inline-flex; width: 140px; height: 10px; border-radius: 999px; overflow: hidden;
+    background: var(--sunken); vertical-align: middle; margin-right: 8px; }
+  .ov-bar i { display: block; height: 100%; }
+  .ov-bar .p { background: var(--success); }
+  .ov-bar .f { background: var(--danger); }
+  .ov-journey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ov-journey a { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--brand-soft);
+    color: var(--text); font-weight: 600; text-decoration: none; }
+  .ov-journey a:hover { background: var(--sunken); text-decoration: none; }
+  .ov-journey small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .ov-arrow { color: var(--muted); }
+</style>
+
+<section class="ov-hero">
+  <h1>CE Agent</h1>
+  <p>AI viết test. Robot chạy test. QE xác nhận lỗi. Lỗi được sửa trước khi tới khách hàng.</p>
+  <div class="ov-cta">
+    <a class="primary" href="#" id="ov-run-all" data-chain="{{ run_chain | join(',') }}" onclick="return startRunAll(event)">▶ Chạy tất cả robot</a>
+    <a href="/kb" data-loading-link>💬 Hỏi CE Knowledge</a>
+    <a href="/quality-time-machine" data-loading-link>🔮 Phân tích rủi ro</a>
+  </div>
+</section>
+
+<div class="ov-stats">
+  <div class="ov-stat"><b>{{ stats.designed if stats.designed else '—' }}</b><span>testcase thiết kế</span></div>
+  <div class="ov-stat"><b>{{ stats.automated if stats.automated else '—' }}</b><span>case đã tự động</span></div>
+  <div class="ov-stat bug"><b>{{ stats.bugs if stats.bugs is not none else '—' }}</b><span>lỗi phát hiện</span></div>
+  <div class="ov-stat"><b>{{ stats.runs if stats.runs is not none else '—' }}</b>
+    <span>lần robot đã chạy{% if stats.avg_s %} · ~{{ stats.avg_s }}s/case{% endif %}</span></div>
+</div>
+
+<section class="card" style="margin-bottom:18px">
+  <div class="qtm-section-label">Theo tính năng</div>
+  <div class="ov-table-wrap">
+    <table class="ov-table">
+      <thead><tr><th>Tính năng</th><th>Thiết kế</th><th>Tự động</th><th>Lần chạy gần nhất</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><a href="/features/{{ r.slug }}?tab=regression" data-loading-link>{{ r.title }}</a></td>
+          <td class="num">{{ r.designed if r.designed is not none else '—' }}</td>
+          <td class="num">{{ r.automated if r.automated is not none else '—' }}</td>
+          <td>
+            {% if r.last %}
+            <span class="ov-bar" aria-hidden="true"><i class="p" style="width:{{ (100 * r.last.pass / r.last.total) | round(1) }}%"></i><i class="f" style="width:{{ (100 * r.last.fail / r.last.total) | round(1) }}%"></i></span>
+            {{ r.last.pass }} ✅ PASS · {{ r.last.fail }} 🐞 phát hiện lỗi
+            {% else %}<span class="muted">— chưa ghi lịch sử chạy</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="qtm-section-label">Hành trình 1 ticket</div>
+  <div class="ov-journey">
+    <a href="/jira" data-loading-link>📝 Jira<small>ticket mới</small></a><span class="ov-arrow">→</span>
+    <a href="/test-design" data-loading-link>🤖 Design Checklist<small>AI soạn checklist</small></a><span class="ov-arrow">→</span>
+    <a href="/features/money-recovery?tab=testdesign" data-loading-link>📐 Test Design<small>testcase chi tiết</small></a><span class="ov-arrow">→</span>
+    <a href="/features/money-recovery?tab=regression" data-loading-link>▶ Robot chạy<small>trên CS Tool thật</small></a><span class="ov-arrow">→</span>
+    <a href="/features/money-recovery?tab=testdesign" data-loading-link>🐞 Phát hiện lỗi<small>ghi BUG trong test design</small></a>
+  </div>
+</section>
+<script>
+  // Chạy tuần tự mọi case automation thật theo thứ tự tính năng trong bảng bên dưới (trên xuống): mở tab Automation Test của
+  // tính năng đầu tiên với ?autorun=1&chain=...; mỗi trang tự chạy xong rồi chuyển sang tính năng kế (xem autoRunChain() ở
+  // feature_detail.html).
+  function startRunAll(ev) {
+    ev.preventDefault();
+    var chain = (document.getElementById('ov-run-all').dataset.chain || '').split(',').filter(Boolean);
+    if (!chain.length) { alert('Chưa có case automation nào để chạy.'); return false; }
+    if (!confirm('Chạy tất cả robot sẽ lần lượt chạy mọi case automation đã có (' + chain.length + ' tính năng) trên QC thật: tạo ticket/yêu cầu/user thật, mở cửa sổ Chromium, mất nhiều thời gian (có thể hơn 1 giờ). Bạn có thể bấm "Hủy chạy tất cả" trên từng trang để dừng. Tiếp tục?')) return false;
+    var first = chain.shift();
+    location.href = '/features/' + first + '?tab=regression&autorun=1&chain=' + encodeURIComponent(chain.join(','));
+    return false;
+  }
+</script>
+{% endblock %}

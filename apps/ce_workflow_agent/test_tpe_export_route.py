@@ -13,14 +13,31 @@ os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 import app as webapp  # noqa: E402
 
 
+# Route Run giờ ghi lịch sử chạy (_recorded_run) — trỏ sang DB tạm để test không ghi vào
+# .data/regression_runs.sqlite3 thật.
+import tempfile as _tempfile  # noqa: E402
+import service_regression_runs as _runsvc  # noqa: E402
+_RUNS_TMP = _tempfile.TemporaryDirectory()
+_RUNS_PATCH = patch.object(_runsvc, "DB_PATH", Path(_RUNS_TMP.name) / "runs.sqlite3")
+
+
+def setUpModule():
+    _RUNS_PATCH.start()
+
+
+def tearDownModule():
+    _RUNS_PATCH.stop()
+    _RUNS_TMP.cleanup()
+
+
 class TpeExportConfigTest(unittest.TestCase):
     def test_tc10_is_pdf_tc11_is_excel(self):
         self.assertEqual(webapp.TPE_EXPORT_TC_CONFIG, {"TC-10": "pdf", "TC-11": "excel"})
 
-    def test_tc10_tc11_have_only_user_id_override_field(self):
+    def test_tc10_tc11_have_user_id_and_date_range_fields(self):
         for tc_id in ["TC-10", "TC-11"]:
             fields = webapp.TPE_TC_OVERRIDE_FIELDS[tc_id]
-            self.assertEqual({f["key"] for f in fields}, {"user_id"})
+            self.assertEqual({f["key"] for f in fields}, {"user_id", "date_from", "date_to"})
 
     def test_tc10_tc11_present_in_regression_cases(self):
         cases = {tc["id"] for tc in webapp.REGRESSION_CASES["tpe-transaction"]}
@@ -85,18 +102,20 @@ class TpePdfExportStepsTest(unittest.TestCase):
 
 class TpeExportRegressionRunDispatchTest(unittest.IsolatedAsyncioTestCase):
     async def test_tc10_dispatches_to_pdf_export(self):
-        async def fake_search_and_export_pdf(user_id):
+        async def fake_search_and_export_pdf(user_id, date_from=None, date_to=None):
             return {"ui_total_rows": 1, "export_file_size": 10}
 
         with patch.object(webapp.btpesvc, "search_and_export_pdf", side_effect=fake_search_and_export_pdf) as mock_pdf, \
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):
             result = await webapp.tpe_transaction_regression_run("TC-10", user="qe")
         mock_pdf.assert_called_once()
+        # Xuất file tra theo UserID → cùng khoảng Thời gian mặc định 07/2026.
+        self.assertEqual(mock_pdf.call_args.kwargs, {"date_from": "01/07/2026", "date_to": "31/07/2026"})
         self.assertIn("steps", result)
         self.assertEqual(set(result["steps"].keys()), {"search", "export"})
 
     async def test_tc11_dispatches_to_excel_export(self):
-        async def fake_search_and_export_excel(user_id):
+        async def fake_search_and_export_excel(user_id, date_from=None, date_to=None):
             return {"ui_total_rows": 1, "export_file_size": 10}
 
         with patch.object(webapp.btpesvc, "search_and_export_excel", side_effect=fake_search_and_export_excel) as mock_excel, \
@@ -106,7 +125,7 @@ class TpeExportRegressionRunDispatchTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("steps", result)
 
     async def test_tc10_uses_overridden_user_id(self):
-        async def fake_search_and_export_pdf(user_id):
+        async def fake_search_and_export_pdf(user_id, date_from=None, date_to=None):
             self.assertEqual(user_id, "999999999999999")
             return {"ui_total_rows": 1, "export_file_size": 10}
 

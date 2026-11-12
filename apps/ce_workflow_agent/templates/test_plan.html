@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Generate Test Plan — CE Agent{% endblock %}
+{% block content %}
+<div class="test-plan-heading">
+  <div>
+    <div class="qtm-section-label">Knowledge &amp; Design Review</div>
+    <h1>Generate Test Plan</h1>
+    <p class="muted">Tổng hợp Jira và Confluence thành Test Plan chuẩn để QE review trước khi tạo draft.</p>
+  </div>
+</div>
+
+<ol class="test-plan-flow" aria-label="Quy trình tạo Test Plan">
+  <li class="{{ 'done' if plan else 'current' }}"><b>1</b><span><strong>Nhập scope</strong><small>Epic, Jira tickets và tài liệu</small></span></li>
+  <li class="{{ 'current' if plan and not draft_result else 'done' if draft_result else '' }}"><b>2</b><span><strong>QE review</strong><small>Scope, test design và risk</small></span></li>
+  <li class="{{ 'done' if draft_result else '' }}"><b>3</b><span><strong>Tạo draft</strong><small>QE tự Publish trên Confluence</small></span></li>
+</ol>
+
+<form class="card test-plan-input" method="post" action="/test-plan/generate"
+      data-loading-container-id="test-plan-workspace"
+      data-loading-message="Bot đang đọc Jira, Confluence và thiết kế Test Plan…"
+      data-cancel-label="Hủy tạo Test Plan">
+  <div class="test-plan-card-head">
+    <div>
+      <h2>1. Phạm vi Test Plan</h2>
+      <p class="muted">Danh sách Jira ticket phải được nhập rõ để giữ đúng scope do PO/QE xác nhận.</p>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="form-row">
+      <label>Epic key</label>
+      <div class="test-plan-epic-control">
+        <input id="test-plan-epic-key" type="text" name="epic_key" value="{{ epic_key }}" placeholder="PCPOP-123456" required>
+        <button class="btn secondary" id="resolve-epic-btn" type="button" onclick="resolveEpicScope()">Lấy scope</button>
+      </div>
+      <small class="muted" id="epic-resolve-status">Nhập Epic key để tự lấy tên Epic và các Jira tickets.</small>
+    </div>
+    <div class="form-row">
+      <label>Tên Epic <span class="muted">· tự động từ Jira</span></label>
+      <input id="test-plan-epic-title" type="text" name="epic_title" value="{{ epic_title }}" placeholder="Sẽ tự điền sau khi đọc Epic" required>
+    </div>
+  </div>
+  <div class="grid-2 test-plan-source-grid">
+    <div class="form-row">
+      <label>Jira tickets thuộc Epic <span class="muted">· tự động từ Jira</span></label>
+      <textarea id="test-plan-ticket-keys" name="ticket_keys" rows="6" placeholder="Danh sách ticket sẽ tự hiển thị tại đây" required>{{ ticket_keys }}</textarea>
+      <small class="muted">QE có thể thêm hoặc bỏ ticket trước khi tạo Test Plan; tối đa 30 tickets.</small>
+    </div>
+    <div class="form-row">
+      <label>Confluence requirement / tech spec <span class="muted">· tự tìm trong Jira</span></label>
+      <textarea id="test-plan-confluence-urls" name="confluence_urls" rows="6" placeholder="https://confluence.zalopay.vn/pages/viewpage.action?pageId=..." required>{{ confluence_urls }}</textarea>
+      <small class="muted">Bot quét description và comment của Epic/ticket. Link nhập thủ công vẫn được giữ lại.</small>
+    </div>
+  </div>
+  <input type="hidden" name="space_key" value="{{ space_key }}">
+  <button class="btn" type="submit">Tạo bản Test Plan để review</button>
+  <p class="test-plan-safety muted">Bước này chỉ đọc dữ liệu và tạo preview nội bộ, chưa ghi lên Confluence.</p>
+</form>
+
+<div class="ai-results-workspace" id="test-plan-workspace" data-loading-container>
+{% if plan %}
+  {% if plan.warnings %}
+  <div class="test-plan-warning">
+    <strong>Cần QE kiểm tra {{ plan.warnings | length }} cảnh báo nguồn</strong>
+    <ul>{% for warning in plan.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  {% if draft_result %}
+  <div class="test-plan-draft-success">
+    <div>
+      <div class="qtm-section-label">Confluence Draft</div>
+      <h2>Draft đã được tạo, chưa publish</h2>
+      <p>Chỉ khi bạn mở Confluence và tự bấm <strong>Publish</strong> thì Test Plan mới được phát hành.</p>
+    </div>
+    <a class="btn" href="{{ draft_result.url }}" target="_blank" rel="noopener">Mở Confluence Draft</a>
+  </div>
+  {% endif %}
+
+  <div class="card test-plan-review-card">
+    <div class="test-plan-card-head">
+      <div>
+        <div class="qtm-section-label">QE Review</div>
+        <h2>Test Plan - {{ epic_title }}</h2>
+        <p class="muted">Trạng thái thực thi và Quality Evaluation vẫn là TODO/TBD.</p>
+      </div>
+      <button class="btn secondary small" type="button" onclick="copyTestPlan()">Copy nội dung</button>
+    </div>
+
+    {% if plan.issues or plan.pages %}
+    <details class="test-plan-evidence">
+      <summary>Nguồn đã đọc · {{ plan.issues | length }} Jira · {{ plan.pages | length }} Confluence</summary>
+      <div class="test-plan-evidence-grid">
+        {% for issue in plan.issues %}
+        <a href="{{ issue.url }}" target="_blank" rel="noopener"><code>{{ issue.key }}</code> {{ issue.summary }}</a>
+        {% endfor %}
+        {% for page in plan.pages %}
+        <a href="{{ page.url }}" target="_blank" rel="noopener">{{ page.title }} <span class="muted">({{ page.space }})</span></a>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+
+    <div class="answer-prose test-plan-preview" id="test-plan-preview">{{ preview_html | safe }}</div>
+  </div>
+
+  <form class="card test-plan-publish" method="post" action="/test-plan/create-draft"
+        data-loading-container-id="test-plan-workspace"
+        data-loading-message="Bot đang dựng template và tạo Confluence draft…"
+        data-cancel-label="Hủy tạo draft"
+        onsubmit="return confirm('Tạo Confluence DRAFT trong personal space ' + this.space_key.value + '? Page sẽ chưa được publish.');">
+    <div class="test-plan-card-head">
+      <div>
+        <h2>2. Review và tạo Confluence Draft</h2>
+        <p class="muted">Có thể chỉnh JSON nếu cần; bấm “Cập nhật preview” để kiểm tra trước khi tạo draft.</p>
+      </div>
+    </div>
+    <input type="hidden" name="epic_key" value="{{ epic_key }}">
+    <input type="hidden" name="epic_title" value="{{ epic_title }}">
+    <textarea name="ticket_keys" hidden>{{ ticket_keys }}</textarea>
+    <textarea name="confluence_urls" hidden>{{ confluence_urls }}</textarea>
+
+    <details class="test-plan-json-editor">
+      <summary>Nội dung nâng cao (JSON)</summary>
+      <textarea id="test-plan-content-json" name="content_json" rows="22" required>{{ content_json }}</textarea>
+      <div class="test-plan-editor-actions">
+        <button class="btn secondary small" type="button" onclick="refreshTestPlanPreview()">Cập nhật preview</button>
+        <span class="muted" id="test-plan-preview-status"></span>
+      </div>
+    </details>
+
+    <div class="test-plan-draft-row">
+      <div class="form-row">
+        <label>Confluence personal space key</label>
+        <input type="text" name="space_key" value="{{ space_key }}" placeholder="~username" pattern="~.+" required>
+        <small class="muted">Bắt buộc là personal space bắt đầu bằng dấu ~.</small>
+      </div>
+      <button class="btn" type="submit">Tạo Confluence Draft</button>
+    </div>
+    <p class="test-plan-safety muted">Đây là thao tác ghi dữ liệu có xác nhận. CE Agent không tự Publish page.</p>
+  </form>
+{% else %}
+  <div class="ai-results-empty test-plan-empty">
+    <span class="qtm-results-empty-icon" aria-hidden="true">A–F</span>
+    <strong>Test Plan sẽ hiển thị tại đây</strong>
+    <span>Bot sẽ đối chiếu scope, regression, test design, entry/exit criteria và risk.</span>
+  </div>
+{% endif %}
+</div>
+
+<script>
+// "var" (không phải "let") ở scope ngoài cùng — trang này điều hướng qua "background navigation"
+// của base.html (document.write() không reset global lexical environment của tab), "let" top-level
+// bị coi là redeclare khi trang load lần 2 trở đi qua cơ chế đó, ném lỗi giữa document.write()
+// khiến cả script không chạy (cùng lý do đã fix ở feature_detail.html/quality_time_machine.html).
+var lastResolvedEpicKey = '';
+
+async function resolveEpicScope() {
+  const keyInput = document.getElementById('test-plan-epic-key');
+  const titleInput = document.getElementById('test-plan-epic-title');
+  const ticketsInput = document.getElementById('test-plan-ticket-keys');
+  const confluenceInput = document.getElementById('test-plan-confluence-urls');
+  const button = document.getElementById('resolve-epic-btn');
+  const status = document.getElementById('epic-resolve-status');
+  const key = keyInput.value.trim().toUpperCase();
+  keyInput.value = key;
+  if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) {
+    status.textContent = 'Epic key chưa đúng định dạng, ví dụ PCPOP-123456.';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = 'Đang đọc Epic và danh sách tickets từ Jira…';
+  try {
+    const response = await fetch('/test-plan/resolve-epic?epic_key=' + encodeURIComponent(key));
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || ('HTTP ' + response.status));
+    titleInput.value = data.name || '';
+    ticketsInput.value = (data.tickets || []).map(ticket => ticket.key).join('\n');
+    const manualUrls = confluenceInput.value.split(/\r?\n/).map(url => url.trim()).filter(Boolean);
+    const foundUrls = data.confluence_urls || [];
+    confluenceInput.value = [...new Set([...manualUrls, ...foundUrls])].join('\n');
+    lastResolvedEpicKey = key;
+    const suffix = data.truncated ? ' Danh sách bị giới hạn; QE cần kiểm tra lại scope.' : '';
+    const linkStatus = foundUrls.length
+      ? ' Tìm thấy ' + foundUrls.length + ' link Confluence trong Jira.'
+      : ' Chưa tìm thấy link Confluence trong description/comment; bạn có thể nhập thủ công.';
+    status.textContent = 'Đã lấy ' + data.tickets.length + ' ticket thuộc ' + key + '.' + linkStatus + suffix;
+  } catch (error) {
+    status.textContent = 'Không lấy được scope: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById('test-plan-epic-key').addEventListener('change', event => {
+  const key = event.target.value.trim().toUpperCase();
+  if (key && key !== lastResolvedEpicKey) resolveEpicScope();
+});
+</script>
+
+{% if plan %}
+<script>
+async function refreshTestPlanPreview() {
+  const content = document.getElementById('test-plan-content-json').value;
+  const status = document.getElementById('test-plan-preview-status');
+  status.textContent = 'Đang kiểm tra JSON…';
+  try {
+    const body = new URLSearchParams({ content_json: content, epic_title: {{ epic_title | tojson }} });
+    const response = await fetch('/test-plan/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || ('HTTP ' + response.status));
+    document.getElementById('test-plan-preview').innerHTML = data.html;
+    status.textContent = 'Đã cập nhật preview.';
+  } catch (error) {
+    status.textContent = 'Lỗi: ' + error.message;
+  }
+}
+
+function copyTestPlan() {
+  const text = document.getElementById('test-plan-preview').innerText;
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text);
+  else {
+    const area = document.createElement('textarea');
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
+}
+</script>
+{% endif %}
+{% endblock %}

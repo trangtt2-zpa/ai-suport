@@ -172,202 +172,90 @@ INIT → WAITING_FOR_HEAD_CS_APPROVE → WAITING_FOR_HEAD_DEP_APPROVE
 
 # Test
 
-
 ## Quy trình test/check qua CXM Tool
 
-QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
-PRD: **<https://support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>**
+**Màn hình:** Phong toả & Thu hồi › Thu hồi · QC: <https://qc-support.zalopay.vn/ce/master/v4/apps/cxm_regain_money_module/requests>
+**Cần chuẩn bị:** user test có số dư ví, chưa có phong toả (tạo ở CE Agent › Data Test); 1 file ảnh/pdf bất kỳ làm chứng từ; để duyệt cần thêm 1 tài khoản có quyền duyệt (Trưởng phòng Vận hành/Kế toán trưởng...) — tài khoản CREATOR không tự duyệt được yêu cầu mình tạo.
 
-### A. Tạo ticket thu hồi (đơn lẻ)
+### A. Tạo yêu cầu thu hồi đơn lẻ (nguồn Ví)
 
+1. Trên danh sách, bấm "Tạo yêu cầu" để mở modal "Tạo yêu cầu thu hồi tiền".
+2. Chọn "Nguồn tiền cần thu hồi" = "Ví" trước — "Loại yêu cầu" bị khoá tới khi có giá trị này.
+3. Chọn "Loại yêu cầu" đúng tình huống (xem bảng RecallType ở mục Knowledge); một số loại tự khoá thêm "User ID nhận tiền" hoặc bắt buộc thêm "Phòng ban/Merchant/Bank gây lỗi".
+4. Chọn "Bộ phận tạo yêu cầu", nhập "User ID cần thu hồi" rồi rời ô để hệ thống hiện tên/SĐT/số dư ví.
+5. Nhập "Số tiền thu hồi" (vd 10000), đính kèm "Chứng từ đính kèm" (bắt buộc — chỉ thật sự tải lên khi bấm "Tạo mới").
+6. (Tuỳ chọn) nhập "TransID" hợp lệ, rời ô để hệ thống tự điền "Ngày giao dịch" và số tiền giao dịch.
+7. Bấm "Tạo mới".
 
-1. Vào CXM Tool → module Thu hồi tiền → **Tạo yêu cầu**.
-2. Nhập **mã giao dịch (transID)** (có thể để trống → không hiện diễn giải mặc định).
-3. Trường **Diễn giải** mặc định điền "Thu hồi cho giao dịch {transid}" (chỉ khi transid ≠ 0), cho phép edit, **bắt buộc** — field này truyền vào `description` khi tạo order qua PE và hiển thị trên Trans History.
-4. Tick **"Loại thu hồi không hoàn trả"** (mặc định tick sẵn) nếu áp dụng.
-5. Chọn **Nguồn tiền cần thu hồi**: **Ví** (mặc định) hoặc **MMF** — **phải chọn field này
-   TRƯỚC khi chọn Loại yêu cầu ở bước 6** (xem lý do ở đoạn "Đính chính 2026-09-14" bên dưới).
-6. Chọn **loại thu hồi** (`RecallType`) đúng theo tình huống thực tế (xem bảng enum ở phần
-   Knowledge) — chỉ chọn được sau khi Nguồn tiền cần thu hồi ở bước 5 đã có giá trị.
-7. Submit → kỳ vọng: ticket ở status `INIT`, bắt đầu luồng phê duyệt đa cấp.
+**Kết quả đúng:**
+- Ticket mới xuất hiện đầu danh sách, đúng Nguồn tiền/Loại yêu cầu/Số tiền đã chọn, bắt đầu luồng phê duyệt.
+- Để trống field bắt buộc (User ID, Số tiền, Chứng từ...) → hiện thông báo tương ứng (vd "Please enter User ID cần thu hồi"), không tạo ticket.
+- User ID không tồn tại hoặc TransID sai định dạng/không tồn tại → có thông báo lỗi khi rời ô.
 
-**Verify qua browser automation thật (2026-07-31)** — xem `browser_recovery.py`, chạy qua nút
-"▶ Run thật" ở tab Regression test, **pass ngay lần đầu tiên**. Modal thật tên "Tạo yêu cầu thu
-hồi tiền" có nhiều field hơn mô tả ở đây: **Loại yêu cầu** (10 option thật, text khác chút so
-với tên enum ngắn ở bảng trên), **Bộ phận tạo yêu cầu** (bắt buộc), **User ID cần thu hồi**,
-**User ID nhận tiền** (tool tự điền sẵn giá trị cố định `181203000001502`, field **disabled** —
-không phải điền tay), **Số tiền thu hồi**, **Chứng từ đính kèm** (**bắt buộc**, khác mô tả ở
-trên không nhắc tới field này), **Mô tả chi tiết giao dịch**. Không có checkbox "Loại thu hồi
-không hoàn trả" trên UI thật. Chỉ tự động hoá được bước TẠO yêu cầu (status "Khởi tạo yêu cầu",
-`current_approve_by: "CREATOR"`) — quy trình phê duyệt đa cấp cần nhiều role khác nhau nên
-không tự động hoá được từ 1 test account.
+### B. Tạo yêu cầu thu hồi hàng loạt (bulk)
 
-**Đính chính 2026-09-16 (TC-16..25)**: live-verify trực tiếp 10 case TC-16→TC-25 (10 ticket thật,
-id 10047-10054, re-confirmable với TC-01 — xem `REGRESSION_CASES["money-recovery"]` trong
-`app.py`) phát hiện response thật của `create_request()` hiện trả về `current_status:
-"WAITING_FOR_OP_APPROVEMENT"` và `current_step: 4` — KHÔNG khớp bức tranh "Khởi tạo yêu cầu" /
-step 1 đã ghi nhận ở lần verify 2026-07-31 phía trên (và nhắc lại ở mục "Verify qua live-check
-thật (2026-09-03)"/mục Checklist regression bên dưới). `current_approve_by` vẫn đọc là
-`"CREATOR"` — 1 kết hợp có vẻ nội tại mâu thuẫn (step 4, tức đã ở giữa luồng phê duyệt, nhưng
-approve_by vẫn là CREATOR) chưa được lý giải, để lại cho lần re-check sau. CHƯA XÁC ĐỊNH đây là
-thay đổi luồng backend thật kể từ lần verify cũ, hay chỉ là thay đổi ý nghĩa field/enum — ghi
-nhận đây là điểm CHƯA GIẢI THÍCH ĐƯỢC, không kết luận đúng/sai.
+1. Từ danh sách, bấm "Tạo yêu cầu hàng loạt" để mở modal "Tạo thu hồi hàng loạt".
+2. Tải file "Template" (bulk_request.xlsx), điền dữ liệu vào sheet đầu tiên theo đúng cột mẫu (các sheet khác bị bỏ qua).
+3. Nhập "Bulk Id" (tự sinh sẵn dạng UFB_..., sửa được) và "Lý do" (bắt buộc).
+4. Chọn file "Danh sách yêu cầu" vừa điền, đính kèm thêm "Chứng từ" nếu cần (tối đa 5 file, tổng dưới 10MB).
+5. Bấm nút gửi.
 
-**Đính chính 2026-09-10 (TC-02)**: field **TransID** trong modal "Tạo yêu cầu" ĐƠN LẺ (khác bulk)
-KHÔNG phải luôn disabled như ghi nhận trước đó (2026-07-31) — nó chỉ **enable khi Loại yêu cầu =
-"9 - Người dùng chuyển nhầm"** (`RT_FROM_USER_MISTAKE`, xem bảng RecallType ở mục Tổng quan). Lần
-verify 2026-07-31 dùng Loại yêu cầu mặc định ("4 - Giao dịch lỗi nội bộ") nên thấy field disabled
-— không phải bug, chỉ sai loại yêu cầu khi test. Hành vi "Diễn giải mặc định điền 'Thu hồi cho
-giao dịch {transid}'" mô tả ở mục A2 phía trên **vẫn chưa được verify lại** với đúng Loại yêu cầu
-— cần chạy lại TC-02 (đã sửa code để tự chọn đúng loại) và cập nhật mục A2 theo kết quả thật.
+**Kết quả đúng:**
+- Hệ thống báo đã nhận file; kết quả xử lý từng dòng (thành công/thất bại, ticketId nếu có) được gửi qua email — dòng lỗi không chặn các dòng còn lại.
+- Thiếu "Bulk Id" hoặc "Lý do" → báo tương ứng ("Vui lòng nhập Bulk Id"/"Vui lòng nhập lý do"), không gửi được.
 
-**Đính chính 2026-09-15 (SUPERSEDES đoạn 2026-09-10 ở trên)**: theo Confluence PRD "[CXM][Recall]
-Phase 2" (pageId 316882385) — "Able field Transid ở tất cả các yêu cầu + ko required" — field
-**TransID** ĐÃ được mở rộng, không còn giới hạn ở riêng "9 - Người dùng chuyển nhầm" nữa. Live-
-verify sống 2026-09-15 xác nhận đúng PRD: field TransID **ENABLED ở MỌI Loại yêu cầu** đã thử
-(index dropdown 0, 3 — mặc định module, và 8 — loại cũ từng nghĩ là duy nhất được enable), và
-**không bắt buộc** — bỏ trống vẫn tạo ticket thành công. `MONEY_RECOVERY_TC_CONFIG["TC-02"]`
-trong `app.py` đã bỏ việc cố định `request_type_index=8`, để TC-02 chạy với Loại yêu cầu mặc
-định của module (index 3) — tự chứng minh field hoạt động ngoài trường hợp đặc biệt cũ. Đoạn
-2026-09-10 ở trên giờ chỉ còn giá trị lịch sử (không xoá theo convention của repo), đoạn này là
-đoạn ĐÚNG hiện tại. PRD còn mô tả 1 bảng mapping "Loại yêu cầu → Mô tả chi tiết giao dịch mặc
-định" (7 dòng) khi TransID để trống — **chưa** được phản ánh ở tài liệu này, ngoài phạm vi của
-lần sửa này (chỉ xử lý hành vi enable/required của TransID).
+### C. Xem chi tiết yêu cầu
 
-**Đính chính 2026-09-16 (TransID THẬT — TC-02 VẪN CHƯA pass được)**: đoạn 2026-09-15 ở trên verify
-đúng hành vi enable/required nhưng dùng TransID **giả** nên chưa từng submit thành công thật.
-Người vận hành cung cấp 1 TransID **thật** (260818000001295, source_type=Ví) để verify đầy đủ —
-lộ ra 2 phát hiện mới, không liên quan tới ES validate: (1) khi TransID thật được CS Tool nhận
-diện (hiện link "Xem chi tiết giao dịch"), field **"User ID cần thu hồi"** (`userFrom`) bị RESET
-về rỗng — đã sửa `create_request()` để điền lại field này sau bước TransID; (2) dù đã sửa #1 và
-mọi field đều đúng (xác nhận bằng screenshot), bấm "Tạo mới" vẫn đóng modal ngay lập tức mà
-KHÔNG gửi request nào, KHÔNG tạo được ticket — nguyên nhân gốc **CHƯA XÁC ĐỊNH ĐƯỢC**. TC-02 vẫn
-ở trạng thái fail thật, chưa tự động hoá hoàn chỉnh được với TransID thật (khác hẳn ES-validate
-fail mô tả ở đoạn 2026-09-15). Xem docstring `browser_recovery.py::create_request()` ("HAI PHÁT
-HIỆN THẬT KHÁC") và `REGRESSION_CASES["money-recovery"]` TC-02 trong `app.py` cho chi tiết đầy đủ.
+1. Từ danh sách, bấm vào link ở cột "Nội dung yêu cầu" của ticket cần xem → mở tab mới "Chi tiết yêu cầu thu hồi tiền".
+2. Đối chiếu các field hiển thị với dữ liệu đã nhập lúc tạo (field "Mô tả" lúc tạo hiển thị với nhãn "Ghi chú" ở trang này).
+3. Kiểm tra bảng "Lịch sử - Quy trình xử lý" (ID, Date, Actor, Role, Action, Comment) ghi đủ các bước đã qua.
 
-**Đính chính 2026-09-14 (field "Nguồn tiền cần thu hồi")**: CS Tool thêm field mới vào modal
-"Tạo yêu cầu" đơn lẻ — verify DOM thật cho thấy đây là 1 antd Select (field id
-`Tạo yêu cầu_sourceType`), 2 lựa chọn text hiển thị thật "Ví"/"MMF". `browser_recovery.py::create_request()`
-mặc định chọn "Ví" (giữ đúng hành vi TC-01/TC-02 trước khi field này tồn tại), overridable qua
-Update Data tab — cả 2 giá trị đã verify tạo ticket thành công qua TC-01. **Ràng buộc thật phát
-hiện khi live-verify**: phải chọn Nguồn tiền cần thu hồi TRƯỚC Loại yêu cầu — DOM thật
-disable/thu hẹp option Loại yêu cầu tới khi Nguồn tiền cần thu hồi có giá trị, và chọn "MMF" thu
-hẹp Loại yêu cầu xuống còn đúng 1 option (index 0, "Thu hồi do lỗi giao dịch Số dư sinh lời")
-thay vì 10 option như bình thường; `create_request()` không tự validate/tự đổi
-`request_type_index` cho khớp — chọn sai kết hợp (VD giữ index mặc định 3 cùng "MMF") sẽ timeout
-khi automation thật, người vận hành phải tự chọn tổ hợp tương thích (VD `money_source="MMF"` +
-`request_type_index=0`).
+**Kết quả đúng:**
+- Dữ liệu field khớp đúng dữ liệu đã nhập lúc tạo.
+- Lịch sử hiển thị đủ từng bước, đúng người/role/hành động/thời điểm.
 
+### D. Duyệt / Từ chối yêu cầu (đơn lẻ) — liên hệ Phong toả số dư
 
-### B. Tạo ticket thu hồi hàng loạt (bulk)
+1. Vào trang Phê duyệt (tab "Danh sách cần phê duyệt"), tìm ticket đang chờ đúng cấp phê duyệt của tài khoản đang dùng.
+2. Bấm "Xử lý" để mở trang chi tiết (tab mới), đối chiếu lại field/chứng từ.
+3. Bấm "Chấp nhận" hoặc "Từ chối".
+4. Case số dư khả dụng không đủ số tiền cần thu hồi: xác nhận hệ thống hiện bước confirm trước khi phong toả lại phần chênh lệch — bấm xác nhận để hoàn tất.
+5. Kiểm tra bảng Lịch sử ghi thêm đúng bước vừa duyệt.
 
+**Kết quả đúng:**
+- Đủ số dư khả dụng: thu hồi thẳng, không mở phong toả.
+- Thiếu số dư: mở toàn bộ phong toả liên quan → thu đúng số tiền yêu cầu → phong toả lại phần chênh lệch (loại "Phong toả âm", không gửi ZNS).
+- Thu hồi lỗi (kết quả khác SUCCESS): hệ thống tự phong toả lại lệnh gỡ phong toả trước đó, ticket chuyển sang chờ xử lý của Trưởng phòng Chăm sóc khách hàng.
 
-1. Từ Table Listing → bấm **"Tạo yêu cầu hàng loạt"** → mở modal upload file.
-2. Download **template**, `Bulk ID` tự generate theo format `RECALL_{timestamp}`.
-3. Điền danh sách theo template — chỉ đọc **sheet đầu tiên**. Các cột: Loại yêu cầu, Bộ phận yêu cầu, Mã giao dịch (không bắt buộc); **UserID cần thu hồi**, **UserID nhận tiền**, **Số tiền thu hồi**, **Loại thu hồi**, **Mô tả chi tiết giao dịch** (map field `reason`) — **bắt buộc**; Chứng từ đi kèm, Ghi chú, Phòng ban/Merchant gây lỗi, Ngày giao dịch — không bắt buộc.
-4. Submit → kỳ vọng: hệ thống báo đã gửi file, **kết quả phản hồi qua email** (danh sách upload + trạng thái thành công/thất bại + `ticketId` nếu thành công hoặc trạng thái xử lý nếu thất bại, verify thực tế field trả về là trạng thái hay mã lỗi cụ thể) — **dòng lỗi không chặn các dòng còn lại xử lý tiếp**. *(PRD từng ghi nhận cột "Loại thu hồi" trong file bulk chưa được implement ở sprint 12B — cần verify hiện tại field này đã hoạt động đúng hay chưa.)*
+### E. Duyệt hàng loạt
 
-**Verify qua browser automation thật (2026-09-04)** — xem `browser_recovery.py::create_bulk()`,
-chạy qua TC-03 ở tab Regression test: tool tự tải template thật, đọc đúng cột bằng `openpyxl`,
-điền 1 dòng test data, upload lại — không cần chuẩn bị file mẫu tay. Cột template thật đọc được:
-`Loại yêu cầu`, `Bộ phần tạo yêu cầu`, `Mã giao dịch`, `UserID cần thu hồi`, `UserID nhận tiền`,
-`Số tiền thu hồi`, `Nguồn tiền cần thu hồi`, `Mô tả chi tiết giao dịch`, `Chứng từ đính kèm`,
-`Ghi chú`, `Phòng ban/Merchant/Bank gây lỗi`, `Ngày giao dịch` — cột thứ 7 tên thật là **"Nguồn
-tiền cần thu hồi"** (đã có sẵn giá trị mẫu "MMF"), KHÁC tên **"Loại thu hồi"** ghi ở mục B phía
-trên (drift đã biết giữa doc và UI thật, chưa sửa lại tên cột ở đây vì ngoài phạm vi task). Từ
-2026-09-14, field cùng tên/ý nghĩa này cũng xuất hiện ở modal đơn lẻ (xem mục A). Phần
-tải template/đọc cột/điền/upload file đều xác nhận hoạt động đúng; giới hạn đã biết (không phải
-lỗi automation): request thật `bulk-requests:create` luôn trả HTTP 500 "Failed to upload evidence
-files" ở môi trường QC tại thời điểm verify (đã thử cả file gốc không sửa, file đã điền test data,
-có/không đính kèm "Chứng từ đính kèm" ở modal — cả 3 biến thể đều lỗi giống nhau) — xem docstring
-`create_bulk()` cho chi tiết.
+1. Vào trang Phê duyệt, tick chọn từ 2 ticket trở lên cần xử lý cùng lúc (có thể lọc trước theo "Bulk ID").
+2. Bấm "Xử lý hàng loạt".
+3. Xác nhận xử lý.
+4. Nếu 1 ticket trong lô gặp lỗi (vd không mở/phong toả lại được) → kiểm tra các ticket phía sau trong cùng lô dừng xử lý và có cảnh báo qua MS Teams.
 
-**Đính chính 2026-09-15** (theo yêu cầu người vận hành, cùng cách đã áp dụng cho Freeze Balance
-ngày 2026-09-11): thay vì tải template thật + tự điền qua `openpyxl` (luôn gặp giới hạn HTTP 500
-"Failed to upload evidence files" ở trên), `create_bulk()` giờ upload THẲNG 1 file Excel cố định
-(mặc định `~/Downloads/filetest_Thu hồi hàng loạt.xlsx`, cấu hình qua env
-`MONEY_RECOVERY_BULK_TEST_FILE`, người vận hành tự chuẩn bị sẵn data trong file) — bỏ hẳn bước
-tải template/đọc cột/tự điền dữ liệu. Nghi ngờ cùng nguyên nhân đã xác nhận ở freeze-balance:
-`openpyxl` re-save làm hỏng metadata/format nội bộ mà backend validate chặt. **Chưa verify sống
-lại với cách upload mới** qua tab Regression test — xem docstring `create_bulk()` cho chi tiết
-đầy đủ.
+**Kết quả đúng:**
+- Chỉ đúng các ticket đã tick được xử lý.
+- Gặp lỗi giữa chừng → dừng đúng lúc, không âm thầm xử lý tiếp các ticket còn lại.
 
-### C. Approve / Reject (đơn lẻ) — liên hệ với Freeze Balance
+### F. Tìm kiếm, lọc và xuất báo cáo
 
+1. Vào danh sách yêu cầu, nhập điều kiện lọc cần dùng: TicketID, "User ID cần thu hồi" (ô "Nhập user id cần thu hồi"), TransID, Số điện thoại cần thu hồi, Người tạo đề nghị, hoặc khoảng Ngày tạo đề nghị.
+2. Bấm "Search".
+3. Bấm "DOWNLOAD REPORT" → mở dropdown chọn định dạng, bấm "Excel" hoặc "PDF".
 
-1. Chọn ticket đang chờ duyệt (theo đúng cấp phê duyệt hiện tại của user) → **Chấp nhận/Từ chối**.
-2. Case **số tiền có thể thu hồi thực tế ≥ số tiền cần thu hồi**: hệ thống **thu hồi luôn**, không cần mở phong tỏa.
-3. Case **số tiền có thể thu hồi thực tế < số tiền cần thu hồi**:
-  - Hệ thống **mở toàn bộ phong tỏa** liên quan
-  - **Thu hồi** đúng số tiền yêu cầu
-  - Trước khi phong tỏa lại phần chênh lệch, hệ thống yêu cầu **confirm** (xác nhận) — verify bước confirm hiển thị đúng trước khi submit
-  - **Phong tỏa lại phần chênh lệch** (Số dư ví − Số tiền thu hồi), loại **Phong tỏa âm**, **không gửi ZNS**, mô tả "Phong tỏa do ticket [ID ticket thu hồi]"
-4. Case **recall thất bại** (kết quả ≠ `SUCCESS`): kỳ vọng hệ thống **tự động phong tỏa lại** lệnh gỡ phong tỏa trước đó (rollback an toàn) và ghi log history — cần verify kỹ đây là điểm rủi ro cao nếu rollback không đúng.
-5. Sau mỗi bước duyệt → verify `recallProgress` được ghi đúng (approveBy, step, status, comment).
+**Kết quả đúng:**
+- Danh sách lọc đúng điều kiện, sắp xếp được theo các cột hỗ trợ, phân trang đúng số dòng đã chọn (10/20/50/100).
+- File tải về (Excel/PDF) khớp đúng dữ liệu đang lọc.
 
-**Verify qua live-check thật (2026-09-03)** — dùng tài khoản test hiện tại (`trangtt2`, cùng SSO
-CS Tool với các module khác), sau khi `create_request()` tạo 1 yêu cầu mới (status "Khởi tạo yêu
-cầu", `current_approve_by: CREATOR`), vào tab **Phê duyệt → Danh sách cần phê duyệt** (URL
-`.../cxm_regain_money_module/request-pending`) — trả về **"No data"** dù tài khoản vừa tạo yêu
-cầu đó. Xác nhận: tài khoản test hiện tại chỉ có role CREATOR, KHÔNG có quyền phê duyệt yêu cầu
-do chính nó tạo — cần 1 tài khoản có role phê duyệt (trưởng bộ phận trở lên) mới tự động hoá
-được luồng này. Hiện KHÔNG có tài khoản như vậy — luồng Approve/Reject/Approve Bulk **chỉ có
-checklist thủ công dưới đây, chưa tự động hoá**.
+### Lưu ý khi test
 
-
-### D. Approve Bulk (danh sách cần phê duyệt hàng loạt)
-
-1. Vào trang **"Danh sách cần phê duyệt"** (Phong toả & Thu hồi → Thu hồi → tab Phê duyệt) — gồm
-   2 tab: "Danh sách cần phê duyệt" / "Danh sách đề nghị đóng yêu cầu thu hồi".
-2. Filter theo **Mô tả chi tiết** (điều kiện LIKE), **Người tạo đề nghị**, **TicketID**, **User
-   ID cần thu hồi**, **TransID**, **Ngày tạo đề nghị** (khoảng ngày) nếu cần thu hẹp danh sách.
-3. Tick chọn các ticket cần xử lý → nút **"Xử lý"** chỉ enable khi có **≥ 2 ticket** được tick.
-4. Test case **chọn toàn bộ trang** → hệ thống bắt buộc yêu cầu nhập **Bulk ID** trước khi xử lý
-   — verify chỉ những ticket đúng Bulk ID đó được xử lý.
-5. Test case xử lý gặp lỗi (ví dụ không mở/phong tỏa lại được) → kỳ vọng: **dừng xử lý các ticket
-   tiếp theo trong batch** + bắn alert qua **MS Teams**.
-6. Verify phân quyền: chỉ user đúng role/department mới thấy & xử lý được ticket ở đúng bước phê
-   duyệt tương ứng — **verify thật (2026-09-03)**: tài khoản CREATOR không thấy ticket nào ở đây
-   dù vừa tạo (xem ghi chú ở mục C).
-
-**Chưa tự động hoá** — cần tài khoản có role phê duyệt phù hợp (xem ghi chú mục C).
-
-
-### E. Filter / Export danh sách
-
-1. Vào danh sách yêu cầu thu hồi → filter theo **Người tạo đề nghị**, **TicketID**, **User ID
-   cần thu hồi**, **TransID**, **Số điện thoại cần thu hồi**, **Ngày tạo đề nghị** (khoảng ngày).
-2. Bấm **Search** → verify kết quả khớp điều kiện filter.
-3. Bấm **DOWNLOAD REPORT** → chọn định dạng (**Excel** hoặc **PDF**) trong dropdown mở ra →
-   verify file tải về khớp đúng filter đang áp dụng.
-
-**Verify qua browser automation thật (2026-09-04)** — xem
-`browser_recovery.py::search_and_export()`, chạy qua TC-04 ở tab Regression test: filter theo
-UserID, export file thật, verify file tải về không rỗng. Phát hiện thật khác giả định ban đầu:
-nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 dropdown chọn định dạng
-(Excel/PDF), phải chọn tiếp "Excel" thì file mới thật sự tải về.
-
-
-### Case cần lưu ý khi test
-
-
-- Chọn đúng `RecallType` theo tình huống — nhầm loại có thể ảnh hưởng tới workflow phê duyệt và báo cáo.
-- Luồng "thu hồi thiếu tiền" (số tiền thực tế < số tiền cần thu hồi) là luồng phức tạp nhất — cần test kỹ cả 2 nhánh (mở toàn bộ + phong tỏa lại phần chênh lệch).
-- Rollback khi recall fail — đảm bảo không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
-- Approve bulk dừng đúng lúc khi gặp lỗi, không tiếp tục xử lý "âm thầm" các ticket sau khi đã có lỗi.
-- Toàn bộ giao dịch hoàn tiền thực thi qua `owl-regain-middleware` cần chữ ký HMAC-SHA256 hợp lệ — test case chữ ký sai/hết hạn `reqDate` phải bị từ chối.
-- Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản"/TPE) cho
-  chọn TC-01 hoặc TC-02 (dropdown) để đổi UserId/Loại yêu cầu/Bộ phận/Số tiền thu hồi/**Nguồn
-  tiền cần thu hồi** (TC-01) hoặc TransID (TC-02) mà tab Regression sẽ dùng khi bấm Run, không
-  cần sửa code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng
-  trước đây…" để quay về bất cứ lúc nào. **Lưu ý khi đổi "Nguồn tiền cần thu hồi" sang "MMF"**:
-  phải đồng thời đổi luôn "Loại yêu cầu" sang index 0 — 2 field override độc lập nhau ở tab này,
-  không tự kiểm tra/tự đồng bộ cặp giá trị, chọn sai kết hợp sẽ treo/timeout khi Run thật (xem
-  "Đính chính 2026-09-14" ở mục A). "Chứng từ đính kèm" KHÔNG có trong tab này — chưa có cách
-  truyền đường dẫn file tuỳ chỉnh vào automation, vẫn chỉ hiển thị giá trị hiện tại (read-only).
-  Không áp dụng cho TC-03/04 (bulk/filter) — các TC này vẫn dùng giá trị mặc định cứng như trước.
-
+- Phải chọn "Nguồn tiền cần thu hồi" trước mới chọn được "Loại yêu cầu"; chọn sai Loại yêu cầu ảnh hưởng luồng duyệt và báo cáo.
+- Ô "Số tiền thu hồi" chặn ký tự "." và "-" ở FE, chỉ giữ chữ số (gõ "1000.5" ra 10,005, gõ "-1000" ra 1,000 là đúng thiết kế) — luôn kiểm tra lại giá trị hiển thị sau khi nhập.
+- Đổi sang "User ID cần thu hồi" không tồn tại có thể không báo lỗi rõ mà vẫn giữ tên/SĐT/số dư của user nhập trước đó (BUG-MR-04) — verify đúng user trước khi submit.
+- TransID không thu hồi được vẫn báo lỗi đúng nhưng có thể làm mất/đổi một số field khác mà không tự khôi phục (BUG-MR-05, BUG-MR-06) — kiểm tra lại toàn bộ form trước khi bấm "Tạo mới".
+- Luồng "thu hồi thiếu tiền" và rollback khi thu hồi lỗi là luồng rủi ro cao nhất — luôn verify kỹ cả phần mở phong toả lẫn phong toả lại phần chênh lệch.
+- File tải từ template bulk có thể có lỗi chính tả cột/dữ liệu mẫu chưa đúng (BUG-MR-09) — kiểm tra kỹ trước khi dùng làm dữ liệu test.
 
 # Regression test
 
@@ -375,17 +263,28 @@ nút **DOWNLOAD REPORT** không tải file ngay khi bấm — nó chỉ mở 1 d
 
 Chạy lại khi có thay đổi ở `cxm-transaction`, `owl-regain-middleware` (kể cả thay đổi phục vụ riêng **Phong tỏa số dư** hoặc **TPE - Thông tin giao dịch**, vì cả 3 dùng chung `cxm-transaction`).
 
-- **Tạo yêu cầu thu hồi đơn lẻ** (TC-01 — đã tự động hoá, pass thật): field bắt buộc/autofill (UserID nhận tiền, Nguồn tiền cần thu hồi mặc định "Ví") không đổi hành vi, ticket vẫn sinh đúng. **TC-02 (test hành vi TransID) — đã tự động hoá nhưng VẪN FAIL THẬT với TransID thật** (verify 2026-09-16): field "Diễn giải" auto-fill đúng và `userFrom` reset đã được sửa, nhưng submit vẫn bị chặn ở 1 lỗi khác chưa xác định được nguyên nhân (xem mục A, đoạn "Đính chính 2026-09-16").
-- **Tạo yêu cầu thu hồi đơn lẻ theo từng Loại yêu cầu** (TC-16 → TC-25 — đã tự động hoá 2026-09-16): mỗi TC tạo 1 ticket thật ứng với 1 giá trị `RecallType` (1-10, xem bảng enum ở mục Tổng quan), verify ticket sinh đúng `RecallType` tương ứng qua `browser_recovery.py::create_request()`. Index dropdown thật đã xác nhận sống cho cả 10 loại — xem `MONEY_RECOVERY_TC_CONFIG` trong `app.py`. **9/10 pass thật** (TC-16/18/19/20/21/22/23/24/25 — response trả đúng `request_type` = `RecallType` kỳ vọng, không lẫn giữa TC-17 `RT_FROM_USER`=2 và TC-24 `RT_FROM_USER_MISTAKE`=9 dù text dropdown gần giống; TC-21 cần thêm tham số `issue_by` cho field "Phòng ban / Merchant / Bank gây lỗi" — đã sửa 2026-09-16, xem `create_request()` docstring). **1/10 fail thật, do hạn chế chưa xử lý của `create_request()`**: TC-17 (index 1) — field "User ID cần thu hồi" (`userFrom`) hiện DISABLED trên DOM thật cho riêng loại yêu cầu này, automation timeout khi cố điền. Đã thử live 2026-09-17 với 3 TransID thật khác nhau (260916000001645, 260819000000391, 260917000000253) để kiểm chứng giả thuyết "userFrom tự suy ra từ tra cứu TransID" — cả 3 đều bị CS Tool báo cùng 1 lỗi "Đây không phải giao dịch chuyển tiền. Không thu hồi được.", `userFrom` vẫn không được enable — nghi ngờ giới hạn/bug thật của CS Tool riêng cho RecallType này, chưa xác định được nguyên nhân gốc hay TransID hợp lệ nào cho lookup này. Xem comment "Verify thật"/"Đính chính 2026-09-16"/"Đính chính 2026-09-17" tại TC-17 trong `app.py` để biết chi tiết. **Lưu ý chi phí vận hành**: bấm "Run all" trên tab Regression test của feature này giờ tạo tới 9 ticket thu hồi tiền THẬT trên QC mỗi lần bấm (TC-16/18/19/20/21/22/23/24/25 tạo ticket thành công, cộng TC-01/TC-02 nếu cũng nằm trong lượt chạy) — riêng TC-17 sẽ luôn timeout (~30s) thay vì tạo được ticket, không phải lỗi tạm thời.
+- **Case TC-MR (Đợt 1: 49 case, tạo yêu cầu đơn lẻ)**: nội dung từng case (dữ liệu, bước, kết quả mong đợi) đọc thẳng từ `docs/features/test_design/money_recovery.md` (chỉ case "Đã duyệt"), không chép vào code; chạy ở tab **Automation Test** — mỗi case có ô chọn, thanh công cụ có "▶ Run đã chọn" + "Chọn tất cả", vẫn có ▶ Run từng case và "Run tất cả". Case nào cần ghi dữ liệu thì tự tạo user test mới trên QC (dòng "User test tạo mới: …" trong kết quả); case chỉ đọc dùng user chung 250505000000976. Không bao giờ bấm Xử lý/Duyệt/Chấp thuận/Từ chối/Mở phong toả. Kết quả verify 3 lần chạy trọn (2 lần đầu + 1 lần sau khi sửa 2 lỗi automation): mục "Verify Đợt 1" trong `docs/superpowers/specs/2026-10-05-money-recovery-regression-from-test-design-design.md`.
+  - TC-MR-001, 002, 003: tạo yêu cầu Ví với field bắt buộc tối thiểu (dòng mới ở đầu danh sách, trạng thái chờ duyệt), giá trị mặc định khi mở form, thông tin user hiện dưới ô User ID.
+  - TC-MR-005, 007–014: tạo yêu cầu theo từng Loại yêu cầu (loại 1, 3–10), kiểm `request_type` trả về, Mô tả chi tiết mặc định, Phòng ban gây lỗi "CS" ở loại 6.
+  - TC-MR-015, 016, 017: Loại yêu cầu khoá tới khi chọn Nguồn tiền; danh mục Nguồn tiền, Bộ phận tạo yêu cầu, Phòng ban / Merchant / Bank gây lỗi.
+  - TC-MR-019–025: thiếu field bắt buộc (form trống, Bộ phận, Chứng từ, Phòng ban gây lỗi ở loại 6) hoặc User ID không tồn tại/chứa chữ — kiểm báo lỗi và không có ticket nào được tạo.
+  - TC-MR-026–030, 032, 033, 035: Số tiền chữ/thập phân/âm/0/1đ/có khoảng trắng hoặc dấu phẩy/bỏ trống, Số tiền còn lại tính lại khi sửa.
+  - TC-MR-039, 041: Số eform và Mô tả lưu đúng ở trang chi tiết (nhãn "Ghi chú"); Mô tả chi tiết giao dịch bị khoá.
+  - TC-MR-042, 043, 044: Huỷ, Reset, bấm Tạo mới 3 lần liên tiếp chỉ ra 1 ticket.
+  - TC-MR-047, 050: nguồn MMF (1 loại yêu cầu, thông tin số dư MMF), đổi qua lại Ví/MMF reset Loại yêu cầu và Mô tả chi tiết.
+  - TC-MR-052–055, 058–063: TransID (link xem chi tiết giao dịch, số tiền khác giao dịch, không tồn tại, chứa chữ), Mô tả chi tiết mặc định theo 10 loại có/không TransID và giá trị lưu sau khi tạo loại 6/10, xoá TransID, đổi loại sau khi nhập TransID, Ngày giao dịch nhập tay.
+  - TC-MR-064, 068: tick "Mở phong tỏa khi thu hồi" — user có 2 phong toả (tự tạo, không mở) hiện đúng danh sách; user không phong toả thì danh sách trống và vẫn tạo được.
+  - **Chi phí vận hành**: "Run tất cả" tạo 16 ticket thu hồi THẬT trên QC (đều dừng ở bước chờ duyệt) và khoảng 24 user test mới mỗi lượt (verify 2026-10-05). Tab Automation Test không có nút "Run tất cả" riêng theo nhóm — cùng 1 nút này chạy luôn cả nhóm "Regression cũ (chờ chuyển sang TC-MR)" còn hiển thị song song (TC-02, TC-17, TC-03, TC-04 — xem mục bên dưới), các case đó tạo ticket thật trên chính `OUTAPP_TICKET_TEST_USER_ID` dùng chung chứ không dùng user test tự tạo.
+- **TC cũ còn hiển thị** (nhóm "Regression cũ (chờ chuyển sang TC-MR)"; TC cũ nào đã có đủ case TC-MR thay thế được tự động hoá thì bị ẩn — `RECOVERY_LEGACY_REPLACED_BY` trong `app.py`): **TC-02** (TransID — VẪN FAIL THẬT với TransID thật, verify 2026-09-16, xem mục A đoạn "Đính chính 2026-09-16") và **TC-17** (loại 2: "User ID cần thu hồi" bị khoá, 3 TransID thật đều báo "Đây không phải giao dịch chuyển tiền. Không thu hồi được.") — cả 2 chờ case TC-MR thay thế được duyệt; **TC-03** (bulk) giữ tới Đợt 3; **TC-04** (filter/export) giữ tới Đợt 2.
 - **Luồng phê duyệt đa cấp**: thứ tự bước `INIT → ... → REGAIN_SUCCESSFUL/CLOSED` vẫn đúng; `recallProgress` vẫn ghi đủ `approveBy`/`step`/`status`/`comment` sau mỗi bước duyệt.
 - **Case thu hồi thiếu tiền** (số tiền thực tế < số tiền cần thu hồi): vẫn mở toàn bộ phong tỏa → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch (Phong tỏa âm, không gửi ZNS) — đây là luồng liên hệ trực tiếp với [[freeze_balance]], dễ vỡ nhất khi 1 trong 2 phía đổi logic.
 - **Rollback khi recall fail**: kết quả ≠ `SUCCESS` vẫn tự động phong tỏa lại lệnh gỡ phong tỏa trước đó, không để user vừa mất tiền vừa không có phong tỏa bảo vệ.
 - **Bulk approve**: gặp lỗi vẫn dừng đúng các ticket tiếp theo trong cùng batch + bắn alert MS Teams, không âm thầm tiếp tục xử lý sau lỗi.
-- **Tạo yêu cầu hàng loạt (bulk)** (TC-03 — đã tự động hoá, hiện đang fail do bug backend HTTP 500 "Failed to upload evidence files" ở `bulk-requests:create`, không phải lỗi automation).
+- **Tạo yêu cầu hàng loạt (bulk)** (TC-03 — đã tự động hoá, giữ tới Đợt 3, hiện đang fail do bug backend HTTP 500 "Failed to upload evidence files" ở `bulk-requests:create`, không phải lỗi automation).
 - **HMAC-SHA256** cho `owl-regain-middleware` (`create-order`, `submit-trans`...) vẫn bị từ chối đúng khi chữ ký sai/`reqDate` hết hạn — verify không bị nới lỏng khi thêm luồng gọi mới (ví dụ `compact-submit-regain-no-trans`).
 - **Phân quyền theo cấp phê duyệt** (trưởng bộ phận → ... → CEO): user vẫn chỉ thấy/xử lý được đúng ticket ở bước phê duyệt tương ứng với role của mình.
 - **Fraud log lên Risk Platform (Helios) + Freshdesk**: vẫn ghi note đúng ticket khi recall liên quan gian lận, không bị bỏ sót sau khi refactor.
-- **Filter/Export** (TC-04 — đã tự động hoá): filter theo Người tạo đề nghị/TicketID/UserID/TransID/SĐT/ngày tạo và export (Excel/PDF) vẫn khớp đúng dữ liệu đang áp dụng.
+- **Filter/Export** (TC-04 — đã tự động hoá, giữ tới Đợt 2): filter theo Người tạo đề nghị/TicketID/UserID/TransID/SĐT/ngày tạo và export (Excel/PDF) vẫn khớp đúng dữ liệu đang áp dụng.
 
 # Nguồn tài liệu
 

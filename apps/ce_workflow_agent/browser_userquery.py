@@ -63,9 +63,18 @@ async def _ensure_logged_in(page):
     lại trang gốc rồi click qua menu lần nữa, lặp lại tối đa 15 lần x 20s (~5 phút) để chờ user
     thao tác Face/PIN/security key xong.
 
-    GAP ĐÃ BIẾT (2026-08-22): nhánh retry này (click lại sau khi login lại) chỉ được thiết kế
-    theo đúng logic cũ, CHƯA verify sống được (không chủ động làm hết hạn session hiện tại để
-    test) — cần verify lần đăng nhập lại tự nhiên tiếp theo."""
+    Fast path (thêm 2026-08-24, theo yêu cầu người vận hành): nếu `page.url` đã đúng
+    USER_QUERY_CS_URL rồi (VD action ngay trước đó cũng ở màn này, như chạy liên tiếp nhiều TC
+    tra cứu TC-01..06/TC-07..10/TC-20), bỏ qua HẲN goto(root) + click menu — return luôn, để hàm
+    gọi (search_profile()/create_account_request()/...) tự làm tiếp phần thao tác riêng của nó
+    (đổi filter, điền giá trị, bấm Tìm kiếm) ngay trên trang hiện tại, không phải tải lại từ đầu.
+    So khớp `page.url` (không phải 1 DOM marker như `[id="type"]`) vì marker đó lại trùng id với
+    field "Yêu cầu" ở trang danh sách Yêu cầu — dùng URL SPA thật (verify thật đã đổi đúng URL
+    sau mỗi lần click menu, xem docs/superpowers/specs/2026-08-22-menu-navigation-design.md) mới
+    phân biệt được chắc chắn 2 trang, tránh false-positive "tưởng đã ở đúng trang" trong khi thật
+    ra đang ở trang khác có cùng id."""
+    if page.url.startswith(USER_QUERY_CS_URL):
+        return
     await page.goto(CS_ROOT_URL, wait_until="load")
     try:
         await _navigate_to_user_query(page)
@@ -97,7 +106,8 @@ async def _ensure_logged_in(page):
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -399,6 +409,127 @@ async def search_profile(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None
         except Exception:
             pass
         raise BrowserUserQueryError(f"Lỗi khi tra cứu profile qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+async def view_tap2pay_card_history(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None):
+    """Mở/điều khiển cửa sổ thật, tra cứu profile theo `info_type` (mặc định ZALOPAY_ID), mở
+    section "Thông tin thẻ Tap2pay", bấm vào giá trị cột "Card Reference ID" của dòng đầu tiên
+    để mở modal "Lịch sử thẻ", bấm "Tìm kiếm" trong modal đó và xác nhận KHÔNG có lỗi hiện ra —
+    verify thật 2026-08-23.
+
+    QUAN TRỌNG (verify thật với OUTAPP_TICKET_TEST_USER_ID): dòng Tap2pay của account test này
+    chưa gắn thẻ thật nên "Card Reference ID" hiển thị placeholder `"-"` — vẫn là 1 link
+    (`<a class="ant-typography">`) bấm được và mở đúng modal, chỉ là modal không có lịch sử nào
+    (bảng bên trong modal hiện `.ant-table-placeholder` với text "Không có dữ liệu" sau khi bấm
+    "Tìm kiếm"). Đây là trạng thái HỢP LỆ cần verify, KHÔNG phải lỗi — chỉ raise nếu xuất hiện
+    alert lỗi antd thật (`.ant-alert-error`/`.ant-result-error`/`.ant-notification-notice-error`).
+
+    Modal có title dạng `"Lịch sử thẻ - Card_reference_id: <giá trị>"` và 1 nút "Tìm kiếm" riêng
+    trong modal (phân biệt nút "Đặt lại" cùng khu vực bằng `exact=True`). Sau khi verify xong,
+    đóng modal lại qua `.ant-modal-close` (cùng pattern đã dùng ở `_verify_kyc_detail_modal()`) —
+    verify thật: modal KHÔNG bị gỡ khỏi DOM khi đóng (chỉ ẩn qua CSS), nên phải dùng locator
+    `:visible` để xác nhận đã đóng thật, không phải đếm số lượng phần tử.
+
+    Trả về `{"user_id", "modal_title", "empty_text", "row_count", "modal_closed"}`."""
+    await _session.ensure_ready()
+    page = _session.page
+    if search_value is None:
+        search_value = user_id
+
+    async def _do_view():
+        await _ensure_logged_in(page)
+        await _dismiss_stray_modal(page)
+
+        await page.locator('[id="type"]').click(force=True)
+        await page.wait_for_timeout(400)
+        option = page.locator(
+            ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+            has_text=info_type,
+        ).first
+        await option.wait_for(state="visible", timeout=10000)
+        await option.click(force=True)
+        await page.wait_for_timeout(200)
+
+        await page.locator('[id="infoValue"]').fill(str(search_value))
+        await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
+
+        card_marker = page.locator(".ant-descriptions-item-label", has_text="UserID")
+        await card_marker.first.wait_for(state="visible", timeout=15000)
+
+        header = page.locator(".ant-collapse-header", has_text="Thông tin thẻ Tap2pay").first
+        panel = header.locator("xpath=ancestor::div[contains(@class,'ant-collapse-item')][1]")
+        class_attr = await panel.get_attribute("class") or ""
+        if "ant-collapse-item-active" not in class_attr:
+            await header.click()
+        content = panel.locator(".ant-collapse-content").first
+        await content.wait_for(state="visible", timeout=8000)
+
+        row = panel.locator("tbody tr.ant-table-row").first
+        await row.wait_for(state="visible", timeout=8000)
+        cell_link = row.locator(".ant-table-cell").nth(1).locator("a")
+        await cell_link.wait_for(state="visible", timeout=8000)
+        await cell_link.click(force=True)
+
+        modal = page.locator(".ant-modal-content:visible").first
+        await modal.wait_for(state="visible", timeout=8000)
+        modal_title = (await modal.locator(".ant-modal-title").inner_text()).strip()
+
+        await modal.get_by_role("button", name="Tìm kiếm", exact=True).first.click(force=True)
+        await page.wait_for_timeout(1500)
+
+        # Notification toast antd render qua portal ở cuối <body>, KHÔNG nằm trong subtree của
+        # modal — phải check ở page-level, riêng alert/result error thì nằm trong modal thật.
+        error_markers = page.locator(".ant-notification-notice-error").or_(
+            modal.locator(".ant-alert-error, .ant-result-error")
+        )
+        if await error_markers.count() > 0:
+            detail = (await error_markers.first.inner_text()).strip()
+            raise BrowserUserQueryError(f"Xem lịch sử thẻ Tap2pay báo lỗi: {detail}")
+
+        empty_marker = modal.locator(".ant-empty, .ant-table-placeholder")
+        empty_text = (
+            (await empty_marker.first.inner_text()).strip() if await empty_marker.count() > 0 else None
+        )
+        row_count = await modal.locator(".ant-table-tbody tr.ant-table-row").count()
+
+        await page.locator(".ant-modal-close").first.click()
+        await page.locator(".ant-modal-content:visible").first.wait_for(state="hidden", timeout=5000)
+
+        await _session.save_state()
+        return {
+            "user_id": user_id, "modal_title": modal_title, "empty_text": empty_text,
+            "row_count": row_count, "modal_closed": True,
+        }
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-view_tap2pay_card_history",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do_view(), timeout=SEARCH_TIMEOUT_S)
+    except asyncio.TimeoutError as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_userquery.png"), full_page=True)
+            (debug_dir / "_debug_userquery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserUserQueryError(
+            f"Timeout sau {SEARCH_TIMEOUT_S}s khi xem lịch sử thẻ Tap2pay — cửa sổ Chromium có "
+            "thể đang bị che/mất focus khiến action bị treo. Kiểm tra cửa sổ trực tiếp."
+        ) from e
+    except BrowserUserQueryError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_userquery.png"), full_page=True)
+            (debug_dir / "_debug_userquery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        raise BrowserUserQueryError(f"Lỗi khi xem lịch sử thẻ Tap2pay qua browser: {e}") from e
     finally:
         _session.schedule_idle_close()
 
@@ -786,11 +917,24 @@ async def toggle_mmf_lock(user_id, reason, info_type=DEFAULT_INFO_TYPE, search_v
 
         row_after = content.locator(".ant-table-tbody tr.ant-table-row", has_text=service_type).first
         await row_after.wait_for(state="visible", timeout=8000)
-        status_after = (await row_after.locator(".ant-table-cell").nth(4).inner_text()).strip()
+        status_cell_after = row_after.locator(".ant-table-cell").nth(4)
+        status_after = (await status_cell_after.inner_text()).strip()
         if status_after == status_before:
             raise BrowserUserQueryError(
                 f"Trạng thái '{service_type}' không đổi sau khi bấm — vẫn là {status_before!r}."
             )
+
+        # Thêm 2026-08-24 (theo yêu cầu người vận hành): cuộn để đúng Ô "Trạng thái tài khoản"
+        # vừa đổi trong panel "Thông tin dịch vụ tài chính" nằm trong khung nhìn — verify thật:
+        # panel này chỉ đứng thứ 3/9 section (có thể ngoài viewport theo chiều dọc tuỳ độ dài
+        # trang) VÀ bảng bên trong có nhiều cột nên "Trạng thái tài khoản" (cột thứ 5) có thể bị
+        # cuộn ra ngoài theo chiều ngang dù panel đã mở đúng trong DOM — cuộn thẳng vào ô này
+        # (không phải cả `row_after`, vì row rộng hơn khung nhìn thật nên cuộn cả row chỉ đưa
+        # được 1 đầu của row vào view, không chắc là đầu có cột trạng thái) để chắc chắn người
+        # xem cửa sổ Chromium thấy ngay trạng thái vừa đổi. Gọi lại ở CẢ 2 lần gọi hàm này (đổi +
+        # khôi phục) nên trạng thái CUỐI CÙNG hiển thị luôn là trạng thái thật sau khi TC-09 chạy
+        # xong.
+        await status_cell_after.scroll_into_view_if_needed()
 
         await _session.save_state()
         return {"service_type": service_type, "status_before": status_before,
@@ -967,8 +1111,13 @@ async def _ensure_logged_in_request_list(page):
     _navigate_to_request_list()) — KHÁC trang tạo yêu cầu con `ce_user_request2/create-request`
     (trang đó deep-link thẳng không dùng được, xem create_account_request()).
 
+    Fast path (thêm 2026-08-24): nếu `page.url` đã đúng USER_REQUEST_LIST_URL rồi, bỏ qua goto
+    (root) + click menu — xem lý do/chi tiết ở docstring _ensure_logged_in().
+
     GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
     browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    if page.url.startswith(USER_REQUEST_LIST_URL):
+        return
     await page.goto(CS_ROOT_URL, wait_until="load")
     try:
         await _navigate_to_request_list(page)
@@ -1000,7 +1149,8 @@ async def _ensure_logged_in_request_list(page):
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -1549,8 +1699,8 @@ async def bulk_toggle_mmf_via_file(file_path):
     khoản SDSL hàng loạt", 2 field: "Template" — link tải file mẫu, "Danh sách yêu cầu" — nút
     "Chọn để tải lên" MỚI trigger file chooser thật). Sau khi chọn file, bấm "Tiếp tục" gọi thẳng
     API thật `POST .../v1/cxm/collection/api/cxm-user-profile/financial-mmf/bulk-toggle-account:create`
-    (khớp đúng API "Bulk toggle tài khoản MMF (SDSL)" đã ghi trong docs/features/user_query.md
-    mục G).
+    (khớp đúng API "Bulk toggle tài khoản MMF (SDSL)" đã ghi trong docs/features/user_query.md,
+    mục "Kiến trúc & Service liên quan").
 
     KHÁC bulk_toggle_account_via_file: đây là tác vụ BẤT ĐỒNG BỘ THẬT SỰ (không phải chờ vài
     giây) — verify thật: submit xong hiện NGAY 1 antd notification xác nhận
@@ -1656,8 +1806,14 @@ async def _ensure_logged_in_kyc_postcheck(page):
     _navigate_to_kyc_postcheck()). Ready-check: có ít nhất 1 bảng antd Table trên trang (2 bảng
     thật: "Yêu cầu định danh" và "Cập nhật định danh").
 
+    Fast path (thêm 2026-08-24): nếu `page.url` đã đúng KYC_POSTCHECK_URL rồi, bỏ qua goto(root)
+    + click menu — xem lý do/chi tiết ở docstring _ensure_logged_in() (dùng URL thay vì marker
+    `.ant-table` vì marker đó quá chung, trang nào có bảng cũng khớp).
+
     GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
     browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    if page.url.startswith(KYC_POSTCHECK_URL):
+        return
     await page.goto(CS_ROOT_URL, wait_until="load")
     try:
         await _navigate_to_kyc_postcheck(page)
@@ -1689,7 +1845,8 @@ async def _ensure_logged_in_kyc_postcheck(page):
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -1809,9 +1966,20 @@ async def review_kyc_post_check(section, verdict, description, reason=None,
 
         query_table = page.locator(".ant-table").nth(KYC_POSTCHECK_SECTIONS[section])
         query_rows = query_table.locator("tbody tr.ant-table-row")
-        await query_rows.first.wait_for(state="visible", timeout=10000)
+        # Danh sách "Chưa hậu kiểm" thật có thể trống (0 dòng) — cùng bug đã fix ở TC-16
+        # (review_face_authen_post_check): wait_for(state="visible") không bao giờ thấy dòng nào
+        # thì ném PlaywrightTimeoutError trước khi kịp tính row_count, khiến nhánh "row_count == 0"
+        # ở _do_review() bên dưới không chạy tới được. Bọc try/except để rơi đúng xuống đó thay vì
+        # crash sớm ở đây với lỗi timeout mơ hồ.
+        try:
+            await query_rows.first.wait_for(state="visible", timeout=10000)
+        except Exception:
+            pass
         row_count = await query_rows.count()
-        first_action = (await query_rows.first.locator(".ant-table-cell").first.inner_text()).strip()
+        first_action = (
+            (await query_rows.first.locator(".ant-table-cell").first.inner_text()).strip()
+            if row_count > 0 else None
+        )
         return {
             "status_filter": "Chưa hậu kiểm", "row_count": row_count, "first_action": first_action,
             "passed": first_action == "Hậu kiểm",
@@ -1821,6 +1989,10 @@ async def review_kyc_post_check(section, verdict, description, reason=None,
         await _ensure_logged_in_kyc_postcheck(page)
         await _dismiss_stray_modal(page)
         query_result = await _filter_pending_only()
+        if query_result["row_count"] == 0:
+            raise BrowserUserQueryError(
+                f"Danh sách Hậu kiểm KYC ({section}) không có dòng nào để xử lý."
+            )
 
         table = page.locator(".ant-table").nth(KYC_POSTCHECK_SECTIONS[section])
         row = table.locator("tbody tr.ant-table-row").nth(row_index)
@@ -1994,8 +2166,13 @@ async def _ensure_logged_in_face_authen_postcheck(page):
     """Giống _ensure_logged_in_kyc_postcheck() nhưng cho trang Hậu kiểm Face Authen qua menu thật
     (xem _navigate_to_face_authen_postcheck()) — module RIÊNG, khác hẳn URL/bảng của Hậu Kiểm KYC.
 
+    Fast path (thêm 2026-08-24): nếu `page.url` đã đúng FACE_AUTHEN_POSTCHECK_URL rồi, bỏ qua
+    goto(root) + click menu — xem lý do/chi tiết ở docstring _ensure_logged_in().
+
     GAP ĐÃ BIẾT (2026-08-22): nhánh retry chưa verify sống được, xem
     browser_userquery.py._ensure_logged_in() cho chi tiết."""
+    if page.url.startswith(FACE_AUTHEN_POSTCHECK_URL):
+        return
     await page.goto(CS_ROOT_URL, wait_until="load")
     try:
         await _navigate_to_face_authen_postcheck(page)
@@ -2027,7 +2204,8 @@ async def _ensure_logged_in_face_authen_postcheck(page):
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -2243,5 +2421,129 @@ async def review_face_authen_post_check(action="Accept", row_index=-1):
         except Exception:
             pass
         raise BrowserUserQueryError(f"Lỗi khi hậu kiểm Face Authen qua browser: {e}") from e
+    finally:
+        _session.schedule_idle_close()
+
+
+def _money_to_int(text):
+    digits = "".join(ch for ch in str(text) if ch.isdigit())
+    return int(digits) if digits else None
+
+
+async def verify_wallet_balance_vs_statement(user_id, info_type=DEFAULT_INFO_TYPE):
+    """Tra cứu profile theo `user_id`, bấm vào link "Số dư Ví" (mở TAB MỚI "Sao kê tài khoản" với
+    ?value=<userId>, khoảng ngày mặc định 1 tháng gần nhất) rồi đối chiếu: dòng giao dịch CUỐI CÙNG của
+    sao kê (trang cuối, danh sách tăng dần theo thời gian) có Số dư bằng đúng Số dư Ví của profile và
+    bằng closing_balance của API accountstatement/log. Verify sống 2026-10-13: user 250505000000976,
+    Số dư Ví 223,459 = dòng cuối 223.459đ (05/10/2026) = closing_balance 223459.
+
+    Trả {"user_id", "wallet_balance", "statement_url", "last_trans", "last_balance", "closing_balance",
+    "total", "checks": [...]}."""
+    await _session.ensure_ready()
+    page = _session.page
+
+    async def _do():
+        await _ensure_logged_in(page)
+        await _dismiss_stray_modal(page)
+        await page.locator('[id="type"]').click(force=True)
+        await page.wait_for_timeout(400)
+        option = page.locator(
+            ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+            has_text=info_type,
+        ).first
+        await option.wait_for(state="visible", timeout=10000)
+        await option.click(force=True)
+        await page.locator('[id="infoValue"]').fill(str(user_id))
+        await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
+        await page.locator(".ant-descriptions-item-label", has_text="UserID").first.wait_for(state="visible", timeout=15000)
+        link = page.locator(".ant-descriptions-item", has=page.locator(".ant-descriptions-item-label", has_text="Số dư Ví")
+                            ).locator("a").first
+        await link.wait_for(state="visible", timeout=15000)  # số dư tải bất đồng bộ, link chỉ hiện khi đã có số
+        fields = await _read_all_description_fields(page)
+        wallet_text = fields.get("Số dư Ví", "")
+        wallet = _money_to_int(wallet_text)
+        if wallet is None:
+            raise BrowserUserQueryError(f"Không đọc được 'Số dư Ví' của user {user_id} (giá trị: {wallet_text!r})")
+
+        captured = []
+
+        async def _on_resp(r):
+            if "accountstatement/log" in r.url and r.request.method == "GET":
+                try:
+                    captured.append(await r.json())
+                except Exception:
+                    pass
+
+        def _on_resp_ref(r):
+            asyncio.ensure_future(_on_resp(r))
+
+        _session.context.on("response", _on_resp_ref)
+        async with _session.context.expect_page(timeout=15000) as page_info:
+            await link.click()
+        stmt = await page_info.value
+        try:
+            await stmt.wait_for_load_state("domcontentloaded")
+            await stmt.locator(".ant-table-tbody tr.ant-table-row").first.wait_for(timeout=20000)
+            pagers = stmt.locator(".ant-pagination-item")
+            if await pagers.count() > 1:
+                before = len(captured)
+                await pagers.last.click()
+                for _ in range(40):
+                    if len(captured) > before:
+                        break
+                    await stmt.wait_for_timeout(250)
+                await stmt.wait_for_timeout(500)
+            if not captured:
+                raise BrowserUserQueryError("Không bắt được response accountstatement/log của trang Sao kê.")
+            body = captured[-1]
+            data = body.get("data") or {}
+            logs = data.get("logs") or []
+            if not logs:
+                raise BrowserUserQueryError("Sao kê tài khoản không có giao dịch nào trong khoảng ngày mặc định — "
+                                            "không đối chiếu được số dư cuối.")
+            last = logs[-1]
+            ui_rows = stmt.locator(".ant-table-tbody tr.ant-table-row")
+            ui_last = " ".join((await ui_rows.last.inner_text()).split())
+            last_balance = last.get("current_balance")
+            closing = data.get("closing_balance")
+            ui_ok = _money_to_int(ui_last.split()[-1]) == last_balance if ui_last else False
+            url = stmt.url
+        finally:
+            _session.context.remove_listener("response", _on_resp_ref)
+            await stmt.close()
+        await _session.save_state()
+        checks = [
+            {"key": "open", "status": "pass" if "account-statement" in url and str(user_id) in url else "fail",
+             "actual": f"Bấm Số dư Ví {wallet:,} mở tab Sao kê tài khoản: {url}"
+                       if "account-statement" in url else f"❌ link không mở Sao kê tài khoản, URL: {url}"},
+            {"key": "balance", "status": "pass" if last_balance == wallet else "fail",
+             "actual": f"Giao dịch cuối {last.get('trans_id')} có số dư {last_balance:,} = Số dư Ví {wallet:,}"
+                       if last_balance == wallet else
+                       f"❌ giao dịch cuối {last.get('trans_id')} có số dư {last_balance:,} khác Số dư Ví {wallet:,}"},
+            {"key": "closing", "status": "pass" if closing == wallet and ui_ok else "fail",
+             "actual": f"closing_balance {closing:,} = Số dư Ví; dòng cuối trên bảng hiện \"{ui_last[-14:]}\""
+                       if closing == wallet and ui_ok else
+                       f"❌ closing_balance={closing}, dòng cuối trên bảng: \"{ui_last}\" (mong đợi số dư {wallet:,})"},
+        ]
+        return {"user_id": user_id, "wallet_balance": wallet, "statement_url": url, "last_trans": last.get("trans_id"),
+                "last_balance": last_balance, "closing_balance": closing, "total": data.get("total"), "checks": checks}
+
+    try:
+        async with browser_trace.traced_action(
+            _session.context, name="userquery-wallet_vs_statement",
+            debug_path=Path(__file__).resolve().parent / "_debug_userquery_trace.zip",
+        ):
+            return await asyncio.wait_for(_do(), timeout=SEARCH_TIMEOUT_S)
+    except BrowserUserQueryError:
+        raise
+    except Exception as e:
+        debug_dir = Path(__file__).resolve().parent
+        try:
+            await page.screenshot(path=str(debug_dir / "_debug_userquery.png"), full_page=True)
+            (debug_dir / "_debug_userquery.html").write_text(await page.content(), encoding="utf-8")
+        except Exception:
+            pass
+        kind = "Timeout" if isinstance(e, asyncio.TimeoutError) else "Lỗi"
+        raise BrowserUserQueryError(f"{kind} khi đối chiếu số dư Ví với Sao kê tài khoản: {e!r}") from e
     finally:
         _session.schedule_idle_close()

@@ -6,16 +6,19 @@
 {% if issue %}
 <h1>🎫 <a href="{{ issue.url }}" target="_blank" rel="noopener">{{ issue.key }}</a> — {{ issue.summary }}</h1>
 
+<div id="jira-detail-workspace" data-loading-container>
 <div class="page-actions">
   <a class="btn" href="/quality-time-machine?key={{ issue.key }}"
-     data-loading-link data-loading-message="Đang phân tích rủi ro cho {{ issue.key }}…"
+     data-loading-link data-loading-container-id="jira-detail-workspace"
+     data-loading-message="Đang phân tích rủi ro cho {{ issue.key }}…"
      data-cancel-label="Hủy phân tích">1. Phân tích rủi ro</a>
   <a class="btn secondary" href="/test-design?key={{ issue.key }}"
-     data-loading-link data-loading-message="Đang thiết kế checklist cho {{ issue.key }}…"
+     data-loading-link data-loading-container-id="jira-detail-workspace"
+     data-loading-message="Đang thiết kế checklist cho {{ issue.key }}…"
      data-cancel-label="Hủy thiết kế"
-     title="Không sử dụng Quality Time Machine risk report">Test Design cơ bản</a>
+     title="Không sử dụng Quality Time Machine risk report">Design Checklist cơ bản</a>
 </div>
-<p class="muted" style="margin-top:-8px">Luồng khuyến nghị: phân tích rủi ro trước, sau đó chuyển report có version sang Risk-aware Test Design.</p>
+<p class="muted" style="margin-top:-8px">Luồng khuyến nghị: phân tích rủi ro trước, sau đó chuyển report có version sang Risk-aware Design Checklist.</p>
 
 <div class="card">
   <div class="stat-row">
@@ -78,6 +81,7 @@ Expected result:
     <p class="muted" style="font-size:13px; margin:4px 0 12px">Priority: P3 (Medium) · Severity: Medium · Environment: Sandbox_QC · Assignee: {{ issue.assignee }}</p>
     <button class="btn" type="submit">Tạo Bug &amp; Link tới {{ issue.key }}</button>
   </form>
+</div>
 </div>
 {% else %}
 <div class="card">

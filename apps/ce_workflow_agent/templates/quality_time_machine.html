@@ -27,18 +27,13 @@
   "clean": 0,
   "learning_rate": none
 } %}
-{% set teams = teams_status|default({
-  "configured": false,
-  "evidence_count": 0,
-  "last_sync": "",
-  "source_count": 0,
-  "sources": []
-}, true) %}
 {% set gitlab = gitlab_status|default({
   "configured": false,
   "url": "",
   "max_diff_files": 50
 }, true) %}
+{% include "_quality_time_machine_guide.html" %}
+
 <div class="qtm-heading">
   <div>
     <div class="qtm-eyebrow">Quality Intelligence</div>
@@ -47,7 +42,8 @@
   </div>
   <div class="qtm-heading-actions">
     <button class="btn secondary small qtm-guide-open" type="button"
-            id="qtm-guide-open" aria-haspopup="dialog" aria-controls="qtm-guide-dialog">
+            id="qtm-guide-open" aria-haspopup="dialog" aria-controls="qtm-guide-dialog"
+            onclick="window.CEDialog.open('qtm-guide-dialog')">
       <span aria-hidden="true">📖</span> Guide
     </button>
     <span class="qtm-readonly">Phân tích mặc định chỉ đọc</span>
@@ -59,24 +55,29 @@
 </p>
 {% endif %}
 
-{% include "_quality_time_machine_guide.html" %}
-
-<div class="qtm-learning-intro">
-  <strong>Học từ kết quả sau phát hành</strong>
-  <p class="muted">
-    Cho biết hệ thống đã dự đoán đúng hoặc bỏ sót rủi ro như thế nào sau khi QE đối chiếu với issue thực tế.
-    Đây không phải tỷ lệ test pass hay quyết định release.
-  </p>
-</div>
-<div class="qtm-learning-dashboard">
-  <div><strong>{{ learning.evaluated }}</strong><span>Release đã đối chiếu</span></div>
-  <div><strong>{{ learning.predicted_matches }}</strong><span>Rủi ro bắt trúng</span></div>
-  <div><strong>{{ learning.missed }}</strong><span>Rủi ro bị bỏ sót</span></div>
-  <div>
-    <strong>{{ (learning.learning_rate ~ "%") if learning.learning_rate is not none else "—" }}</strong>
-    <span>Tỷ lệ bắt trúng khi có issue</span>
+<section class="qtm-how-it-works" aria-labelledby="qtm-how-it-works-title">
+  <div class="qtm-how-it-works-head">
+    <div>
+      <div class="qtm-section-label">Cách sử dụng</div>
+      <h2 id="qtm-how-it-works-title">Từ một Jira ticket đến checklist theo rủi ro</h2>
+    </div>
+    <p>QTM đưa ra giả thuyết để QE kiểm chứng, không tự quyết định release.</p>
   </div>
-</div>
+  <ol class="qtm-how-it-works-steps">
+    <li>
+      <strong><b>1</b> Nhập Jira key</strong>
+      <small>Thêm MR hoặc mô tả kỹ thuật nếu có.</small>
+    </li>
+    <li>
+      <strong><b>2</b> Đối chiếu lỗi cũ</strong>
+      <small>Bot tìm mẫu lỗi từng xảy ra và những thông tin còn thiếu.</small>
+    </li>
+    <li>
+      <strong><b>3</b> QE chọn hành động</strong>
+      <small>Bổ sung thông tin, tạo checklist hoặc xem xét rủi ro P0/P1.</small>
+    </li>
+  </ol>
+</section>
 
 <form class="card qtm-input-card" method="post" action="/quality-time-machine/analyze"
       id="qtm-form" data-loading-container-id="qtm-results-workspace"
@@ -85,11 +86,11 @@
   <input type="hidden" name="existing_context_id" value="{{ context_id }}">
   {% endif %}
   <div class="form-row" style="margin:0">
-    <label for="qtm-key">Jira key</label>
+    <label for="qtm-key">Bạn muốn đánh giá thay đổi nào?</label>
     <div class="qtm-input-row">
       <input id="qtm-key" type="text" name="issue_key" value="{{ key }}" placeholder="Ví dụ: PCPOP-152927"
              pattern="[A-Za-z][A-Za-z0-9_]+-[0-9]+" required autocomplete="off">
-      <button class="btn" type="submit" id="qtm-submit">Phân tích</button>
+      <button class="btn" type="submit" id="qtm-submit">Tìm rủi ro trước release</button>
       {% if report %}
       <button class="btn secondary" type="submit" name="refresh" value="true"
               title="Bỏ qua kết quả đã lưu và tạo phiên bản phân tích mới">
@@ -97,12 +98,12 @@
       </button>
       {% endif %}
     </div>
-    <p class="muted qtm-helper">Quá trình đọc Teams evidence đã đồng bộ, Jira, Confluence và TestLink có thể mất khoảng 1–2 phút. Kết quả chỉ để QE xem xét, hệ thống không tự cập nhật Jira hoặc TestLink.</p>
+    <p class="muted qtm-helper">Quá trình đọc Jira, Confluence và TestLink có thể mất khoảng 1–2 phút. Kết quả chỉ để QE xem xét, hệ thống không tự cập nhật Jira hoặc TestLink.</p>
   </div>
 
-  <details class="qtm-supplemental" open>
+  <details class="qtm-supplemental" {{ 'open' if context_id else '' }}>
     <summary>
-      Bổ sung dữ liệu phân tích
+      Thêm MR hoặc mô tả kỹ thuật <small>(không bắt buộc)</small>
       {% if context_id %}<span>Đang áp dụng context đã chọn</span>{% endif %}
     </summary>
     <p class="muted">
@@ -135,39 +136,25 @@
   </details>
 </form>
 
-<div class="card qtm-teams-source">
-  <div>
-    <strong>Microsoft Teams · CE bug intelligence</strong>
-    <p class="muted">
-      {{ teams.source_count }} nguồn được cho phép ·
-      {{ teams.evidence_count }} bug signal đã lưu
-      {% if teams.last_sync %}· Đồng bộ gần nhất {{ teams.last_sync }}{% endif %}
-    </p>
-    <details>
-      <summary>Xem phạm vi đọc</summary>
-      <ul>
-        {% for source in teams.sources %}
-        <li>{{ source }}</li>
-        {% endfor %}
-      </ul>
-      <p class="muted">Chỉ lưu nội dung có tín hiệu bug/incident thuộc CE; không lưu tên người gửi.</p>
-    </details>
+<details class="qtm-learning-panel">
+  <summary>
+    <span><strong>Hệ thống học từ kết quả sau phát hành</strong><small>Xem độ chính xác đã đối chiếu</small></span>
+    <b>{{ learning.evaluated }} release</b>
+  </summary>
+  <p class="muted">
+    Các số liệu này cho biết dự báo nào đã bắt trúng hoặc bỏ sót sau khi QE đối chiếu với issue thực tế.
+    Đây không phải tỷ lệ test pass hay quyết định release.
+  </p>
+  <div class="qtm-learning-dashboard">
+    <div><strong>{{ learning.evaluated }}</strong><span>Release đã đối chiếu</span></div>
+    <div><strong>{{ learning.predicted_matches }}</strong><span>Rủi ro bắt trúng</span></div>
+    <div><strong>{{ learning.missed }}</strong><span>Rủi ro bị bỏ sót</span></div>
+    <div>
+      <strong>{{ (learning.learning_rate ~ "%") if learning.learning_rate is not none else "—" }}</strong>
+      <span>Tỷ lệ bắt trúng khi có issue</span>
+    </div>
   </div>
-  <form method="post" action="/quality-time-machine/sync-teams"
-        data-loading-container-id="qtm-results-workspace"
-        data-loading-message="Đang đọc bug CE từ Microsoft Teams…">
-    <input type="hidden" name="issue_key" value="{{ key }}">
-    <input type="hidden" name="context_id" value="{{ context_id }}">
-    <button class="btn secondary" type="submit" {% if not teams.configured %}disabled{% endif %}>
-      Đồng bộ Teams
-    </button>
-    {% if not teams.configured %}
-    <span class="muted">Chưa kết nối — QTM hiện chưa thể đọc Teams</span>
-    {% elif teams.evidence_count == 0 %}
-    <span class="muted">Đã kết nối nhưng chưa có bug signal; hãy đồng bộ Teams.</span>
-    {% endif %}
-  </form>
-</div>
+</details>
 
 <div class="qtm-results-workspace" id="qtm-results-workspace" data-loading-container>
 {% if report %}
@@ -193,18 +180,6 @@
     <span>{{ analysis_meta.source_count }} nguồn · Snapshot {{ analysis_meta.fingerprint }}</span>
   </div>
 </div>
-<div class="quality-flow">
-  <span class="done">1. Jira</span>
-  <span class="done">2. Phân tích rủi ro</span>
-  <span class="current">3. Test Design</span>
-  <span>4. QE review &amp; execution</span>
-  <a class="btn" href="/test-design?key={{ issue.key }}&qtm_version={{ analysis_meta.version }}"
-     data-loading-link data-loading-container-id="qtm-results-workspace"
-     data-loading-message="Đang chuyển risk report sang Test Design…"
-     data-cancel-label="Hủy thiết kế">
-    Chuyển sang Test Design →
-  </a>
-</div>
 {% endif %}
 <section class="qtm-report">
   <div class="qtm-verdict qtm-verdict-{{ report.verdict | lower | replace('_', '-') }}">
@@ -214,12 +189,39 @@
         <span class="qtm-verdict-code">{{ report.verdict }}</span>
       </div>
       <div class="qtm-verdict-summary">{{ report.summary }}</div>
+      <div class="qtm-next-action">
+        <b>Việc nên làm tiếp:</b>
+        {% if report.verdict == "PASS" %}
+        Kiểm tra coverage một lần cuối, sau đó tạo checklist để QE thực thi.
+        {% elif report.verdict == "FAIL" %}
+        Ưu tiên xử lý rủi ro P0/P1 chưa được bảo vệ trước khi tiếp tục.
+        {% elif report.verdict == "INSUFFICIENT_EVIDENCE" %}
+        Bổ sung MR, changed files hoặc acceptance criteria rồi phân tích lại.
+        {% else %}
+        Đóng các câu hỏi còn mở và xác nhận coverage cho rủi ro P0/P1.
+        {% endif %}
+      </div>
     </div>
     <div class="qtm-verdict-meta">
       <span>{{ report.risks | length }} rủi ro</span>
       <span>{{ report.tests | length }} kịch bản kiểm thử</span>
     </div>
   </div>
+
+  {% if analysis_meta %}
+  <div class="quality-flow qtm-result-actions">
+    <span class="done">✓ Đã đọc Jira</span>
+    <span class="done">✓ Đã phân tích rủi ro</span>
+    <span class="current">Tiếp theo: tạo checklist</span>
+    <span>Sau đó: QE review &amp; chạy test</span>
+    <a class="btn" href="/test-design?key={{ issue.key }}&qtm_version={{ analysis_meta.version }}"
+       data-loading-link data-loading-container-id="qtm-results-workspace"
+       data-loading-message="Đang chuyển risk report sang Design Checklist…"
+       data-cancel-label="Hủy thiết kế">
+      Tạo checklist từ kết quả này →
+    </a>
+  </div>
+  {% endif %}
 
   {% if issue %}
   <div class="card qtm-change-card">
@@ -418,7 +420,9 @@
         <h3>{{ risk.id }} — {{ risk.hypothesis }}</h3>
       </div>
       <div class="qtm-risk-badges">
-        <span>Điểm rủi ro: {{ risk.risk_score }}</span>
+        <span title="Khả năng xảy ra × Mức ảnh hưởng × Độ khó phát hiện. Đây là điểm ưu tiên, không phải xác suất.">
+          Điểm ưu tiên: {{ risk.risk_score }} ({{ risk.likelihood }}×{{ risk.impact }}×{{ risk.detectability }})
+        </span>
         <span>Độ tin cậy: {{ confidence_labels.get(risk.confidence, risk.confidence) }}</span>
         <span>Kiểm thử: {{ coverage_labels.get(risk.coverage, risk.coverage) }}</span>
       </div>
@@ -630,20 +634,20 @@
 </div>
 
 <script>
-  const guideDialog = document.getElementById('qtm-guide-dialog');
-  const guideOpenButton = document.getElementById('qtm-guide-open');
-  const guideCloseButtons = document.querySelectorAll('[data-qtm-guide-close]');
-  if (guideDialog && guideOpenButton && guideCloseButtons.length) {
-    guideOpenButton.addEventListener('click', () => guideDialog.showModal());
-    guideCloseButtons.forEach((button) => {
-      button.addEventListener('click', () => guideDialog.close());
-    });
+  // "var" (không phải "const") ở scope ngoài cùng của script này là bắt buộc — trang này được
+  // điều hướng qua cơ chế "background navigation" của base.html (document.write() thay nội dung
+  // trang mà không reload thật), và document.write() không reset global lexical environment của
+  // tab — "const" top-level bị coi là redeclare khi trang load lần 2 trở đi qua cơ chế đó, ném
+  // lỗi giữa document.write() khiến toàn bộ script còn lại không chạy (xem cùng lý do đã fix ở
+  // feature_detail.html).
+  var guideDialog = document.getElementById('qtm-guide-dialog');
+  if (guideDialog) {
     guideDialog.addEventListener('click', (event) => {
-      if (event.target === guideDialog) guideDialog.close();
+      if (event.target === guideDialog) window.CEDialog.close('qtm-guide-dialog');
     });
   }
 
-  const copyButton = document.getElementById('qtm-copy-tests');
+  var copyButton = document.getElementById('qtm-copy-tests');
   if (copyButton) {
     copyButton.addEventListener('click', async () => {
       const text = document.getElementById('qtm-copy-source').value;
@@ -662,9 +666,9 @@
     });
   }
 
-  const impactGraphBoard = document.getElementById('qtm-impact-graph-board');
-  const impactGraphSvg = document.getElementById('qtm-impact-graph-edges');
-  const impactGraphEdges = {{ (impact_graph.edges if impact_graph else []) | tojson }};
+  var impactGraphBoard = document.getElementById('qtm-impact-graph-board');
+  var impactGraphSvg = document.getElementById('qtm-impact-graph-edges');
+  var impactGraphEdges = {{ (impact_graph.edges if impact_graph else []) | tojson }};
   function drawImpactGraph() {
     if (!impactGraphBoard || !impactGraphSvg) return;
     impactGraphSvg.replaceChildren();

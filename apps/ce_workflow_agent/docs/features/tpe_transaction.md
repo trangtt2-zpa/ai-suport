@@ -73,122 +73,89 @@ Ngoài ra còn 8 endpoint `GET .../bank-connector/{bank-code,bank-connector-code
 
 ## Quy trình test/check qua CXM Tool
 
-QC: <https://qc-support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
-STG: <https://stg-support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
+**Màn hình:** Thông tin giao dịch › TPE - Thông tin giao dịch · QC: <https://qc-support.zalopay.vn/ce/master/v4/ce_loopup/tpe>
+**Cần chuẩn bị:** Tài khoản CS có quyền xem TPE và đánh dấu gian lận (vd trangtt2); dùng user/giao dịch có sẵn trên QC, đổi qua tab "Update Data" nếu cần giá trị khác.
 
-### A. Tra cứu giao dịch cơ bản
+### A. Tra cứu giao dịch theo loại thông tin
 
-1. Vào tool TPE → search theo 1 trong 4 loại (`InfoType`): **TransID**, **UserID**, **AppUser**, **AppTransID**.
-2. Verify trả về đúng log giao dịch từ PE Trans (trans status, thời gian, số tiền...).
-3. Test filter theo khoảng thời gian (`start_time`/`end_time`) và `pmc_id` (kênh thanh toán) — verify kết quả đúng phạm vi lọc.
+1. Chọn "Loại thông tin" (mặc định "TransID", có 9 lựa chọn: TransID, UserID, AppUser, AppTransID, Phone number, RefTransID, Phone (Cổng), Email (Cổng), Description).
+2. Nhập giá trị cần tra vào ô "Thông tin" (vd TransID "260730000001405").
+3. Với UserID/AppUser/Phone number/RefTransID/Description, chỉnh lại "Từ ngày"/"Đến ngày" cho đúng khoảng có giao dịch — mặc định chỉ lọc ~30 ngày gần nhất; riêng TransID/AppTransID không bị lọc theo ngày.
+4. Bấm "Tìm kiếm".
+5. Để trống ô "Thông tin" rồi bấm "Tìm kiếm" để kiểm tra validate bắt buộc.
 
-**Verify qua browser automation thật (2026-07-31)** — xem `browser_tpe.py`, chạy qua nút
-"▶ Run thật" ở tab Regression test, **pass ngay lần đầu tiên**. Dropdown "Loại thông tin" thật
-có **9 option** (nhiều hơn 4 `InfoType` ghi ở trên): TransID, UserID, AppUser, AppTransID,
-Phone number, RefTransID, Phone (Cổng), Email (Cổng), Description. Bug thật gặp lúc dò DOM
-(không phải lúc chạy): dropdown này KHÔNG có id ổn định — antd tự sinh `rc_select_N` (N đổi
-theo số Select đã mount trước đó trên trang), phải click qua `.ant-form-item-row` chứa đúng
-label "Loại thông tin" rồi tìm `.ant-select-selector` bên trong, không dùng id trực tiếp như
-Freeze Balance/Money Recovery. Hành động ĐỌC thuần, không có side effect.
+**Kết quả đúng:**
 
-**Phát hiện thật khác doc (2026-07-31, TC-02)**: tra theo **TransID** (khác UserID ở TC-01) vẫn
-trả về đúng bảng kết quả, nhưng cột tương ứng trong bảng có tên hiển thị **"Mã giao dịch"**
-(không phải nhãn "TransID" như trên dropdown chọn `InfoType`) — verify TransID lấy từ cột này
-của kết quả TC-01, tra lại đúng ra 1 dòng khớp cùng giao dịch.
+- Bảng kết quả đúng giao dịch đã tra; đối chiếu đúng cột: TransID → cột "Mã giao dịch", AppTransID → "Mã đơn hàng", Description → "Ghi chú", AppUser → "App User".
+- Bỏ trống ô "Thông tin": hiện cảnh báo "Vui lòng nhập thông tin", không gửi tra cứu.
 
-**Verify thật thêm 4 loại (2026-08-18, TC-03/04/05/09)** — chiến lược: tra theo **Phone number**
-trước (SĐT `0332154460`, KHÔNG phải SĐT của `OUTAPP_TICKET_TEST_USER_ID` — ra đúng 1 account
-THẬT khác, userID `220413788002541`), rồi lấy các cột của chính giao dịch đó làm giá trị tra
-cứu cho các Loại thông tin còn lại (đối chiếu ngược, giống cách TC-02 lấy TransID từ TC-01):
+### B. Lọc theo thời gian và bộ lọc phụ
 
-- **AppTransID** ↔ cột **"Mã đơn hàng"** (bảng kết quả KHÔNG có cột riêng tên "AppTransID") — tra
-  lại đúng ra 1 dòng khớp.
-- **Description** ↔ cột **"Ghi chú"** — tra lại đúng ra 1 dòng khớp.
-- **AppUser** ↔ cột **"App User"** — search hoạt động đúng, nhưng giá trị `"demo"` lấy từ cột
-  này là giá trị **DÙNG CHUNG** cho rất nhiều giao dịch merchant demo của **nhiều account khác
-  nhau** (trả về 20 dòng thay vì 1) — không phải bug, chỉ là giá trị mẫu này không định danh
-  duy nhất 1 giao dịch cụ thể.
+1. Với loại thông tin có bộ lọc thêm (UserID/AppUser/Phone number/RefTransID/Description), chọn "AppId" và "Kênh thanh toán" (multi-select, mặc định "Tất cả").
+2. Chọn "Trạng thái" nếu cần thu hẹp kết quả (vd "Giao dịch thành công").
+3. Chọn lại "Từ ngày"/"Đến ngày" đúng khoảng cần xem (không nên chọn khoảng quá rộng, xem Lưu ý).
+4. Bấm "Tìm kiếm".
 
-**RefTransID có giá trị thật (2026-09-10)**: `260907000000662`, lấy từ cột "RefTransID" của giao
-dịch TC-05 — đính chính: ghi chú trước đó nói giao dịch SĐT test (TC-05) không có RefTransID hợp
-lệ là **SAI**, đã xác nhận lại giao dịch này CÓ RefTransID hợp lệ. Cùng nguồn dữ liệu với
-AppTransID/AppUser/Description (đối chiếu cột tương ứng của giao dịch TC-05, giống cách TC-02
-lấy TransID từ TC-01).
+**Kết quả đúng:**
 
-**TC-06 cần chọn đúng khoảng thời gian filter (2026-09-11)**: giao dịch RefTransID `260907000000662`
-thực hiện đúng ngày **07/09/2026** — filter thời gian mặc định của trang KHÔNG phủ đúng ngày này,
-search sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước chọn ngày filter = 07/09/2026 - 07/09/2026
-(dù `search_value` đúng). Automation (`search_transactions()`'s `date_from`/`date_to` params,
-xem `browser_tpe.py`) đã được sửa để tự chọn đúng khoảng thời gian này khi chạy TC-06 — **CHƯA
-verify sống** cách chọn ngày trên picker thật, cần chạy thật 1 lần để xác nhận. Ngày này giờ có
-thể sửa qua tab Update Data (field "date") nếu RefTransID mặc định đổi sang giao dịch khác trong
-tương lai.
+- Kết quả chỉ còn giao dịch khớp đúng AppId/Kênh thanh toán/Trạng thái/khoảng ngày đã chọn.
 
-**TC-06 verify thêm bước 'Detail' ở cột RefTransID (2026-09-11)**: sau khi search ra kết quả, tự
-động bấm "Detail" ở cột RefTransID của dòng đầu, đọc field "TransID" trong modal hiện ra, đối
-chiếu với chính RefTransID đã search (`260907000000662`) — 2 giá trị này phải khớp nhau
-(`search_transactions()`'s `verify_ref_detail` param, `browser_tpe.py`).
+### C. Xem chi tiết giao dịch
 
-**Đính chính sau 2 lần verify sống (2026-09-11)**: giả định lần 1 (antd Descriptions, đọc theo
-class `ant-descriptions-item-container`) và giả định lần 2 ("1 `<td>` gộp chung label+value dạng
-'TransID: 260907000000662'") đều **SAI** — cả 2 lần đều trả về `detail_trans_id=None`. Đã đọc
-`outerHTML` thật của cả modal (`.ant-modal-content`) để xác nhận cấu trúc chính xác: modal LÀ
-antd Descriptions, nhưng label/value là 2 ô SIBLING `<th class="ant-descriptions-item-label">`/
-`<td class="ant-descriptions-item-content">` ngay trong cùng 1 `<tr class="ant-descriptions-row">`
-— không có div bọc `.ant-descriptions-item-container`, và label/value KHÔNG gộp chung 1 ô. Cũng
-phát hiện thêm: nút "OK" của modal tồn tại trong DOM nhưng bị ẩn (`style="display:none"`), phải
-đóng modal bằng icon "X" (`.ant-modal-close`) thay vì tìm nút OK/Cancel theo text. Modal có thêm
-1 nút toggle "JSON" (chưa dùng — automation chỉ đọc view Descriptions mặc định). Đã sửa
-`search_transactions()` theo đúng cấu trúc này — **vẫn cần chạy lại thật 1 lần nữa để xác nhận.**
+1. Từ bảng kết quả, bấm "Detail" ở cột cần xem (RefTransId, Trạng thái đối tác, Embed data, Auth Info, hoặc Trạng thái hệ thống).
+2. Đọc các field hiện trong modal.
+3. Đóng modal bằng icon "X" (nút OK trong modal bị ẩn, không dùng được).
 
-**Phone (Cổng)/Email (Cổng) đã bỏ khỏi checklist tự động** (2026-09-10, không cần dùng) — 2 loại
-thông tin này không khớp cột nào có sẵn trong bảng kết quả đã thấy, chưa tìm được cách lấy giá
-trị test. Vẫn là 2 option thật trên dropdown "Loại thông tin", QC có thể tự test tay nếu cần.
+**Kết quả đúng:**
 
-### B. Kiểm tra giao dịch Multi-Bill (guideline có sẵn)
+- Modal hiện đúng field và giá trị khớp dữ liệu của giao dịch đang xem.
 
-**Trường hợp 1 — Có thông tin giao dịch Bundle (giao dịch chính):**
+### D. Tra cứu giao dịch Multi-Bill/Bundle
 
-1. Dùng **TransID của giao dịch Bundle** → search theo loại **TransID** như giao dịch bình thường.
-2. Phân biệt GD Bundle qua **List AppID** riêng (không phải AppID giao dịch thường).
-3. Để xem các **giao dịch con**: dùng TransID của GD Bundle → search theo loại **RefTransID**.
-   - GD con có **Kênh thanh toán = 55 (Multi Bill)**.
-   - Bấm **Detail ở cột RefTransID** → hiển thị `bundle_trans_id` (TransID của giao dịch gốc) để đối chiếu ngược lại.
+1. Có TransID giao dịch Bundle: chọn "TransID", nhập TransID Bundle, bấm "Tìm kiếm".
+2. Để xem các giao dịch con: chọn "RefTransID", nhập lại TransID Bundle vừa tra, bấm "Tìm kiếm".
+3. Bấm "Detail" ở cột RefTransId của 1 dòng con, verify field tương ứng trong modal khớp đúng TransID Bundle.
+4. Chiều ngược lại: có TransID giao dịch con, chọn "TransID", nhập giá trị, bấm "Detail" ở cột RefTransId để verify trỏ đúng về Bundle gốc.
 
-**Trường hợp 2 — Có thông tin giao dịch con:**
+**Kết quả đúng:**
 
-1. Dùng **TransID của giao dịch con** → search theo loại **TransID** như giao dịch bình thường.
-2. Bấm **Detail ở cột RefTransID** → hiển thị `bundle_trans_id` → verify đúng trỏ về giao dịch Bundle gốc.
+- Các giao dịch con hiện đúng Kênh thanh toán "55-Multi Bill".
+- Modal RefTransId khớp đúng 2 chiều giữa giao dịch Bundle và giao dịch con.
 
-### C. Bank Connector
+### E. Đánh dấu giao dịch gian lận
 
-1. Tra cứu log giao dịch Bank Connector (`/bank-connector/trans-log:read`) và log hoàn tiền (`/refund-log:read`).
-2. Verify danh mục tham chiếu hiển thị đúng: mã ngân hàng, mã BC, loại giao dịch phụ, trạng thái giao dịch, tên ứng dụng, trạng thái hoàn tiền, kênh thanh toán.
+1. Tra cứu theo TransID, UserID hoặc Phone number (nút "Đánh dấu giao dịch gian lận" chỉ hiện với 3 loại này).
+2. Tick chọn dòng giao dịch cần đánh dấu (dòng TransID tick sẵn; UserID/Phone number phải tick tay).
+3. Bấm "Đánh dấu giao dịch gian lận", điền các field bắt buộc trong modal: "Khách hàng", lựa chọn thừa nhận/mất tiền tương ứng, "Tình huống gian lận", "Scheme", "Ticket ID".
+4. Kiểm tra "Label" tự suy ra đúng theo lựa chọn ở trên (field này không sửa được).
+5. Bấm "Tạo thông tin".
 
-### D. Risk / Điều tra gian lận
+**Kết quả đúng:**
 
-1. Gửi fraud log lên Risk Platform (Helios) từ 1 giao dịch nghi ngờ.
-2. Verify note được ghi vào ticket Freshdesk tương ứng (`/risk/fraud-freshdesk:create`).
-3. Tra cứu **kết quả điều tra** (`/risk/investigate:read`) → verify trả đúng trạng thái điều tra từ Helios.
+- Tạo thành công: ghi được private note vào Freshdesk và gửi thông tin sang Risk (Helios); nếu Freshdesk lỗi thì hiện lỗi và giữ nguyên dữ liệu đã nhập trong modal.
+- Thiếu field bắt buộc: không tạo được, có cảnh báo tương ứng.
 
-### E. Chat assistant (không cần auth)
+### F. Xuất kết quả ra PDF/Excel
 
-1. Gọi endpoint public `/chat-assistant/trans-log/{info_type}/{info_values}/search:read` (mô phỏng chatbot tra cứu hộ user).
-2. Verify trả đúng chi tiết giao dịch mà **không cần Bearer token** — đây là endpoint public duy nhất trong nhóm, cần test kỹ để đảm bảo **không lộ thông tin nhạy cảm** ngoài phạm vi cần thiết cho chatbot.
+1. Tra cứu ra ít nhất 1 kết quả (vd theo UserID).
+2. Bấm "Xuất PDF" hoặc "Xuất Excel" (chỉ bấm được sau khi có kết quả).
+3. Với "Xuất PDF": verify mở tab mới để xem trước, không tải file trực tiếp.
+4. Với "Xuất Excel": verify tải file về máy.
+5. Mở file, verify có dữ liệu, khớp loại tra cứu đã chọn.
 
-### F. Xuất kết quả tra cứu ra PDF/Excel
+**Kết quả đúng:**
 
-1. Tra cứu giao dịch theo UserID như mục A (chọn Loại thông tin = UserID, điền UserID, bấm "Tìm kiếm").
-2. Trên bảng kết quả, bấm nút **"Xuất PDF"** hoặc **"Xuất Excel"** để tải file kết quả tra cứu về.
-3. Mở file vừa tải, so sánh với bảng kết quả đang hiển thị trên UI: số dòng dữ liệu, cột UserID, và cột Trạng thái của dòng đầu tiên phải khớp nhau.
-4. Lưu ý: nếu tổng số giao dịch của account nhiều hơn số dòng hiển thị trên 1 trang UI, file xuất ra có thể có **nhiều dòng hơn** UI (file chứa toàn bộ kết quả, không phân trang) — đây là hành vi đúng, không phải lỗi.
+- Nút xuất bị khoá lại nếu lần tra tiếp theo không có kết quả.
+- File xuất không rỗng; có thể nhiều dòng hơn bảng trên UI vì file chứa toàn bộ kết quả, không phân trang.
 
-### Case cần lưu ý khi test
+### Lưu ý khi test
 
-- Đảm bảo endpoint public (chat assistant) **chỉ trả về thông tin cần thiết** cho use case chatbot, không leak toàn bộ chi tiết giao dịch nhạy cảm (rủi ro bảo mật vì đây là endpoint không auth).
-- Giao dịch Bundle/Multi-Bill dễ gây nhầm lẫn khi CS chưa phân biệt được GD chính vs GD con — test cả 2 chiều tra cứu (từ Bundle ra sub-transactions, và ngược lại từ sub-transaction ra Bundle gốc).
-- Đối chiếu dữ liệu giữa TPE Trans Log (`pe-trans`) và Transaction History (TiDB, domain User) khi cả 2 cùng hiển thị 1 giao dịch — kiểm tra tính nhất quán nếu CS/QC có truy cập cả 2 nguồn.
-- Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản") cho chọn 1 testcase (dropdown) để đổi UserId (TC-01) hoặc giá trị tra cứu (TC-02/03/04/05/06/09) mà tab Regression sẽ dùng khi bấm Run, không cần sửa code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…" liệt kê các giá trị đã từng lưu + option "(mặc định)" để quay về bất cứ lúc nào. "Loại thông tin" (InfoType) không nằm trong tab này — giá trị đó cố định theo từng TC (là thứ xác định TC đó test gì), không phải data vận hành có thể đổi.
+- Khoảng ngày mặc định chỉ ~30 ngày gần nhất; các loại thông tin có bộ lọc ngày (trừ TransID/AppTransID) cần tự chỉnh đúng khoảng, nếu không sẽ ra kết quả rỗng mà không có cảnh báo rõ ràng.
+- Chọn khoảng ngày quá rộng (trên khoảng 90 ngày) có thể âm thầm trả về rỗng dù trong khoảng đó thực sự có giao dịch — không vội kết luận user không có giao dịch.
+- Giá trị không tồn tại hoặc đúng nhưng sai khoảng ngày: hiện tại không có thông báo rõ ràng, màn hình chỉ quay về form trống — dễ nhầm với lỗi hệ thống.
+- AppUser là định danh phía merchant dùng chung cho nhiều user — tra theo AppUser có thể trả về nhiều user khác nhau, không phải lỗi.
+- Nút "Đánh dấu giao dịch gian lận" chỉ hiện với 3 loại thông tin: TransID, UserID, Phone number.
+- Đối chiếu dữ liệu với Transaction History (domain User) khi cả 2 cùng hiển thị 1 giao dịch, nếu có truy cập cả 2 nguồn.
 
 # Regression test
 
@@ -211,6 +178,11 @@ Chạy lại khi có thay đổi ở `cxm-transaction` (kể cả thay đổi ph
   Việt khác hẳn label UI, có nhiều dòng hơn UI, và PDF có thêm text phụ ở đầu bảng khiến so khớp
   không ổn định; xem lịch sử các lần sửa trong commit message của `browser_tpe.py`/`app.py` nếu
   cần chi tiết).
+- **Khoảng Thời gian của data test (TC-01/03/05/09/10/11)**: ô "Thời gian" chỉ có với UserID, AppUser,
+  Phone number, RefTransID, Description, Phone/Email (Cổng) — mặc định trang chỉ lọc 1 tháng gần nhất,
+  nên các TC này chạy với 01/07/2026 – 31/07/2026 (nơi có data test), sửa được qua biến "Từ ngày" /
+  "Đến ngày" trong Dữ liệu test. TC-02/04 (TransID/AppTransID) không có ô Thời gian; TC-06 dùng ngày
+  riêng của giao dịch RefTransID. TC-09 tra Description "Nhận tiền tự động vào Số dư sinh lời".
 
 # Nguồn tài liệu
 

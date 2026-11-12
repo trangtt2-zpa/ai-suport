@@ -3,7 +3,7 @@
 {% block content %}
 <div class="feature-header-sticky">
   <p><a href="/kb">← CE Knowledge</a></p>
-  <h1>{{ feature.title }}</h1>
+  <h1>{{ feature.title }}{% if feature.alias %} <span class="muted" style="font-size:.6em;font-weight:500">· {{ feature.alias }}</span>{% endif %}</h1>
 
   {% if staleness %}
   <p id="staleness-banner" style="background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:10px 14px; font-size:13px; margin:0 0 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
@@ -21,10 +21,12 @@
   <div class="tabs">
     <a href="#" class="{{ 'active' if initial_tab == 'knowledge' else '' }}" data-tab="knowledge" onclick="return showFeatureTab(event, 'knowledge')">📚 Knowledge</a>
     <a href="#" class="{{ 'active' if initial_tab == 'test' else '' }}" data-tab="test" onclick="return showFeatureTab(event, 'test')">🧪 Test Process</a>
-    {% if test_data_factory %}
-    <a href="#" class="{{ 'active' if initial_tab == 'datatest' else '' }}" data-tab="datatest" onclick="return showFeatureTab(event, 'datatest')">Update Data</a>
+    {# Tab chỉ hiện khi có nội dung (vd 3 feature In-app chưa có test design). "Update Data" không
+       còn là tab riêng — đã gộp vào tab Automation Test thành khối "⚙️ Dữ liệu test" thu gọn. #}
+    {% if test_design_html %}
+    <a href="#" class="{{ 'active' if initial_tab == 'testdesign' else '' }}" data-tab="testdesign" onclick="return showFeatureTab(event, 'testdesign')">📐 Test Design</a>
     {% endif %}
-    <a href="#" class="{{ 'active' if initial_tab == 'regression' else '' }}" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Regression test</a>
+    <a href="#" class="{{ 'active' if initial_tab == 'regression' else '' }}" data-tab="regression" onclick="return showFeatureTab(event, 'regression')">🔁 Automation Test</a>
   </div>
 </div>
 
@@ -38,15 +40,270 @@
   <div class="answer-prose">{{ test_html | safe }}</div>
 </div>
 
+
+<div class="card" id="testdesign-section" style="{{ '' if initial_tab == 'testdesign' else 'display:none' }}">
+  <h2>📐 Test Design</h2>
+  {% if test_design_html %}
+  <style>
+    /* Bảng testcase rộng tới 12 cột — cuộn ngang trong khung riêng thay vì làm vỡ layout trang. */
+    .test-design-prose table, .td-editor .td-table-wrap { display: block; max-width: 100%; overflow-x: auto; }
+    .test-design-prose td, .test-design-prose th { min-width: 90px; vertical-align: top; }
+    .td-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 16px; padding: 8px 0; }
+    /* Khi đang sửa: thanh Lưu/Huỷ dính ở đáy màn hình để không phải cuộn ngược lên đầu bảng dài. */
+    .td-toolbar.td-editing { position: sticky; bottom: 0; z-index: 5; background: var(--card, #fff); border-top: 1px solid var(--border, #eee); }
+    .td-toolbar [hidden], .td-editor[hidden], #td-view[hidden] { display: none !important; }
+    .td-status { font-size: 13px; }
+    .td-editor table { border-collapse: collapse; }
+    .td-editor th { font-size: 12px; text-align: left; padding: 6px; background: var(--border, #eee); position: sticky; top: 0; }
+    .td-editor td { padding: 2px; vertical-align: top; border-bottom: 1px solid var(--border, #eee); }
+    .tc-step-actual { white-space: pre-line; }
+    .td-editor td textarea, .td-editor td input, .td-editor td select { width: 100%; min-width: 150px; box-sizing: border-box; font: inherit; font-size: 13px; padding: 4px 6px; resize: vertical; }
+    /* style.css đặt textarea { min-height: 90px; monospace } cho form chung — ô bảng cần gọn theo nội dung. */
+    .td-editor td textarea { min-height: 0; font-family: inherit; overflow: hidden; }
+    .td-editor td.td-col-narrow textarea, .td-editor td.td-col-narrow input, .td-editor td.td-col-narrow select { min-width: 115px; }
+    .td-editor .td-prose { width: 100%; min-height: 120px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; box-sizing: border-box; }
+    .td-editor .td-del { border: none; background: none; cursor: pointer; color: var(--danger, #c00); font-size: 16px; }
+  </style>
+  {# Số liệu đầu tab — app._test_design_stats() tính từ các bảng của file test design, không gõ cứng. #}
+  {% if test_design_stats and test_design_stats.testcases %}
+  {% set s = test_design_stats %}
+  <style>
+    .td-stats { margin: 4px 0 18px; }
+    .td-stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .td-stat-card { background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; }
+    .td-stat-card b { display: block; font-size: 26px; line-height: 1.15; color: var(--brand); font-variant-numeric: tabular-nums; }
+    .td-stat-card.alert b { color: var(--danger); }
+    .td-stat-card span { font-size: 12px; color: var(--muted); }
+    .td-stat-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; align-items: center; font-size: 13px; }
+    .td-stat-label { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    .td-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--border); margin-bottom: 5px; }
+    .td-bar i { display: block; height: 100%; }
+    .td-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+    .td-legend b { font-variant-numeric: tabular-nums; }
+  </style>
+  <section class="td-stats" aria-label="Số liệu test design">
+    <div class="td-stat-cards">
+      <div class="td-stat-card"><b>{{ s.use_cases }}</b><span>Use case</span></div>
+      <div class="td-stat-card"><b>{{ s.scenarios }}</b><span>Scenario</span></div>
+      <div class="td-stat-card"><b>{{ s.testcases }}</b><span>Testcase</span></div>
+      <div class="td-stat-card alert"><b>{{ s.bugs }}</b><span>Nghi lỗi khi khảo sát</span></div>
+      <div class="td-stat-card"><b>{{ s.questions_open }}<small style="font-size:14px; color:var(--muted)">/{{ s.questions }}</small></b><span>Câu hỏi còn mở</span></div>
+    </div>
+    {% if s.automated is not none and s.approved %}
+    <div class="td-stat-rows">
+      <span class="td-stat-label">Đã tự động</span>
+      <div>
+        <div class="td-bar"><i style="width:{{ (100 * s.automated / s.approved) | round(2) }}%; background:var(--success)"></i></div>
+        <div class="td-legend"><span><b>{{ s.automated }}</b>&nbsp;/ {{ s.approved }} case đã duyệt có robot chạy ({{ (100 * s.automated / s.approved) | round | int }}%)</span></div>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+  <div class="td-toolbar">
+    <button type="button" class="btn small" id="td-edit-btn" onclick="tdStartEdit()">✏️ Chỉnh sửa</button>
+    <button type="button" class="btn small primary" id="td-save-btn" onclick="tdSave()" hidden>💾 Lưu</button>
+    <button type="button" class="btn small" id="td-cancel-btn" onclick="tdCancel()" hidden>Huỷ</button>
+    <span class="td-status muted" id="td-status"></span>
+  </div>
+  <div class="answer-prose test-design-prose" id="td-view">{{ test_design_html | safe }}</div>
+  <div class="td-editor" id="td-editor" hidden></div>
+  <script>
+    // Chế độ sửa trực tiếp trên bảng: lấy file dạng block (heading/prose/table) + hash phiên bản,
+    // dựng ô nhập cho từng ô bảng và từng đoạn văn bản; heading giữ nguyên (server cũng chặn đổi).
+    // Lưu = POST toàn bộ block kèm hash; server trả 409 nếu file đã bị sửa ở nơi khác.
+    const TD_SLUG = {{ slug | tojson }};
+    let tdState = null;
+    let tdDirty = false;
+    const TD_NARROW = ['Mã', 'Scenario', 'Use case', 'Ưu tiên', 'Loại', 'Loại test', 'Đã có', '#'];
+
+    function tdStatus(msg, isError) {
+      const el = document.getElementById('td-status');
+      el.textContent = msg || '';
+      el.style.color = isError ? 'var(--danger, #c00)' : '';
+    }
+
+    function tdToggle(editing) {
+      document.getElementById('td-view').hidden = editing;
+      document.getElementById('td-editor').hidden = !editing;
+      document.getElementById('td-edit-btn').hidden = editing;
+      document.getElementById('td-save-btn').hidden = !editing;
+      document.getElementById('td-cancel-btn').hidden = !editing;
+      const toolbar = document.querySelector('.td-toolbar');
+      toolbar.classList.toggle('td-editing', editing);
+      // sticky bottom chỉ có tác dụng khi thanh nằm SAU nội dung → chuyển xuống dưới khung sửa.
+      if (editing) document.getElementById('td-editor').after(toolbar);
+      else document.getElementById('td-view').before(toolbar);
+    }
+
+    function tdAutoGrow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+
+    function tdMarkDirty() { tdDirty = true; tdStatus('Có thay đổi chưa lưu'); }
+
+    function tdCellInput(header, value, column, listId) {
+      if (header === 'Ưu tiên') {
+        const sel = document.createElement('select');
+        const opts = ['P1', 'P2', 'P3'];
+        if (value && !opts.includes(value)) opts.unshift(value);
+        opts.forEach(o => { const op = document.createElement('option'); op.value = o; op.textContent = o; sel.appendChild(op); });
+        sel.value = value || 'P2';
+        sel.addEventListener('change', tdMarkDirty);
+        return sel;
+      }
+      if (listId) {
+        const inp = document.createElement('input');
+        inp.value = value; inp.setAttribute('list', listId);
+        inp.addEventListener('input', tdMarkDirty);
+        return inp;
+      }
+      const ta = document.createElement('textarea');
+      ta.rows = 1; ta.value = value;
+      ta.addEventListener('input', () => { tdAutoGrow(ta); tdMarkDirty(); });
+      return ta;
+    }
+
+    function tdBuildRow(tbody, block, bi, cells, lists) {
+      const tr = document.createElement('tr');
+      block.header.forEach((h, ci) => {
+        const td = document.createElement('td');
+        if (TD_NARROW.includes(h)) td.className = 'td-col-narrow';
+        td.appendChild(tdCellInput(h, cells[ci] || '', ci, lists[ci]));
+        tr.appendChild(td);
+      });
+      const td = document.createElement('td');
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'td-del'; del.title = 'Xoá dòng'; del.textContent = '✕';
+      del.onclick = () => { if (confirm('Xoá dòng này?')) { tr.remove(); tdMarkDirty(); } };
+      td.appendChild(del); tr.appendChild(td);
+      tbody.appendChild(tr);
+      tr.querySelectorAll('textarea').forEach(tdAutoGrow);
+    }
+
+    function tdBuild() {
+      const root = document.getElementById('td-editor');
+      root.innerHTML = '';
+      tdState.blocks.forEach((b, bi) => {
+        // Phần ẩn trên web (service_test_design.web_hidden_indexes): không hiện để sửa, nhưng vẫn
+        // nằm trong tdState.blocks nên tdCollect() gửi lại nguyên vẹn → file không mất nội dung.
+        if (b.web_hidden) return;
+        if (b.type === 'heading') {
+          const level = Math.min((b.text.match(/^#+/) || ['##'])[0].length + 1, 6);
+          const h = document.createElement('h' + level);
+          h.textContent = b.text.replace(/^#+\s*/, '');
+          root.appendChild(h);
+        } else if (b.type === 'prose') {
+          if (!b.text.trim()) return;
+          const ta = document.createElement('textarea');
+          ta.className = 'td-prose'; ta.dataset.block = bi; ta.value = b.text;
+          ta.addEventListener('input', () => { tdAutoGrow(ta); tdMarkDirty(); });
+          root.appendChild(ta);
+          setTimeout(() => tdAutoGrow(ta), 0);
+        } else {
+          const lists = b.header.map((h, ci) => {
+            if (h !== 'Duyệt' && h !== 'Loại test' && h !== 'Loại') return null;
+            const id = 'td-list-' + bi + '-' + ci;
+            const dl = document.createElement('datalist'); dl.id = id;
+            const vals = new Set(h === 'Duyệt' ? ['Chờ duyệt', 'Đã duyệt'] : []);
+            b.rows.forEach(r => { if (r[ci]) vals.add(r[ci]); });
+            vals.forEach(v => { const o = document.createElement('option'); o.value = v; dl.appendChild(o); });
+            root.appendChild(dl);
+            return id;
+          });
+          const wrap = document.createElement('div'); wrap.className = 'td-table-wrap';
+          const table = document.createElement('table'); table.dataset.block = bi;
+          const thead = document.createElement('thead'); const trh = document.createElement('tr');
+          b.header.concat(['']).forEach(h => { const th = document.createElement('th'); th.textContent = h; trh.appendChild(th); });
+          thead.appendChild(trh); table.appendChild(thead);
+          const tbody = document.createElement('tbody'); table.appendChild(tbody);
+          b.rows.forEach(r => tdBuildRow(tbody, b, bi, r, lists));
+          wrap.appendChild(table); root.appendChild(wrap);
+          const add = document.createElement('button');
+          add.type = 'button'; add.className = 'btn small'; add.textContent = '+ Thêm dòng';
+          add.style.margin = '6px 0 18px';
+          add.onclick = () => { tdBuildRow(tbody, b, bi, b.header.map(() => ''), lists); tdMarkDirty(); };
+          root.appendChild(add);
+        }
+      });
+    }
+
+    function tdCollect() {
+      const blocks = JSON.parse(JSON.stringify(tdState.blocks));
+      document.querySelectorAll('#td-editor textarea.td-prose').forEach(ta => {
+        blocks[+ta.dataset.block].text = ta.value;
+      });
+      document.querySelectorAll('#td-editor table[data-block]').forEach(table => {
+        const b = blocks[+table.dataset.block];
+        b.rows = Array.from(table.querySelectorAll('tbody tr')).map(tr =>
+          Array.from(tr.querySelectorAll('td')).slice(0, b.header.length)
+            .map(td => (td.querySelector('textarea, input, select') || {}).value || ''));
+      });
+      return blocks;
+    }
+
+    async function tdStartEdit() {
+      tdStatus('Đang tải...');
+      try {
+        const res = await fetch('/features/' + TD_SLUG + '/test-design.json');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        tdState = data; tdDirty = false;
+        tdBuild(); tdToggle(true); tdStatus('');
+        // Tính chiều cao ô sau khi khung sửa đã hiện (lúc còn ẩn scrollHeight = 0).
+        document.querySelectorAll('#td-editor textarea').forEach(tdAutoGrow);
+      } catch (err) { tdStatus('Không tải được nội dung: ' + err.message, true); }
+    }
+
+    function tdCancel() {
+      if (tdDirty && !confirm('Bỏ các thay đổi chưa lưu?')) return;
+      tdDirty = false; tdToggle(false); tdStatus('');
+    }
+
+    async function tdSave() {
+      const btn = document.getElementById('td-save-btn');
+      btn.disabled = true; tdStatus('Đang lưu...');
+      try {
+        const res = await fetch('/features/' + TD_SLUG + '/test-design/save', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hash: tdState.hash, blocks: tdCollect() }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        tdDirty = false;
+        window.location.href = '/features/' + TD_SLUG + '?tab=testdesign';
+      } catch (err) {
+        tdStatus('Chưa lưu được: ' + err.message, true);
+      } finally { btn.disabled = false; }
+    }
+
+    window.addEventListener('beforeunload', e => { if (tdDirty) { e.preventDefault(); e.returnValue = ''; } });
+  </script>
+  {% else %}
+  <p class="muted">Chưa có test design cho tính năng này.</p>
+  {% endif %}
+</div>
+
+<div class="card" id="regression-section" data-loading-container style="{{ '' if initial_tab == 'regression' else 'display:none' }}">
+  <h2>🔁 Automation Test</h2>
+  {# Checklist regression thu gọn mặc định (người vận hành thấy rườm rà) — bấm nhãn để mở. #}
+  {% if regression_html %}
+  <details class="regression-checklist">
+    <summary style="cursor:pointer; font-weight:600; margin:4px 0 12px">📋 {{ regression_checklist_title }}</summary>
+    <div class="answer-prose">{{ regression_html | safe }}</div>
+  </details>
+  {% endif %}
+
 {% if test_data_factory %}
-<div class="card test-data-factory" id="datatest-section"
-     style="{{ '' if initial_tab == 'datatest' else 'display:none' }}">
+{# Luật đặt ngay trong trang (không chỉ ở style.css) để trình duyệt đang giữ style.css cũ vẫn thấy
+   khối đóng gọn — .test-data-factory có min-height 360px dành cho card cũ. #}
+<style>.test-data-panel:not([open]) { min-height: 0; }</style>
+<details class="test-data-factory test-data-panel" id="datatest-section" {{ 'open' if open_test_data else '' }}>
+  <summary style="cursor:pointer; font-weight:600; margin:4px 0 12px">⚙️ Dữ liệu test (Update Data)</summary>
   <div class="test-data-factory-head">
     <div>
       <div class="qtm-section-label">Test Data Factory</div>
-      <h2>Update Data</h2>
+      <h3 style="margin:0">Update Data</h3>
       {% if slug in tc_override_slugs %}
-      <p class="muted">Chọn testcase để xem/sửa giá trị đang dùng (mặc định hoặc đã đổi) — nút "Run" ở tab Regression sẽ dùng đúng giá trị này.</p>
+      <p class="muted">Chọn testcase để xem/sửa giá trị đang dùng (mặc định hoặc đã đổi) — nút "Run" bên dưới sẽ dùng đúng giá trị này.</p>
       {% else %}
       <p class="muted">Chọn scenario để tạo một data pack có tham số, cách chuẩn bị và checklist xác minh dùng riêng cho feature này.</p>
       {% endif %}
@@ -249,12 +506,8 @@
     </table>
   </details>
 
-</div>
+</details>
 {% endif %}
-
-<div class="card" id="regression-section" data-loading-container style="{{ '' if initial_tab == 'regression' else 'display:none' }}">
-  <h2>🔁 Regression test</h2>
-  <div class="answer-prose">{{ regression_html | safe }}</div>
 
   {% if regression_cases %}
   <h3 style="margin-top:24px">Test case</h3>
@@ -262,7 +515,17 @@
   <div class="card" style="margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
       <button type="button" class="btn small" id="btn-run-all-tc" onclick="runAllTestCases()">▶ Run tất cả</button>
-      {% for g in regression_groups %}
+      {# Mọi tính năng CS Tool có automation (yêu cầu người vận hành): không có nút Run nhóm; thay bằng
+         ô chọn ở từng testcase + "Run đã chọn" để chạy đúng các case muốn chạy. Nút Run từng case
+         vẫn giữ. #}
+      {% set case_select = slug in ('freeze-balance', 'money-recovery', 'user-query', 'outapp-ticket', 'tpe-transaction') %}
+      {% if case_select %}
+      <button type="button" class="btn small secondary" id="btn-run-selected-tc" onclick="runSelectedTestCases()" disabled>▶ Run đã chọn (0)</button>
+      <label style="display:flex; align-items:center; gap:4px; font-size:12px; cursor:pointer">
+        <input type="checkbox" id="tc-select-all" onchange="toggleSelectAllCases(this.checked)"> Chọn tất cả
+      </label>
+      {% endif %}
+      {% for g in regression_groups if not case_select %}
       <span style="display:flex; align-items:center; gap:6px">
         <button type="button" class="btn small secondary" id="btn-run-group-{{ g.group_key }}"
                 onclick="runGroupTestCases('{{ g.group }}', '{{ g.group_key }}')">▶ {{ g.group }}</button>
@@ -288,12 +551,24 @@
   {% endif %}
   <div class="card" id="tc-card-{{ tc.id }}" data-loading-container style="margin-bottom:12px; background:var(--sunken)">
     <div style="cursor:pointer; display:flex; align-items:center; gap:6px" onclick="toggleTcBody('{{ tc.id }}')">
+      {% if case_select and (tc.automated == true or tc.automated == "single") %}
+      <input type="checkbox" class="tc-select" data-tc-id="{{ tc.id }}" title="Chọn để chạy bằng &quot;Run đã chọn&quot;"
+             onclick="event.stopPropagation()" onchange="updateSelectedCount()" style="flex-shrink:0; margin:0 2px 0 0; cursor:pointer">
+      {% endif %}
       <span id="tc-chevron-{{ tc.id }}" style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:6px; background:var(--border); transition:transform .15s; transform:rotate(-90deg); font-size:13px; flex-shrink:0">▾</span>
       <span class="badge" style="font-size:12px; white-space:nowrap; flex-shrink:0">{{ tc.id }}</span>
       <strong style="font-size:13px">{% if tc.highlight %}{{ tc.summary | replace(tc.highlight, '<span class="tc-highlight">' ~ tc.highlight ~ '</span>') | safe }}{% else %}{{ tc.summary }}{% endif %}</strong>
     </div>
     <div style="display:flex; align-items:center; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:8px">
       <span id="tc-status-{{ tc.id }}" class="tc-status" style="flex-shrink:0; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--border); color:var(--muted); white-space:nowrap">⏳ Not run</span>
+      {% if tc.automated == true or tc.automated == "single" %}
+      {% set bug_key = (regression_bugs or {}).get(tc.id) %}
+      <span id="tc-bug-{{ tc.id }}" data-bug-key="{{ bug_key or '' }}" style="display:inline-flex; gap:6px; align-items:center; flex-shrink:0">
+        {% if bug_key %}<a class="tc-bug-link" href="{{ jira_url }}/browse/{{ bug_key }}" target="_blank" rel="noopener" style="font-size:12px; font-weight:600; color:var(--danger)">🐞 {{ bug_key }}</a>{% endif %}
+        <span id="tc-failkind-{{ tc.id }}" class="tc-failkind" hidden style="font-size:11px; font-weight:600; color:var(--muted); white-space:nowrap"></span>
+        <button type="button" class="btn small danger" id="tc-bugbtn-{{ tc.id }}" hidden onclick="openBugDialog('{{ tc.id }}')" style="white-space:nowrap">🐞 Xác nhận lỗi</button>
+      </span>
+      {% endif %}
       {% if tc.automated == true %}
       <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
         <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">API</label>
@@ -302,13 +577,15 @@
       <button type="button" class="btn small" id="tc-btnall-{{ tc.id }}" onclick="outappRunAll('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run all</button>
       <button type="button" class="btn small" id="tc-btn1-{{ tc.id }}" onclick="outappCreateTicket('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">① Tạo ticket</button>
       <button type="button" class="btn small" id="tc-btn3-{{ tc.id }}" onclick="outappSubmitDocuments('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">② Submit chứng từ</button>
-      <button type="button" class="btn small" id="tc-btn2-{{ tc.id }}" onclick="outappCheckAndApprove('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">③ Kiểm tra &amp; Duyệt</button>
+      <button type="button" class="btn small" id="tc-btn2-{{ tc.id }}" onclick="outappCheckAndApprove('{{ tc.id }}')" disabled style="flex-shrink:0; white-space:nowrap">③ Duyệt</button>
       {% elif tc.automated == "single" %}
       <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
         <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">API</label>
         <label><input type="radio" name="mode-{{ tc.id }}" value="browser" checked style="margin-right:2px">Web</label>
       </span>
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runSingleAutomatedCase('{{ tc.id }}', '{{ slug }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
+      {% elif tc.automated == "pending" %}
+      <span class="muted" style="font-size:12px; white-space:nowrap">Chưa tự động hoá</span>
       {% else %}
       <span style="display:flex; gap:6px; font-size:12px; align-items:center; flex-shrink:0; white-space:nowrap">
         <label><input type="radio" name="mode-{{ tc.id }}" value="api" style="margin-right:2px">Mobile</label>
@@ -317,7 +594,7 @@
       <button type="button" class="btn small" id="tc-btn-{{ tc.id }}" onclick="runTestCase('{{ tc.id }}')" style="flex-shrink:0; white-space:nowrap">▶ Run</button>
       {% endif %}
     </div>
-    <div class="muted" style="font-size:11px; margin-top:4px; text-align:right">Lần chạy gần nhất: <span id="tc-lastrun-{{ tc.id }}">Chưa chạy lần nào</span></div>
+    <div class="muted" style="font-size:11px; margin-top:4px; text-align:right">Lần chạy gần nhất: <span id="tc-lastrun-{{ tc.id }}">{{ tc.last_run or 'Chưa chạy lần nào' }}</span></div>
     <div id="tc-body-{{ tc.id }}" style="display:none">
     <table style="margin-top:10px; font-size:13px">
       <tr><td class="muted" style="width:130px; vertical-align:top; border:none">Test Data</td><td style="border:none">
@@ -377,11 +654,28 @@
   {% endif %}
 </div>
 
+<dialog id="bug-dialog" style="max-width:760px; width:calc(100% - 32px); border:1px solid var(--border); border-radius:var(--radius); padding:0; background:var(--card); color:var(--text)">
+  <form onsubmit="submitBugDialog(event)" style="padding:20px; display:flex; flex-direction:column; gap:10px">
+    <h3 style="margin:0">🐞 Xác nhận lỗi &amp; tạo Bug Jira</h3>
+    <p class="muted" style="margin:0; font-size:12px">Bug link (Relates) tới {{ regression_bug_story }}, cùng epic, chưa giao ai · Priority P3 · Severity Medium · Sandbox_QC. Sửa nội dung trước khi xác nhận nếu cần.</p>
+    <label style="font-size:12px; font-weight:600">Summary
+      <input id="bug-summary" required maxlength="250" style="width:100%; margin-top:4px">
+    </label>
+    <label style="font-size:12px; font-weight:600">Description
+      <textarea id="bug-description" rows="14" style="width:100%; margin-top:4px; font-family:ui-monospace, Menlo, monospace; font-size:12px"></textarea>
+    </label>
+    <div id="bug-msg" style="font-size:13px"></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end">
+      <button type="button" class="btn small secondary" onclick="closeBugDialog()">Đóng</button>
+      <button type="submit" class="btn small" id="bug-submit">Xác nhận &amp; tạo bug</button>
+    </div>
+  </form>
+</dialog>
 <script>
   function showFeatureTab(e, name) {
     e.preventDefault();
     document.querySelectorAll('.tabs a[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
-    ['knowledge', 'test', 'datatest', 'regression'].forEach(id => {
+    ['knowledge', 'test', 'testdesign', 'regression'].forEach(id => {
       const el = document.getElementById(id + '-section');
       if (el) el.style.display = (id === name) ? '' : 'none';
     });
@@ -469,6 +763,197 @@
     el.textContent = text;
     el.style.background = bg;
     el.style.color = color;
+    const failed = text.includes('Fail');
+    const verdict = failed ? classifyFailure(caseActualText(id)) : null;
+    const kindEl = document.getElementById('tc-failkind-' + id);
+    if (kindEl) {
+      kindEl.hidden = !verdict;
+      kindEl.textContent = verdict ? verdict.label : '';
+      kindEl.style.color = verdict && verdict.reportable ? 'var(--danger)' : 'var(--muted)';
+    }
+    updateBugButton(id, failed && verdict.reportable);
+  }
+
+  // Kết quả thực tế của mọi step của case (chính chữ robot ghi, cả lần chạy đã lưu lẫn vừa Run).
+  function caseActualText(id) {
+    const cells = document.querySelectorAll('#tc-steps-' + id + ' .tc-step-actual');
+    return Array.from(cells).map(td => td.textContent).join('\n');
+  }
+
+  // <failure-classifier>
+  // Phân loại 1 lần chạy Fail theo chữ robot ghi (regression_core.Ctx): dòng "❌ ... (mong đợi: X)"
+  // là kết quả nghiệp vụ sai → nghi lỗi sản phẩm (hiện nút Xác nhận lỗi); "Lỗi automation" / lỗi
+  // request, timeout → lỗi robot/môi trường; "Chuẩn bị dữ liệu thất bại" → lỗi dữ liệu test (2 loại
+  // này không hiện nút). Không khớp mẫu nào (case kiểu cũ) → "Cần QE xem", vẫn hiện nút để không
+  // bỏ sót lỗi thật. Có ít nhất 1 dòng sai nghiệp vụ thì luôn là nghi lỗi sản phẩm. Test:
+  // test_failure_classifier.py (chạy qua Node với mẫu thật).
+  function classifyFailure(text) {
+    const lines = (text || '').split('\n');
+    const isData = l => l.includes('Chuẩn bị dữ liệu thất bại');
+    const isAutomation = l => l.includes('Lỗi automation') || /^\s*Lỗi:/.test(l) ||
+      /net::ERR_|Timeout \d+ms|TimeoutError|Failed to fetch/.test(l);
+    const mismatches = lines.filter(l => l.includes('❌') && l.includes('(mong đợi:') && !isData(l) && !isAutomation(l));
+    if (mismatches.length) {
+      const bugs = Array.from(new Set(mismatches.join('\n').match(/BUG-[A-Z]+-\d+/g) || []));
+      return { kind: 'bug', bugs, reportable: true,
+               label: '🐞 Nghi lỗi sản phẩm' + (bugs.length ? ' · lỗi đã biết ' + bugs.join(', ') : '') };
+    }
+    if (lines.some(isData)) return { kind: 'data', bugs: [], reportable: false, label: '⚙️ Lỗi dữ liệu test · chạy lại' };
+    if (lines.some(isAutomation)) return { kind: 'automation', bugs: [], reportable: false, label: '⚙️ Lỗi automation · chạy lại' };
+    return { kind: 'review', bugs: [], reportable: true, label: '🐞 Cần QE xem' };
+  }
+  // </failure-classifier>
+
+  // ── 🐞 Xác nhận lỗi → Bug Jira (docs/superpowers/specs/2026-10-06-regression-fail-to-jira-bug-design.md)
+  // Nút chỉ có ở case chạy thật; hiện khi case Fail. Case đã có bug: bug còn mở → chỉ hiện link
+  // (không tạo trùng); bug đã Resolved/Closed trên Jira → nút "Tạo bug mới". Trạng thái lấy từ
+  // GET .../regression/bug-status khi mở trang; server kiểm tra lại lần nữa lúc tạo.
+  var BUG_FEATURE_TITLE = {{ feature.title | tojson }};
+  var BUG_SLUG = {{ slug | tojson }};
+  var BUG_USER = {{ (user or '') | tojson }};
+  var BUG_JIRA_URL = {{ (jira_url or '') | tojson }};
+  var bugDialogTcId = null;
+
+  function updateBugButton(id, failed) {
+    const btn = document.getElementById('tc-bugbtn-' + id);
+    if (!btn) return;
+    const slot = document.getElementById('tc-bug-' + id);
+    if (failed !== undefined) slot.dataset.failed = failed ? '1' : '';
+    const isFail = slot.dataset.failed === '1';
+    if (!slot.dataset.bugKey) {
+      btn.hidden = !isFail;
+      btn.textContent = '🐞 Xác nhận lỗi';
+    } else if (slot.dataset.bugDone === '1') {
+      btn.hidden = !isFail;
+      btn.textContent = '🐞 Tạo bug mới';
+    } else {
+      btn.hidden = true;  // bug còn mở hoặc chưa biết trạng thái → không tạo trùng
+    }
+  }
+
+  function setBugLink(id, key, url, status, done) {
+    const slot = document.getElementById('tc-bug-' + id);
+    slot.dataset.bugKey = key;
+    slot.dataset.bugDone = done ? '1' : '';
+    let a = slot.querySelector('.tc-bug-link');
+    if (!a) {
+      a = document.createElement('a');
+      a.className = 'tc-bug-link';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.style.cssText = 'font-size:12px; font-weight:600; color:var(--danger)';
+      slot.insertBefore(a, slot.firstChild);
+    }
+    a.href = url;
+    a.textContent = '🐞 ' + key + (status ? ' · ' + status : '');
+    a.style.color = done ? 'var(--muted)' : 'var(--danger)';
+    updateBugButton(id);
+  }
+
+  async function refreshBugStatuses() {
+    if (!document.querySelector('[id^="tc-bug-"][data-bug-key]:not([data-bug-key=""])')) return;
+    try {
+      const resp = await fetch('/features/' + BUG_SLUG + '/regression/bug-status');
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || resp.status);
+      Object.entries(data).forEach(([id, b]) => {
+        if (document.getElementById('tc-bug-' + id)) setBugLink(id, b.key, b.url, b.status, b.done);
+      });
+    } catch (e) {
+      document.querySelectorAll('.tc-bug-link').forEach(a => { a.title = 'Không lấy được trạng thái bug từ Jira: ' + e.message; });
+    }
+  }
+
+  function _wiki(text) {
+    // Jira wiki: "{x}" là macro ("Unknown macro"), "[x]" là link — escape để giữ nguyên chữ.
+    return (text || '').replace(/([{}\[\]])/g, '\\$1');
+  }
+
+  function _bugCell(td) {
+    // Ô bảng Jira wiki không được chứa "|" hay xuống dòng.
+    return _wiki(((td && td.textContent) || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim()) || ' ';
+  }
+
+  function buildBugDescription(id) {
+    const card = document.getElementById('tc-card-' + id);
+    const title = card.querySelector('strong').textContent.trim();
+    const dataItems = Array.from(card.querySelectorAll('#tc-testdata-' + id + ' li'))
+      .map(li => '* ' + _wiki(li.textContent.replace(/\s+/g, ' ').trim()));
+    const rows = Array.from(card.querySelectorAll('#tc-steps-' + id + ' tbody tr')).map((tr, i) => {
+      const td = tr.querySelectorAll('td');
+      const status = tr.querySelector('.tc-step-status');
+      return '|' + (i + 1) + '|' + _bugCell(td[1]) + '|' + _bugCell(td[2]) + '|' + _bugCell(td[3]) + '|' +
+        (status ? status.value.toUpperCase() : ' ') + '|';
+    });
+    const lastRun = (document.getElementById('tc-lastrun-' + id) || {}).textContent || '';
+    return [
+      'h3. Testcase',
+      id + ': ' + _wiki(title),
+      'Tính năng: ' + BUG_FEATURE_TITLE + ' (CS Tool, môi trường QC)',
+      'Phân loại tự động: ' + _wiki(classifyFailure(caseActualText(id)).label.replace(/^🐞 /, '')),
+      '',
+      'h3. Test data',
+      dataItems.length ? dataItems.join('\n') : '* (xem testcase)',
+      '',
+      'h3. Các bước',
+      '||#||Bước||Kết quả mong đợi||Kết quả thực tế||Kết quả||',
+      rows.join('\n'),
+      '',
+      'h3. Thông tin chạy',
+      '* Lần chạy gần nhất: ' + lastRun.trim(),
+      '* QE xác nhận: ' + BUG_USER,
+      '* Phát hiện bởi CE Agent (robot regression): ' + location.origin + '/features/' + BUG_SLUG + '?tab=regression',
+    ].join('\n');
+  }
+
+  function openBugDialog(id) {
+    bugDialogTcId = id;
+    const card = document.getElementById('tc-card-' + id);
+    const title = card.querySelector('strong').textContent.trim();
+    document.getElementById('bug-summary').value = '[CXM][Regression][' + BUG_FEATURE_TITLE + '] ' + id + ': ' + title;
+    document.getElementById('bug-description').value = buildBugDescription(id);
+    const existing = document.getElementById('tc-bug-' + id).dataset.bugKey;
+    document.getElementById('bug-msg').innerHTML = existing
+      ? 'Bug cũ <strong>' + existing + '</strong> của case này đã Resolved/Closed — xác nhận sẽ tạo bug mới.' : '';
+    document.getElementById('bug-submit').disabled = false;
+    document.getElementById('bug-dialog').showModal();
+  }
+
+  function closeBugDialog() {
+    document.getElementById('bug-dialog').close();
+  }
+
+  refreshBugStatuses();
+
+  async function submitBugDialog(event) {
+    event.preventDefault();
+    const id = bugDialogTcId;
+    const btn = document.getElementById('bug-submit');
+    const msg = document.getElementById('bug-msg');
+    const form = new FormData();
+    form.append('summary', document.getElementById('bug-summary').value);
+    form.append('description', document.getElementById('bug-description').value);
+    btn.disabled = true;
+    msg.textContent = '⏳ Đang tạo bug trên Jira...';
+    try {
+      const resp = await fetch('/features/' + BUG_SLUG + '/regression/' + id + '/report-bug', { method: 'POST', body: form });
+      const data = await resp.json();
+      if (resp.ok) {
+        setBugLink(id, data.bug_key, data.url, '', false);
+        msg.innerHTML = '✅ Đã tạo <a href="' + data.url + '" target="_blank" rel="noopener">' + data.bug_key +
+          '</a>, link tới ' + data.story + '.' + (data.warning ? '<br>⚠️ ' + data.warning : '');
+      } else if (resp.status === 409) {
+        setBugLink(id, data.bug_key, data.url, data.status, false);
+        msg.innerHTML = 'Bug <a href="' + data.url + '" target="_blank" rel="noopener">' + data.bug_key +
+          '</a> của case này vẫn đang mở (' + data.status + ') — không tạo trùng.';
+      } else {
+        msg.textContent = '❌ ' + (data.detail || ('Lỗi ' + resp.status));
+        btn.disabled = false;
+      }
+    } catch (e) {
+      msg.textContent = '❌ Lỗi: ' + e.message;
+      btn.disabled = false;
+    }
   }
 
   // Trạng thái tổng của 1 testcase = Pass CHỈ KHI toàn bộ step đều Pass; còn 1 step Fail thì
@@ -577,7 +1062,8 @@
     let saved;
     try { saved = localStorage.getItem(lsKey('tc-lastrun', id)); } catch (e) { return; }
     const el = document.getElementById('tc-lastrun-' + id);
-    if (el && saved) el.textContent = saved;
+    // Server đã có lịch sử chạy (chung mọi trình duyệt) thì ưu tiên server, localStorage chỉ là dự phòng.
+    if (el && saved && el.textContent.trim() === 'Chưa chạy lần nào') el.textContent = saved;
   }
 
   // Kết quả từng step (status + actual text) cũng lưu ở localStorage — markLastRun() chỉ ghi
@@ -895,8 +1381,9 @@
     }
     const loadingHandle = startRegressionLoading('Bot đang chạy regression ' + id + '…', undefined, id);
     markLastRun(id);
+    // Feature chỉ có "Run tất cả" (vd Phong toả số dư) không render nút Run từng case.
     const btn = document.getElementById('tc-btn-' + id);
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     setAllRows(id, 'pending', 'Đang chạy thật qua browser...');
     try {
       const res = await fetch('/features/' + slug + '/regression/' + id + '/run', {
@@ -932,16 +1419,19 @@
       if (data.phone_number_used) {
         saveTestDataValue(id, 'phone', data.phone_number_used);
       }
-      btn.textContent = '↻ Run lại';
+      if (btn) btn.textContent = '↻ Run lại';
     } catch (e) {
       setAllRows(id, 'fail', 'Lỗi: ' + e.message);
     } finally {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
       finishRegressionLoading(loadingHandle);
     }
   }
 
-  async function runAllTestCases() {
+  // opts.realOnly: chỉ chạy các case automation THẬT (automated === true | 'single'), bỏ qua case mô phỏng —
+  // dùng cho "Chạy tất cả robot" ở trang Tổng quan. Trả true nếu chạy xong, false nếu bị hủy giữa chừng.
+  async function runAllTestCases(opts) {
+    const realOnly = !!(opts && opts.realOnly);
     const loadingHandle = startRegressionLoading('Bot đang chạy toàn bộ regression suite…', 'Hủy chạy tất cả');
     const btn = document.getElementById('btn-run-all-tc');
     const summaryEl = document.getElementById('tc-summary');
@@ -951,6 +1441,8 @@
       for (let i = 0; i < REGRESSION_CASES.length; i++) {
         const tc = REGRESSION_CASES[i];
         if (loadingHandle?.signal?.aborted) break;
+        if (tc.automated === 'pending') continue;
+        if (realOnly && tc.automated !== true && tc.automated !== 'single') continue;
         if (tc.automated === true) {
           await outappRunAll(tc.id);
         } else if (tc.automated === 'single') {
@@ -962,11 +1454,36 @@
       }
     } finally {
       btn.disabled = false;
+      var completed = !(loadingHandle?.signal?.aborted);
       finishRegressionLoading(loadingHandle);
       updateTcSummary();
       closeBrowserNow();
     }
+    return completed;
   }
+
+  // "Chạy tất cả robot" từ trang Tổng quan: ?autorun=1&chain=a,b,c — chạy mọi case automation thật của tính năng
+  // này, xong thì sang tính năng kế trong chain (cuối chain về /overview). Hủy giữa chừng thì dừng cả chuỗi.
+  (function autoRunChain() {
+    var q = new URLSearchParams(location.search);
+    if (q.get('autorun') !== '1') return;
+    var rest = (q.get('chain') || '').split(',').filter(Boolean);
+    function goNext() {
+      if (rest.length) {
+        var next = rest.shift();
+        location.href = '/features/' + next + '?tab=regression&autorun=1&chain=' + encodeURIComponent(rest.join(','));
+      } else {
+        location.href = '/overview';
+      }
+    }
+    window.addEventListener('load', function () {
+      setTimeout(async function () {
+        if (!document.getElementById('btn-run-all-tc')) { goNext(); return; }
+        var done = await runAllTestCases({realOnly: true});
+        if (done) goNext();
+      }, 1500);
+    });
+  })();
 
   // Đóng cửa sổ Chromium dùng chung ngay khi 1 lần "Run tất cả"/"Run nhóm" đã xong (thành công
   // hay bị hủy đều tính là xong) — không chờ hết idle timer (IDLE_CLOSE_SECONDS). "Best effort":
@@ -989,6 +1506,7 @@
       for (let i = 0; i < cases.length; i++) {
         const tc = cases[i];
         if (loadingHandle?.signal?.aborted) break;
+        if (tc.automated === 'pending') continue;
         if (tc.automated === true) {
           await outappRunAll(tc.id);
         } else if (tc.automated === 'single') {
@@ -1001,6 +1519,56 @@
     } finally {
       if (btn) btn.disabled = false;
       finishRegressionLoading(loadingHandle);
+      updateTcSummary();
+      closeBrowserNow();
+    }
+  }
+
+  // Ô chọn ở từng testcase (chỉ feature có case_select, vd Phong toả số dư): "Run đã chọn" chạy
+  // tuần tự đúng các case được tick, theo thứ tự trên trang — cùng cách dispatch như Run tất cả.
+  function selectedCaseIds() {
+    return Array.from(document.querySelectorAll('.tc-select:checked')).map(el => el.dataset.tcId);
+  }
+
+  function updateSelectedCount() {
+    const btn = document.getElementById('btn-run-selected-tc');
+    if (!btn) return;
+    const n = selectedCaseIds().length;
+    const total = document.querySelectorAll('.tc-select').length;
+    btn.textContent = '▶ Run đã chọn (' + n + ')';
+    btn.disabled = n === 0;
+    const all = document.getElementById('tc-select-all');
+    if (all) {
+      all.checked = total > 0 && n === total;
+      all.indeterminate = n > 0 && n < total;
+    }
+  }
+
+  function toggleSelectAllCases(checked) {
+    document.querySelectorAll('.tc-select').forEach(el => { el.checked = checked; });
+    updateSelectedCount();
+  }
+
+  async function runSelectedTestCases() {
+    const ids = new Set(selectedCaseIds());
+    const cases = REGRESSION_CASES.filter(tc => ids.has(tc.id) && (tc.automated === 'single' || tc.automated === true));
+    if (!cases.length) return;
+    const loadingHandle = startRegressionLoading('Bot đang chạy ' + cases.length + ' case đã chọn…', 'Hủy chạy');
+    const btn = document.getElementById('btn-run-selected-tc');
+    const summaryEl = document.getElementById('tc-summary');
+    btn.disabled = true;
+    summaryEl.textContent = `Đang chạy 0/${cases.length} case đã chọn...`;
+    try {
+      for (let i = 0; i < cases.length; i++) {
+        if (loadingHandle?.signal?.aborted) break;
+        // Quản lý chứng từ (automated === true) chạy đủ ①②③ như "Run tất cả".
+        if (cases[i].automated === true) await outappRunAll(cases[i].id);
+        else await runSingleAutomatedCase(cases[i].id, SLUG);
+        summaryEl.textContent = `Đang chạy ${i + 1}/${cases.length} case đã chọn...`;
+      }
+    } finally {
+      finishRegressionLoading(loadingHandle);
+      updateSelectedCount();
       updateTcSummary();
       closeBrowserNow();
     }
@@ -1051,6 +1619,11 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
       OUTAPP_TICKET_IDS[id] = data.ticket_id;
+      // ① tự tạo user mới theo điều kiện đầu của từng TC (outapp_fixture) — ghi đúng user vừa dùng
+      // vào dòng UserId của Test Data (giá trị tĩnh trong REGRESSION_CASES chỉ là mô tả).
+      if (data.user_id) {
+        saveTestDataValue(id, 'user_id', data.fresh_user || (data.user_id + ' (user dùng chung)'));
+      }
       saveMarkLink(id, data.detail_url ? '<a href="' + data.detail_url + '" target="_blank" rel="noopener">' + data.detail_url + '</a>' : '—');
       if (data.steps && typeof data.steps === 'object') {
         Object.entries(data.steps).forEach(([key, s]) => setRowsByKey(id, key, s.status, s.actual));
@@ -1115,7 +1688,7 @@
     if (!ticketId) { setGroupRows(id, 'approve', 'pending', 'Chưa có ticket — bấm nút ① trước.'); return false; }
     const loadingHandle = startRegressionLoading('Bot đang kiểm tra và duyệt ticket cho ' + id + '…', undefined, id);
     btn2.disabled = true;
-    setGroupRows(id, 'approve', 'pending', 'Đang kiểm tra & duyệt...');
+    setGroupRows(id, 'approve', 'pending', 'Đang duyệt...');
     try {
       const res = await fetch('/features/outapp-ticket/regression/' + id + '/check-and-approve', {
         method: 'POST',
@@ -1175,7 +1748,18 @@
   // vì lúc đó lại tính từ dữ liệu mẫu có sẵn trong REGRESSION_CASES thay vì kết quả fail thật.
   // Nếu chưa từng lưu kết quả nào, reset dropdown "Kết quả" từng step về "Chưa test" (giữ
   // nguyên "Actual Result" làm tham khảo lịch sử).
+  //
+  // Case có tc.history (TC-FB Phong toả) lấy kết quả + "Lần chạy gần nhất" từ lịch sử phía
+  // server (SQLite, service_regression_runs) — server render sẵn, nên KHÔNG đè bằng localStorage
+  // của riêng trình duyệt này và KHÔNG reset về "Chưa test" (nếu không, trình duyệt khác thấy
+  // Thực tế "❌" nhưng trạng thái "⏳ Not run", còn trình duyệt từng chạy thấy kết quả cũ của nó).
   REGRESSION_CASES.forEach(tc => {
+    if (tc.history) {
+      loadMarkLink(tc.id);
+      loadTestData(tc.id);
+      recomputeStatus(tc.id);
+      return;
+    }
     loadLastRun(tc.id);
     loadMarkLink(tc.id);
     loadTestData(tc.id);

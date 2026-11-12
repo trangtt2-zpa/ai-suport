@@ -128,7 +128,6 @@ class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
             ) as analyze,
             patch.object(webapp.qtmsvc, "get_feedback", return_value=None),
             patch.object(webapp.qtmsvc, "learning_metrics", return_value={}),
-            patch.object(webapp.teamsvc, "status", return_value={}),
             patch.object(
                 webapp,
                 "render",
@@ -172,7 +171,6 @@ class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(webapp.qtmsvc, "get_feedback", return_value=None),
             patch.object(webapp.qtmsvc, "learning_metrics", return_value={}),
-            patch.object(webapp.teamsvc, "status", return_value={}),
             patch.object(
                 webapp,
                 "render",
@@ -211,7 +209,6 @@ class QualityTimeMachineAutoMrRouteTest(unittest.IsolatedAsyncioTestCase):
             ) as analyze,
             patch.object(webapp.qtmsvc, "get_feedback", return_value=None),
             patch.object(webapp.qtmsvc, "learning_metrics", return_value={}),
-            patch.object(webapp.teamsvc, "status", return_value={}),
             patch.object(
                 webapp,
                 "render",

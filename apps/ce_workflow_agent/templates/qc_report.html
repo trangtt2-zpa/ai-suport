@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}QC Report Automation — CE Agent{% endblock %}
+{% block content %}
+<div class="qc-report-heading">
+  <div>
+    <div class="qtm-section-label">TestLink &amp; Jira workflow</div>
+    <h1>QC Report Automation</h1>
+    <p class="muted">Chuẩn bị và chạy workflow Payment Core cho QC, Staging hoặc Production từ một Jira Story.</p>
+  </div>
+  <span class="qc-report-mode">WRITE WORKFLOW</span>
+</div>
+
+<div class="qc-report-safety">
+  <strong>Workflow này thay đổi dữ liệu thật</strong>
+  <span>Tạo/dùng lại build và test case, đánh Passed, sync report sang Jira; riêng QC có thể chuyển trạng thái Test Run.</span>
+</div>
+
+{% if config.ready %}
+<div class="qc-report-config ready"><strong>Môi trường CLI đã sẵn sàng</strong><span>Chrome và credential đã được kiểm tra.</span></div>
+{% else %}
+<div class="qc-report-config blocked">
+  <strong>Chưa thể chạy workflow</strong>
+  <span>Cần cấu hình thêm: {{ config.missing | join(", ") }}.</span>
+  <details>
+    <summary>Hướng dẫn cấu hình</summary>
+    <p>CLI cần Bun 1.3+, Playwright và các biến <code>QC_USER</code>, <code>QC_PASS</code>, <code>QC_OTP_SECRET</code>. Jira token hiện tại được tái sử dụng tự động.</p>
+    <p class="muted">Source: <code>{{ config.cli_root }}</code></p>
+  </details>
+</div>
+{% endif %}
+
+<ol class="qc-report-flow" aria-label="Quy trình QC Report">
+  <li class="{{ 'done' if preview else 'current' }}"><b>1</b><span><strong>Nhập Story</strong><small>Môi trường và sprint</small></span></li>
+  <li class="{{ 'done' if execution else 'current' if preview else '' }}"><b>2</b><span><strong>Kiểm tra trước</strong><small>Ticket, action và blocker</small></span></li>
+  <li class="{{ 'done' if execution else '' }}"><b>3</b><span><strong>Xác nhận chạy</strong><small>Ghi TestLink và Jira</small></span></li>
+</ol>
+
+<form class="card qc-report-form" method="post" action="/qc-report/preview"
+      data-loading-container-id="qc-report-workspace"
+      data-loading-message="Đang kiểm tra Jira Story và cấu hình QC Report…"
+      data-cancel-label="Hủy kiểm tra">
+  <div class="test-plan-card-head">
+    <div><h2>1. Thông tin workflow</h2><p class="muted">Bước này chỉ đọc Jira và kiểm tra cấu hình, chưa ghi dữ liệu.</p></div>
+  </div>
+  <div class="qc-report-input-grid">
+    <div class="form-row">
+      <label>Jira Story key</label>
+      <input name="ticket" value="{{ ticket }}" placeholder="PC-1234" pattern="[A-Za-z][A-Za-z0-9]+-[0-9]+" required>
+    </div>
+    <div class="form-row">
+      <label>Môi trường</label>
+      <select name="environment" required>
+        {% for value in ["QC", "STG", "PRD"] %}<option value="{{ value }}" {{ 'selected' if environment == value }}>{{ value }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Sprint <span class="muted">· không bắt buộc</span></label>
+      <input name="sprint" value="{{ sprint }}" placeholder="8B hoặc 2026.08.B">
+      <small class="muted">Để trống để CLI dùng active sprint trên Jira.</small>
+    </div>
+    <div class="form-row">
+      <label>TestLink case IDs <span class="muted">· chỉ STG/PRD</span></label>
+      <input name="test_case_ids" value="{{ test_case_ids }}" placeholder="TEST-134000, TEST-134001">
+      <small class="muted">Nếu nhập, các ID này thay thế cách chọn test case theo Jira summary.</small>
+    </div>
+  </div>
+  <button class="btn" type="submit">Kiểm tra trước khi chạy</button>
+</form>
+
+<div class="ai-results-workspace" id="qc-report-workspace" data-loading-container>
+{% if preview %}
+<div class="card qc-report-preview">
+  <div class="test-plan-card-head">
+    <div>
+      <div class="qtm-section-label">Preflight review</div>
+      <h2>{{ preview.ticket }} · {{ preview.environment }}</h2>
+      <p><a href="{{ preview.issue.url }}" target="_blank" rel="noopener"><strong>{{ preview.issue.summary }}</strong></a></p>
+    </div>
+    <span class="qc-report-gate {{ 'ready' if preview.can_execute else 'blocked' }}">{{ 'READY' if preview.can_execute else 'BLOCKED' }}</span>
+  </div>
+
+  <div class="qc-report-facts">
+    <div><span>Jira status</span><strong>{{ preview.issue.status or "—" }}</strong></div>
+    <div><span>Sprint</span><strong>{{ preview.sprint or "Active sprint từ Jira" }}</strong></div>
+    <div><span>Test case selection</span><strong>{{ preview.test_case_ids | join(", ") if preview.test_case_ids else "Theo Jira summary" }}</strong></div>
+  </div>
+
+  <h3>Workflow sẽ thực hiện</h3>
+  <ol class="qc-report-actions">{% for action in preview.actions %}<li>{{ action }}</li>{% endfor %}</ol>
+
+  {% if preview.blockers %}
+  <div class="qc-report-blockers"><strong>Chưa thể chạy</strong><ul>{% for blocker in preview.blockers %}<li>{{ blocker }}</li>{% endfor %}</ul></div>
+  {% else %}
+  <form method="post" action="/qc-report/run" class="qc-report-run-form"
+        data-loading-container-id="qc-report-workspace"
+        data-loading-message="QC Report đang thao tác trên TestLink và Jira; quá trình có thể mất vài phút…"
+        data-cancel-label="Ẩn trạng thái chờ"
+        data-confirm-submit="Xác nhận chạy {{ preview.environment }} cho {{ preview.ticket }} và đánh kết quả Passed trên TestLink?">
+    <input type="hidden" name="ticket" value="{{ preview.ticket }}">
+    <input type="hidden" name="environment" value="{{ preview.environment }}">
+    <input type="hidden" name="sprint" value="{{ preview.sprint }}">
+    <input type="hidden" name="test_case_ids" value="{{ preview.test_case_ids | join(',') }}">
+    <label class="qc-report-confirm">
+      <input type="checkbox" name="confirm_write" value="yes" required>
+      <span>Tôi đã kiểm tra Story, sprint và test case; đồng ý đánh <strong>Passed</strong> và sync Jira.</span>
+    </label>
+    <button class="btn danger" type="submit">Chạy {{ preview.environment }} workflow</button>
+  </form>
+  {% endif %}
+</div>
+{% elif not execution %}
+<div class="ai-results-empty qc-report-empty">
+  <span class="qtm-results-empty-icon" aria-hidden="true">QC</span>
+  <strong>Preflight sẽ hiển thị tại đây</strong>
+  <span>Kiểm tra ticket và toàn bộ action trước khi cho phép workflow ghi dữ liệu.</span>
+</div>
+{% endif %}
+
+{% if execution %}
+{% set result = execution.result %}
+<div class="card qc-report-result">
+  <div class="test-plan-card-head">
+    <div><div class="qtm-section-label">Workflow completed</div><h2>{{ result.ticket }} · {{ result.environment }} đã hoàn tất</h2></div>
+    <span class="qc-report-gate ready">PASSED</span>
+  </div>
+  <div class="qc-report-facts">
+    <div><span>Sprint</span><strong>{{ result.sprint }}</strong></div>
+    <div><span>Test Plan</span><strong>{{ result.plan.name if result.plan else "—" }}</strong></div>
+    <div><span>Build</span><strong>{{ result.build.name if result.build else "—" }}</strong></div>
+    <div><span>Execution</span><strong>{{ result.execution or "Completed" }}</strong></div>
+  </div>
+  {% if result.testCase %}<p><strong>Test case:</strong> {{ result.testCase.externalId or result.testCase.internalId }} — {{ result.testCase.title }}</p>{% endif %}
+  {% if result.additionalTestCases %}
+  <h3>Test cases được chọn</h3>
+  <ul>{% for case in result.additionalTestCases %}<li><code>{{ case.externalId or case.requestedId }}</code> — {{ case.title }} · {{ case.execution }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p><strong>Jira sync:</strong> {{ result.jiraSync or "Completed" }} · <strong>Test Run:</strong> {{ result.testRun.status if result.testRun else "unchanged" }}</p>
+  {% if execution.log %}<details><summary>Chi tiết tiến trình CLI</summary><pre class="qc-report-log">{{ execution.log }}</pre></details>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

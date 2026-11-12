@@ -42,6 +42,14 @@ IDLE_CLOSE_SECONDS = 420
 # _cancel_idle_close() ngay khi bắt đầu qua _ensure_ready(), timer chỉ đếm từ lúc action TRƯỚC
 # đó kết thúc tới lúc action SAU bắt đầu).
 IDLE_CLOSE_SECONDS_SINGLE_TC = 120
+# Chrome mới (verify 2026-10-07, Chromium 149) chặn trang công khai gọi vào địa chỉ mạng nội bộ
+# (Local Network Access): Zalopay web QC `socialdev.zalopay.vn` gọi API chat ở `qc-support` (IP
+# nội bộ qua VPN) → mọi request lỗi CORS "Permission was denied ... address space", màn chat chỉ
+# hiện "Hệ thống đang có lỗi". Tắt các kiểm tra đó; không ảnh hưởng CS Tool (cùng origin).
+LOCAL_NETWORK_ACCESS_FLAG = (
+    "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessRespectPreflightResults,"
+    "BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights"
+)
 
 
 class _SharedBrowser:
@@ -50,6 +58,9 @@ class _SharedBrowser:
         self.browser = None
         self.context = None
         self.pages = {}
+        # name -> page của các context RIÊNG (get_isolated_page) — vd Chatbot cần cookie Zalo
+        # và khung mobile riêng, không dùng chung context/storage_state của CS Tool.
+        self.isolated_pages = {}
         self.idle_close_task = None
         # 2 module (outapp/userquery) — hoặc 2 request THẬT của 2 người vận hành khác nhau — có
         # thể gọi vào session dùng chung này CÙNG LÚC. Không có lock, verify thật 2026-08-13 gặp
@@ -78,6 +89,7 @@ class _SharedBrowser:
                 self.browser = None
                 self.context = None
                 self.pages = {}
+                self.isolated_pages = {}
 
             self.playwright = await async_playwright().start()
             # slow_mo: thêm 1 khoảng dừng nhỏ sau MỖI thao tác Playwright (click/fill/...) — theo
@@ -86,7 +98,8 @@ class _SharedBrowser:
             # nhanh/chậm hơn.
             slow_mo_ms = int(os.getenv("BROWSER_SLOW_MO_MS", "300"))
             self.browser = await self.playwright.chromium.launch(
-                headless=False, args=["--start-maximized"], slow_mo=slow_mo_ms
+                headless=False, args=["--start-maximized", LOCAL_NETWORK_ACCESS_FLAG],
+                slow_mo=slow_mo_ms,
             )
             storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
             # accept_downloads=True cho MỌI module dùng chung (chỉ browser_userquery.py cần cho
@@ -97,6 +110,7 @@ class _SharedBrowser:
             )
             await self.context.tracing.start(screenshots=True, snapshots=True, sources=True)
             self.pages = {}
+            self.isolated_pages = {}
 
     async def get_page(self, name):
         """Trả về tab riêng đặt tên `name` của 1 module trong browser dùng chung — tạo mới nếu
@@ -111,6 +125,30 @@ class _SharedBrowser:
                 pass
             page = await self.context.new_page()
             self.pages[name] = page
+            return page
+
+    async def get_isolated_page(self, name, state_path, **context_kwargs):
+        """Tab của 1 CONTEXT RIÊNG đặt tên `name` (cookie/storage_state riêng ở `state_path`) trong
+        cùng browser dùng chung — tạo context mới nếu chưa có hoặc tab cũ đã đóng. Context riêng
+        cũng bật tracing để browser_trace.traced_action() dùng được như context chung."""
+        await self._ensure_ready()
+        async with self._lock:
+            page = self.isolated_pages.get(name)
+            try:
+                if page is not None and not page.is_closed():
+                    return page
+            except Exception:
+                pass
+            if page is not None:
+                try:
+                    await page.context.close()
+                except Exception:
+                    pass
+            storage_state = str(state_path) if Path(state_path).exists() else None
+            context = await self.browser.new_context(storage_state=storage_state, **context_kwargs)
+            await context.tracing.start(screenshots=True, snapshots=True, sources=True)
+            page = await context.new_page()
+            self.isolated_pages[name] = page
             return page
 
     async def new_untitled_page(self):
@@ -157,11 +195,12 @@ class _SharedBrowser:
             # browser_trace.py) vì tracing.stop() trên 1 cửa sổ Chromium đã mất focus/đã chết có
             # thể treo vô thời hạn không raise gì — mà lệnh này đang giữ self._lock, treo ở đây sẽ
             # làm nghẽn MỌI module dùng chung session này.
-            if self.context:
-                try:
-                    await asyncio.wait_for(self.context.tracing.stop(), timeout=30)
-                except Exception:
-                    pass
+            for ctx in [self.context] + [p.context for p in self.isolated_pages.values()]:
+                if ctx:
+                    try:
+                        await asyncio.wait_for(ctx.tracing.stop(), timeout=30)
+                    except Exception:
+                        pass
             try:
                 if self.browser:
                     await self.browser.close()
@@ -173,10 +212,23 @@ class _SharedBrowser:
             self.browser = None
             self.context = None
             self.pages = {}
+            self.isolated_pages = {}
             self.idle_close_task = None
 
 
 shared_browser = _SharedBrowser()
+
+
+
+def on_cs_host(page, root_url):
+    """True nếu trang đang ở đúng host CS Tool (root_url). Vòng chờ đăng nhập chỉ nên `goto(root)` lại
+    khi đang ở host CS Tool; nếu cửa sổ đang ở trang đăng nhập SSO (host khác) thì điều hướng đi sẽ
+    làm trang tải lại liên tục (nháy) và cắt ngang bước Face/PIN của người vận hành."""
+    from urllib.parse import urlparse
+    try:
+        return urlparse(page.url).netloc == urlparse(root_url).netloc
+    except Exception:
+        return True
 
 
 def make_session(name):

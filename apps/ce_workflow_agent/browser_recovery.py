@@ -130,7 +130,8 @@ async def _ensure_logged_in(page):
         except Exception as e:
             last_error = e
             try:
-                await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
             except Exception:
                 pass
 

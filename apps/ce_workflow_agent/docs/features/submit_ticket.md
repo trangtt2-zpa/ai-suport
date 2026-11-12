@@ -160,49 +160,52 @@ inapp-support (chạy job định kỳ)
 
 ## Quy trình test/check
 
-QC: <https://socialdev.zalopay.vn/spa/v2/faq>
-STG: <https://socialstg.zalopay.vn/spa/v2/faq>
-PRD: <https://social.zalopay.vn/spa/v2/faq>
+**Màn hình:** App Zalopay (end user, đã đăng nhập) — gửi & theo dõi ticket hỗ trợ · CS xử lý song song trên Freshdesk (ticket mirror) · QC: <https://socialdev.zalopay.vn/spa/v2/faq> · STG: <https://socialstg.zalopay.vn/spa/v2/faq>
+**Cần chuẩn bị:** Tài khoản Zalopay đã đăng nhập, có ít nhất 1 giao dịch để gắn ticket; quyền xem ticket trên Freshdesk để đối chiếu.
 
-### A. Tạo ticket (submit) từ app
+### A. Tạo ticket hỗ trợ từ app
 
-1. Từ app Zalopay (ZPI) → gọi `create-support-ticket` với transID/loại vấn đề.
-2. Verify ticket được tạo với status `NEW(0)`, đồng thời **mirror sang Freshdesk** thành công.
-3. Test case **submit thất bại đồng bộ Freshdesk** → verify ghi vào `FailedSubmitTicket`, có cơ chế retry (`re-commit-failed-ticket`).
-4. Test **quota tạo ticket** (`verify-ticket-quantity`) — verify user vượt quota bị chặn tạo ticket mới.
-5. Test tạo ticket lỗi mapping ngân hàng (`create-failed-bank-mapping-ticket`) riêng biệt với luồng support ticket thường.
-6. Test tạo ticket thu hồi SIM (`submit-sim-recycle-ticket`) — verify không cho tạo trùng khi đã có ticket SIM đang mở (`verify-existing-sim-recycle-ticket`).
+1. Mở app Zalopay, chọn giao dịch/loại vấn đề cần hỗ trợ và gửi yêu cầu.
+2. Gửi riêng 1 yêu cầu lỗi mapping ngân hàng và 1 yêu cầu thu hồi SIM.
+3. Khi đang có yêu cầu thu hồi SIM mở, gửi thêm 1 yêu cầu thu hồi SIM khác.
+4. Tạo ticket liên tục tới khi vượt số lượng cho phép trong ngày.
 
-### B. Comment & Rating
+**Kết quả đúng:**
 
-1. User gửi comment lên ticket đang mở (`{ticketId}/comments`) → verify đồng bộ lên Freshdesk, CS thấy được.
-2. Test giới hạn **số comment/ngày** (`comment/count`) nếu có rule chặn spam.
-3. Webhook Freshdesk gửi comment từ agent (`/freshdesk/{ticketID}/comments`) → verify user nhận được **push notification + hiển thị đúng trong app**.
-4. Ticket chuyển `RESOLVED` → verify **không cho user comment/typing thêm**, hiện bubble đánh giá (rating).
-5. User đánh giá (`{ticketId}/rates`) → verify ghi nhận đúng vào bảng `Rating`, tắt bubble rating sau khi đánh giá.
+- Mỗi ticket tạo xong ở trạng thái "Đã tiếp nhận" và được đồng bộ (mirror) sang Freshdesk.
+- Yêu cầu thu hồi SIM thứ 2 bị chặn khi yêu cầu trước chưa xử lý xong.
+- Ticket vượt hạn mức trong ngày bị từ chối tạo, có thông báo rõ cho user.
 
-### C. Luồng chuyển trạng thái tự động (`inapp-support`)
+### B. Comment & đánh giá (Rating)
 
-1. Trigger thủ công `/inapp-support/ticket/auto-update` (thay vì đợi lịch 2h) → verify ticket `CLOSE` quá 120h chuyển đúng sang `RESOLVED`, ticket `RESOLVED` quá 168h chuyển đúng sang `DONE`.
-2. Verify tắt bubble rating đúng khi ticket chuyển `DONE`.
-3. Test **reopen** ticket khi user đánh giá "chưa giải quyết" ở bước rating → verify status quay lại `START_PROCESSING`/"Đang xử lý", không bị kẹt ở `RESOLVED`/`DONE`.
+1. Gửi comment lên 1 ticket đang mở.
+2. CS trả lời từ Freshdesk.
+3. Khi ticket chuyển "Đã xử lý", thử gửi thêm comment.
+4. Gửi đánh giá ở khung đánh giá.
 
-### D. Reminder đánh giá
+**Kết quả đúng:**
 
-1. Trigger thủ công `/inapp-support/ticket/reminder-rating-zms` → verify chỉ gửi ZMS nhắc đánh giá cho ticket đã **resolved đúng 6 ngày và chưa có rating**, không gửi trùng/gửi nhầm ticket đã rating.
-2. Verify format ZMS đúng nội dung nhắc đánh giá.
+- Comment đồng bộ 2 chiều giữa app và Freshdesk; user nhận thông báo khi CS trả lời.
+- Ticket "Đã xử lý" không cho gửi thêm comment, chỉ còn khung đánh giá; khung này biến mất sau khi user đánh giá.
 
-### E. Webhook Freshdesk (bảo mật)
+### C. Tự động chuyển trạng thái & nhắc đánh giá
 
-1. Test gọi webhook `/freshdesk/{ticketID}/update` **thiếu hoặc sai `apiKey`** → verify bị từ chối (401/403), không cho phép cập nhật trái phép trạng thái ticket.
-2. Test webhook tạo ticket từ CS (`/freshdesk/create-ticket`) → verify ticket xuất hiện đúng phía user trong app.
+1. Theo dõi ticket "Đang xử lý" quá 120 giờ không hoạt động.
+2. Theo dõi ticket "Đã xử lý" quá 168 giờ chưa đánh giá.
+3. Ở bước đánh giá chọn "chưa giải quyết".
+4. Theo dõi ticket "Đã xử lý" đủ 6 ngày chưa đánh giá.
 
-### Case cần lưu ý khi test
+**Kết quả đúng:**
 
-- **Endpoint ZPI-facing không có auth ở tầng application** (chỉ dựa vào network) — nếu test từ môi trường có thể gọi trực tiếp (không qua ZPI gateway), cần xác nhận rõ đây là rủi ro đã được chấp nhận (accepted risk) hay lỗ hổng cần báo cáo.
-- Webhook Freshdesk dùng **API key tĩnh, không có HMAC/replay protection** — test riêng khả năng replay request cũ nếu cần đánh giá bảo mật kỹ hơn.
-- Đồng bộ 2 chiều Freshdesk ↔ inapp-ticket dễ lệch trạng thái nếu 1 chiều fail — test các case mất kết nối tạm thời tới Freshdesk.
-- Luồng promotion event (`PromotionEvent`) dùng để phân loại ticket theo campaign — verify ticket tạo trong thời gian campaign active được gắn đúng loại.
+- Tự chuyển đúng mốc thời gian: "Đang xử lý" → "Đã xử lý" (120h), "Đã xử lý" → "Hoàn thành" (168h).
+- Chọn "chưa giải quyết" đưa ticket quay lại "Đang xử lý" (reopen), không bị kẹt.
+- Chỉ ticket đủ 6 ngày, chưa đánh giá mới nhận thông báo nhắc, không gửi trùng.
+
+### Lưu ý khi test
+
+- Ticket lỗi mapping ngân hàng và thu hồi SIM là 2 luồng tạo riêng, tách khỏi luồng ticket thường.
+- Chuyển trạng thái tự động & nhắc đánh giá chạy theo lịch định kỳ — cần thấy kết quả ngay thì nhờ dev trigger thủ công.
+- Webhook Freshdesk dùng khóa xác thực cố định, chưa có cơ chế chống giả mạo nâng cao — phần bảo mật sâu cần phối hợp dev.
 
 # Regression test
 

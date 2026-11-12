@@ -103,105 +103,69 @@ CS Agent tạo ticket phong tỏa (CXM Tool)
 
 ## Quy trình test/check qua CXM Tool
 
-QC: **<https://qc-support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>**
-PRD: **<https://support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>**
+**Màn hình:** Phong toả & Thu hồi › Đóng băng số dư · QC: <https://qc-support.zalopay.vn/ce/master/v4/apps/freeze_balance_module/ticket-list>
+**Cần chuẩn bị:** user test có ZasID, số dư ví từ 100.000đ (tạo ở CE Agent › Data Test: Quick full setup rồi nạp tiền); tài khoản CS đủ quyền tạo/mở/duyệt phong toả
 
-### A. Tạo ticket phong tỏa (đơn lẻ)
+### A. Tạo yêu cầu phong toả đơn lẻ
 
-1. Vào CXM Tool → module Freeze Balance → **Tạo ticket phong tỏa**.
-2. Nhập **UserID** → hệ thống tự động gọi API lấy **số dư ví** và **ZAS ID** hiển thị lên form.
-   - Kỳ vọng: UID sai → hiển thị message "UserID không chính xác"; không lấy được ZASID → hiển thị "Không lấy được thông tin ZasID".
-3. Nhập **số tiền đóng băng**, thời gian đóng băng (ngày), chọn **loại phong tỏa**.
-   - Kỳ vọng: nếu số tiền phong tỏa > số dư hiện có → chỉ cho phép chọn **Phong tỏa âm** (không cho chọn phong tỏa dương).
-4. Chọn loại yêu cầu, nguồn tiếp cận, lý do, mô tả chi tiết; đính kèm chứng từ (không bắt buộc).
-5. Chọn **Gửi ZMS khi phong tỏa** (mặc định chọn) / **Gửi ZMS khi mở phong tỏa**.
-6. Submit → kỳ vọng: ticket được tạo, gọi thành công `zas-blockade`, trạng thái ticket chuyển đúng (Chờ/Đã phong tỏa), user nhận ZMS nếu có chọn.
+1. Bấm "Tạo yêu cầu".
+2. Nhập UserID, Tab ra để hệ thống tự điền Số dư ví và ZasID.
+3. Nhập Số tiền (vd "1000") và Số ngày (vd "30"); chọn Loại phong toả.
+4. Chọn lần lượt Loại yêu cầu → Nguồn tiếp nhận → Lý do theo cascade.
+5. Đính kèm chứng từ và nhập Mô tả nếu cần (cả hai không bắt buộc).
+6. Giữ 2 checkbox "Gửi zms khi phong toả"/"Gửi zms khi mở phong toả" (mặc định tick), bấm "Tạo".
 
-**Verify qua browser automation thật (2026-07-30)** — xem `browser_freeze.py`, chạy qua nút
-"▶ Run thật" ở tab Regression test: modal thật tên **"Tạo yêu cầu phong toả số dư ví"** (nút mở
-modal ở list là **"Tạo yêu cầu"**, không phải "Tạo ticket phong tỏa" như tên gọi trong tài liệu
-này). Field UserID/Số dư ví/ZasID đúng như mô tả (2 field sau readonly, tự điền sau khi Tab ra
-khỏi UserID). Phát hiện thật: 3 dropdown **Loại yêu cầu / Nguồn tiếp nhận / Lý do** đều load ra
-**CÙNG 1 danh sách 5 option** giống nhau ("Lỗi phát sinh từ bên ngoài", "Lỗi phát sinh nội bộ",
-"Lỗi phát sinh từ chủ ví", "Giao dịch gian lận", "Yêu cầu của cơ quan có thẩm quyền") — chưa rõ
-đây là thiết kế dùng chung 1 bảng tham chiếu hay bug UI QC, tự động hoá chọn theo index vì text
-không phân biệt được field nào "nên" mang nghĩa gì. Test thật thành công: request_id
-`26073022541809350000`, amount 1.000đ, response `error_dto: null`.
+**Kết quả đúng:**
 
-**Mở phong tỏa & Duyệt mở phong tỏa — verify qua browser automation thật (2026-09-04)** — xem
-`browser_freeze.py::unfreeze_and_approve()`, chạy qua TC-03 ở tab Regression test. Xác nhận: bấm
-"Mở phong toả" (nút riêng từng dòng trong bảng) → điền Lý do → Lưu → nút dòng đó TỰ ĐỘNG đổi
-thành "Xử lý" (không cần reload trang) → bấm "Xử lý" → modal xác nhận "Yêu cầu mở phong toả này
-cần bạn phê duyệt! Nhập mô tả xử lý" → điền Mô tả → Đồng ý. **Toàn bộ 2 bước dùng CÙNG 1 tài
-khoản CS, không cần đổi role** — khác hẳn Money Recovery's approve/reject đa cấp (xem
-[[money_recovery]]). Phát hiện thật quan trọng: bấm "Đồng ý" ở bước duyệt CÓ 1 network response
-riêng bắt được (`.../freeze-balance/unfreeze:update`), khác response của bước Lưu
-(`.../freeze-balance/update-unfreeze:update`) — 2 URL chỉ khác nhau đúng 1 tiền tố "update-", lọc
-chung theo substring "unfreeze" sẽ không phân biệt được. Cả 2 response dùng chung 1 envelope
-`return_code`/`return_message`/`data`, KHÁC hẳn `error_dto`/`blockade_dto` của bước tạo ticket ở
-trên. Test thật thành công (request_id `26090410215701140000`): bước Lưu và bước Đồng ý đều trả
-`return_code: 1`, `return_message: SUCCESS`; cột "Trạng thái" đổi thành "Đã mở phong toả" sau khi
-modal đóng.
+- Ticket mới ở trạng thái "Đã phong toả", cột Tác vụ có "Mở phong toả" và "Xem chi tiết".
+- Số tiền vượt Số dư ví → dropdown Loại phong toả chỉ còn "Phong toả âm".
+- UserID sai/trống → báo lỗi ngay dưới ô, không tạo được ticket.
 
-### B. Tạo ticket phong tỏa hàng loạt (bulk)
+### B. Tạo yêu cầu phong toả hàng loạt
 
-1. Download **template Excel** mẫu từ CXM Tool.
-2. Điền danh sách UID + thông tin phong tỏa theo template (bỏ sheet ENUM, bỏ dòng đầu tiên).
-3. Upload file → kỳ vọng: dòng có số tiền sai format vẫn được upload nhưng trả kết quả lỗi vào file result (không chặn cả file).
-4. Chọn **loại phong tỏa** áp dụng cho cả batch (phong tỏa số dư ví / phong tỏa âm).
-   - Kỳ vọng: nếu số dư ví < số tiền phong tỏa mà chọn "phong tỏa số dư ví" (không phải âm) → báo lỗi dòng đó.
-5. Sau khi xử lý xong → popup kết quả tạo yêu cầu hiển thị, đồng thời gửi **file kết quả qua email** (theo format file gốc + cột kết quả: thành công/thất bại + mã lỗi kèm tên service).
+1. Bấm "Tạo hàng loạt", tải template nếu chưa có file mẫu.
+2. Điền danh sách UserID + thông tin phong toả đúng cột template (giữ nguyên sheet ENUM).
+3. Chọn file, chọn Loại phong toả áp dụng chung cho cả batch.
+4. Bấm "Tạo".
 
-**Verify qua browser automation thật (2026-09-04)** — xem `browser_freeze.py::create_bulk()`,
-chạy qua TC-04 ở tab Regression test: cách cũ tự tải template thật, đọc cột bằng `openpyxl`, điền
-1 dòng test data rồi upload lại — GIỚI HẠN ĐÃ BIẾT (không phải lỗi automation): request thật
-`bulk-ticket:create` luôn trả HTTP 500 "Failed to upload file" ở môi trường QC (đã thử cả file
-gốc không sửa lẫn file đã điền, có/không đính kèm chứng từ, đều lỗi giống nhau).
+**Kết quả đúng:**
 
-**Đính chính 2026-09-11**: người vận hành test thật và xác nhận upload THẲNG 1 file Excel cố định
-(không qua bước tải template + tự điền) THÀNH CÔNG. `create_bulk()` đã được sửa để upload thẳng
-file cố định này (mặc định `~/Downloads/filetest_Phong toa hang loat.xlsx`, cấu hình qua env
-`FREEZE_BULK_TEST_FILE`), bỏ hẳn bước tải template/đọc cột/tự điền dữ liệu qua `openpyxl` — nghi
-ngờ nguyên nhân lỗi 500 cũ là do `openpyxl` re-save làm hỏng metadata/format mà backend validate
-chặt. **Chưa verify sống lại với cách upload mới** qua tab Regression test — xem docstring
-`create_bulk()` cho chi tiết đầy đủ.
+- Khối "Danh sách yêu cầu hàng loạt" hiện Bulk ID mới cùng Tổng số dòng/Thành công/Thất bại.
+- Dòng lỗi (UserID không tồn tại, số tiền sai định dạng...) chỉ fail riêng dòng đó, không chặn cả file; File kết quả và email đính kèm có thêm cột kết quả/mã lỗi.
 
-### C. Mở phong tỏa & Duyệt mở phong tỏa
+### C. Mở phong toả & Duyệt mở phong toả
 
-**Đã tự động hoá (TC-03, xem mục A phía trên)** — checklist thủ công dưới đây vẫn áp dụng đầy đủ
-cho phần chưa tự động hoá (mở phong tỏa hàng loạt, các case validate lỗi).
+1. Từ ticket "Đã phong toả", bấm "Mở phong toả" (từng ticket) hoặc "Mở phong toả hàng loạt" (upload file).
+2. Nhập Lý do, bấm "Lưu" (hoặc "Tiếp tục" với hàng loạt).
+3. Ticket chuyển "Chờ mở phong toả"; nút Tác vụ của dòng đó tự đổi thành "Xử lý" (không cần tải lại trang).
+4. Bấm "Xử lý", nhập Mô tả xử lý, bấm "Đồng ý".
 
-1. Từ ticket đã phong tỏa → chọn **Mở phong tỏa** (case by case) hoặc **Mở phong tỏa hàng loạt** (upload file).
-2. Sau khi submit → ticket chuyển status **"Chờ mở phong tỏa"**, mở thêm modal **Duyệt mở phong tỏa**.
-3. Người duyệt xác nhận **Đồng ý** → hệ thống thực hiện mở phong tỏa thật (gọi lại API, gửi ZMS, cập nhật status) — tương tự flow tạo mới.
-   - Lưu ý: nút **Từ chối** ở bước duyệt hiện chưa hoạt động (theo ghi chú PRD tại thời điểm viết tài liệu — cần verify lại tình trạng thực tế trước khi test).
-4. Với mở phong tỏa hàng loạt: file upload có 4 cột bắt buộc — cần kiểm tra lại tính đúng đắn của validate (theo note PRD "đang required cả 4 cột → check lại").
+**Kết quả đúng:**
 
-### D. Table Listing / Filter / Export
+- Ticket chuyển "Đã mở phong toả"; Số dư bị phong toả giảm và Số dư khả dụng tăng đúng số tiền (xem ở Tra cứu thông tin user).
+- Bỏ trống Lý do hoặc Mô tả xử lý → báo lỗi bắt buộc, trạng thái giữ nguyên.
 
-1. Vào danh sách ticket → filter theo **mã định danh/RequestID**, **trạng thái** (Đã phong tỏa/Chờ phong tỏa/Từ chối phong tỏa/Đã mở phong tỏa), **thời gian tạo**, **lý do** (hiển thị tên lý do, không phải số ID).
-2. Test filter theo **mô tả chi tiết** (điều kiện LIKE trên field `description`).
-3. **Export** danh sách theo đúng filter đang áp dụng — kiểm tra file export khớp với điều kiện filter trên UI.
-4. **Export UserID có thể thu hồi tiền**: danh sách UID đang bị phong tỏa và có số dư ví > 0 tại thời điểm export.
+### D. Tìm kiếm, xem chi tiết và export
 
-**Verify qua browser automation thật (2026-09-04)** — xem `browser_freeze.py::search_and_export()`,
-chạy qua TC-05 ở tab Regression test: filter theo UserID, export file thật, verify file tải về
-không rỗng.
+1. Chọn Loại thông tin (Mã định danh/Request ID/Lý do/Mô tả chi tiết), nhập giá trị, bấm "Tìm kiếm".
+2. Lọc thêm theo Trạng thái và khoảng Thời gian tạo, có thể kết hợp nhiều điều kiện.
+3. Bấm "Xem chi tiết" một ticket để xem đầy đủ thông tin và bảng "Lịch sử - Quá trình xử lý".
+4. Bấm "Export" để xuất danh sách đúng theo filter đang áp dụng.
+5. Bấm "Export UserID có thể thu hồi", chọn Thời gian tạo ticket (bắt buộc, tối đa 90 ngày), bấm "Export".
 
-### Case cần lưu ý khi test
+**Kết quả đúng:**
 
-- Phong tỏa âm vs phong tỏa dương — validate đúng theo số dư hiện tại của user tại thời điểm tạo ticket.
-- Ticket bulk có dòng lỗi (sai format số tiền, UID không tồn tại...) không được làm crash toàn bộ batch — chỉ dòng đó fail, các dòng khác vẫn xử lý.
-- ZMS gửi đúng thời điểm đã chọn (khi phong tỏa / khi mở phong tỏa), không gửi trùng/gửi thiếu.
-- Trạng thái ticket chuyển đúng thứ tự: Chờ phong tỏa → Đã phong tỏa → (nếu có) Chờ mở phong tỏa → Đã mở phong tỏa / Từ chối.
-- Tab **Update Data** (2026-09-10, cùng cơ chế đã có trước đó cho "Thông tin tài khoản"/TPE) cho
-  chọn TC-01 hoặc TC-02 (dropdown) để đổi UserId/Số tiền đóng băng/Số ngày/Loại yêu cầu (TC-01)
-  hoặc UserId/Số tiền vượt hạn mức (TC-02) mà tab Regression sẽ dùng khi bấm Run, không cần sửa
-  code. Giá trị mặc định (hardcode) luôn còn nguyên; mỗi field có dropdown "Đã dùng trước đây…"
-  để quay về bất cứ lúc nào. TC-01 dùng field `amount` riêng, TC-02 dùng field `amount_tc02`
-  riêng — không chung 1 field, vì đây là 2 kịch bản khác nhau (số tiền hợp lệ vs. vượt hạn mức).
-  Không áp dụng cho TC-03/04/05 (mở phong toả/bulk/filter) — các TC này vẫn dùng giá trị mặc
-  định cứng như trước.
+- Kết quả tìm/lọc chỉ gồm dòng khớp điều kiện; cột Lý do hiển thị tên, không hiển thị mã.
+- File export khớp đúng dữ liệu và điều kiện filter đang áp dụng trên UI.
+
+### Lưu ý khi test
+
+- Loại phong toả (dương/âm) luôn tự xác định theo số dư hiện có tại thời điểm tạo, không tự chọn tay được khi số tiền vượt số dư.
+- Dòng lỗi trong file hàng loạt (phong toả lẫn mở phong toả) không được làm hỏng cả batch.
+- ZMS gửi đúng thời điểm đã chọn (khi phong toả/khi mở), không trùng/thiếu; riêng nhóm "Yêu cầu của cơ quan có thẩm quyền" không gửi ZMS dù có tick — chưa xác nhận lại với PO.
+- Trạng thái ticket phải đi đúng thứ tự: Chờ phong toả → Đã phong toả → (Chờ mở phong toả) → Đã mở phong toả/Từ chối.
+- Tạo phong toả hàng loạt nên upload thẳng 1 file Excel đã điền sẵn — cách tải template rồi tự điền lại từng bị lỗi upload trên QC.
+- Tab "Update Data" (CE Agent) cho đổi nhanh UserId/Số tiền/Số ngày/Loại yêu cầu dùng khi chạy lại test, không cần sửa code.
 
 # Regression test
 
@@ -209,12 +173,26 @@ không rỗng.
 
 Chạy lại khi có thay đổi ở `owl-freeze-balance`, `cxm-transaction`, hoặc `zas-blockade` (kể cả thay đổi phục vụ **Thu hồi tiền**, vì 2 nghiệp vụ dùng chung `cxm-transaction` và liên hệ trực tiếp với nhau).
 
-- **Tạo/mở phong tỏa đơn lẻ** (TC-01 tạo dương, TC-02 tạo âm, TC-03 mở & duyệt — đã tự động hoá): validate phong tỏa dương/âm theo đúng số dư hiện tại — không bị lệch ngưỡng sau khi sửa logic tính số dư hoặc gọi `user-asset`.
-- **Bulk phong tỏa/mở phong tỏa** (TC-04 — đã tự động hoá, kể từ 2026-09-11 upload thẳng 1 file Excel cố định thay vì tải template + tự điền qua `openpyxl`, xem mục B phía trên): 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
+Các case **TC-FB-xxx** trên tab Automation Test được dựng từ các dòng "Đã duyệt" của bảng Testcase trong `docs/features/test_design/freeze_balance.md` (tiêu đề, dữ liệu, các bước, kết quả mong đợi đọc thẳng từ file đó, code chỉ có phần chạy). Mỗi lần chạy tự tạo user test mới trên QC (KYC, NFC, nạp 100.000đ) và tạo phong toả trên chính user đó. Case dính bug sản phẩm sẽ FAIL, cột Thực tế ghi mã BUG-FB-xx của file test design. Đợt 1 (29 case, tạo phong toả đơn lẻ) đã tự động hoá:
+
+- **Tạo phong toả dương** (TC-FB-001, 002, 003, 004, 005): giá trị mặc định của form (1,000 / 30 ngày / số dư và ZasID tự điền), số tiền bằng đúng số dư, thời hạn = ngày tạo + số ngày, ticket thứ 2 phân loại theo số dư khả dụng còn lại. TC-FB-001 đang FAIL vì ticket "Đã phong toả" chỉ có "Mở phong toả" ở cột Tác vụ, không có "Xem chi tiết" như test design.
+- **Tạo phong toả âm** (TC-FB-006, 007, 008): số tiền vượt số dư chỉ cho chọn "Phong toả âm"; sửa số tiền về nhỏ thì Loại phong toả cập nhật lại.
+- **Số dư sau phong toả** (TC-FB-009): Số dư khả dụng giảm và Số dư bị phong toả tăng đúng số tiền, Số dư Ví không đổi (đọc ở Tra cứu thông tin user).
+- **UserID sai/trống** (TC-FB-010, 012): bấm Tạo bị chặn, không gọi tạo ticket. TC-FB-010 FAIL do BUG-FB-05 (không hiện "UserID không chính xác"; form chỉ báo "Không lấy được thông tin số dư" dưới Số dư ví).
+- **Số tiền không hợp lệ/biên** (TC-FB-013, 014, 015, 016, 017, 019): TC-FB-014 kiểm FE chặn ký tự "." ("1000.5" ra 10,005 là đúng thiết kế). TC-FB-016 và 019 FAIL: số tiền 0 (hoặc xoá trắng, ô tự về 0) không bị chặn, báo "Tạo ticket thất bại" nhưng vẫn lưu 1 ticket hỏng. TC-FB-015 kiểm FE chặn ký tự "-" (gõ hoặc dán "-1000" đều ra 1,000, đúng thiết kế).
+- **Số ngày không hợp lệ** (TC-FB-020, 024): FAIL. TC-FB-020 do BUG-FB-04 — không có lỗi dưới Số ngày; " 500 " được nhận là 500 ngày và tạo ticket thật. TC-FB-024 là lỗi riêng (chưa có mã BUG trong test design): để trống Số ngày vẫn tạo ticket phong toả không có thời hạn.
+- **Danh mục 3 cấp** (TC-FB-025, 026, 027): nội dung option đúng bảng mã, đổi Loại thì xoá Nguồn/Lý do, bỏ trống dropdown bị chặn. TC-FB-025 FAIL vì thứ tự Lý do của Merchant, FA, CS khác bảng mã.
+- **Chứng từ và mô tả** (TC-FB-028, 029, 030, 031, 032, 033): không chứng từ/không mô tả, chặn định dạng sai, tối đa 5 file, mô tả tối đa 300 ký tự. TC-FB-029 FAIL vì QC không lưu chứng từ (upload trả `data: null`, ticket lưu `","`, trang chi tiết không có file). TC-FB-031 FAIL vì QC từ chối file trên ~1MB (HTTP 413, thông báo chung "Tải lên thất bại"), trong khi hint ghi "dưới 3MB".
+- **Bấm Tạo liên tiếp** (TC-FB-036): chỉ tạo 1 ticket, nút bị khoá/loading khi đang chờ.
+
+TC cũ viết tay chỉ còn hiển thị (nhóm "Regression cũ") tới khi mọi TC-FB thay thế có handler: TC-01, TC-02 đã ẩn (thay bằng TC-FB-001, 028, 006); TC-03 còn tới Đợt 3, TC-04 tới Đợt 2, TC-05 tới Đợt 4.
+
+- **Mở phong tỏa & duyệt** (TC-03 cũ — đã tự động hoá; Đợt 3 TC-FB thay thế): mở phong toả và duyệt chuyển trạng thái đúng, số dư trả lại đúng.
+- **Bulk phong tỏa/mở phong tỏa** (TC-04 cũ — đã tự động hoá; Đợt 2 TC-FB thay thế, kể từ 2026-09-11 upload thẳng 1 file Excel cố định thay vì tải template + tự điền qua `openpyxl`, xem mục B phía trên): 1 dòng lỗi (sai format, UID không tồn tại) vẫn không làm crash cả batch; file kết quả qua email vẫn đúng format (thành công/mã lỗi kèm tên service).
 - **Duyệt mở phong tỏa**: trạng thái ticket vẫn chuyển đúng thứ tự Chờ phong tỏa → Đã phong tỏa → Chờ mở phong tỏa → Đã mở/Từ chối.
 - **ZMS thông báo**: vẫn gửi đúng thời điểm đã chọn (khi phong tỏa/khi mở phong tỏa), không gửi trùng/thiếu sau khi refactor `owl-notification`.
 - **Liên hệ với Thu hồi tiền**: khi ticket phong tỏa đang bị 1 ticket thu hồi tham chiếu (`recallUnfreezeBalance`) — verify sửa Freeze Balance không làm sai luồng "mở toàn bộ → thu hồi đúng số tiền → phong tỏa lại phần chênh lệch" phía Thu hồi tiền (xem [[money_recovery]]).
-- **Filter/Export** (TC-05 — đã tự động hoá): filter theo mã định danh/RequestID/trạng thái/thời gian và export vẫn khớp đúng dữ liệu như trước, không bị lệch khi thêm cột/field mới vào bảng `freezeRequest`.
+- **Filter/Export** (TC-05 cũ — đã tự động hoá; Đợt 4 TC-FB thay thế): filter theo mã định danh/RequestID/trạng thái/thời gian và export vẫn khớp đúng dữ liệu như trước, không bị lệch khi thêm cột/field mới vào bảng `freezeRequest`.
 
 # Nguồn tài liệu
 

@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from html import unescape
 from html.parser import HTMLParser
+from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "packages" / "ce_clients"))
 import confluence_api as ca  # noqa: E402  (load_env() chạy khi import)
@@ -133,6 +134,64 @@ def get_page_text(page_id, max_chars=6000):
     }
     _page_cache[page_id] = (now, page)
     return page
+
+
+def resolve_page_id(page_url):
+    """Resolve common Confluence URL formats without reading credentials here."""
+    value = (page_url or "").strip()
+    if value.isdigit():
+        return value
+    parsed = urlparse(value)
+    page_ids = parse_qs(parsed.query).get("pageId")
+    if page_ids and page_ids[0].isdigit():
+        return page_ids[0]
+    match = re.search(r"/pages/(\d+)(?:/|$)", parsed.path)
+    if match:
+        return match.group(1)
+    match = re.search(r"/display/([^/]+)/([^/?#]+)", parsed.path)
+    if not match:
+        raise ValueError("Link phải có pageId hoặc dạng /display/SPACE/Page+Title.")
+    space = unquote(match.group(1))
+    title = unquote(match.group(2)).replace("+", " ")
+    safe_space = space.replace('"', '\\"')
+    safe_title = title.replace('"', '\\"')
+    try:
+        raw = ca.search(
+            f'type = page AND space = "{safe_space}" AND title = "{safe_title}"',
+            limit=1,
+        )
+    except ca.ConfluenceError as exc:
+        raise ConfluenceError(str(exc)) from None
+    results = raw.get("results", [])
+    if not results:
+        raise ConfluenceError(f"Không tìm thấy page '{title}' trong space '{space}'.")
+    return str(results[0]["id"])
+
+
+def get_page_by_url(page_url, max_chars=14000):
+    return get_page_text(resolve_page_id(page_url), max_chars=max_chars)
+
+
+def create_draft_page(space_key, title, storage_value):
+    """Create only an unpublished draft; never fall back to a published page."""
+    try:
+        raw = ca.create_page(space_key, title, storage_value, status="draft")
+    except ca.ConfluenceError as exc:
+        message = str(exc)
+        if "HTTP 400" in message and "status" in message.lower():
+            raise ConfluenceError(
+                "Confluence hiện không hỗ trợ tạo draft qua API. Hệ thống đã dừng và không publish page."
+            ) from None
+        raise ConfluenceError(message) from None
+    page_id = str(raw.get("id") or "")
+    if not page_id:
+        raise ConfluenceError("Confluence không trả về page ID sau khi tạo draft.")
+    return {
+        "id": page_id,
+        "title": raw.get("title") or title,
+        "status": raw.get("status") or "draft",
+        "url": f"{CONFLUENCE_URL}/pages/viewpage.action?pageId={page_id}",
+    }
 
 
 def get_page_last_modified(page_id):

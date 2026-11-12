@@ -97,48 +97,46 @@ Dùng chung MySQL `ce_chat_assistant` với Chatbot:
 
 ## Quy trình test/check
 
+**Màn hình:** App Zalopay (end user) — vào hàng đợi & chat trực tiếp với CS · Agent xử lý tin nhắn trên FreshChat (nền tảng ngoài) · QC: <https://socialdev.zalopay.vn/spa/v2/faq> · STG: <https://socialstg.zalopay.vn/spa/v2/faq>
+**Cần chuẩn bị:** Tài khoản Zalopay để vào Livechat; tài khoản merchant (để test giới hạn quyền); 1 agent trực trên FreshChat; file/ảnh để test gửi đính kèm.
 
-QC: <https://socialdev.zalopay.vn/spa/v2/faq>
-STG: <https://socialstg.zalopay.vn/spa/v2/faq>
-PRD: <https://social.zalopay.vn/spa/v2/faq> 
+### A. Vào hàng đợi & chuyển sang chat trực tiếp
 
-### A. Vào hàng đợi (Queue)
+1. Bắt đầu Livechat từ app.
+2. Kiểm tra vị trí hàng đợi hiển thị; cho nhiều user vào hàng đợi cùng lúc để kiểm tra thứ tự xếp hàng.
+3. Rời hàng đợi trước khi tới lượt.
+4. Khi có agent sẵn sàng, kiểm tra user đầu hàng đợi được chuyển vào chat; sau đó không thao tác gì trong hơn 3 phút.
 
-1. User bấm bắt đầu Livechat (entry point có thể từ Chatbot key/scenario, theo PRD Phase 4.1) → gọi `queue/enter`.
-2. Verify user được thêm đúng vào `live_chat_queue` (Redis), `queue/check` trả đúng vị trí hàng đợi.
-3. Test nhiều user vào hàng đợi cùng lúc → verify thứ tự xếp hàng đúng (FIFO theo `idx`/`startReq`).
-4. Test user rời hàng đợi (`queue/leave`) trước khi tới lượt → verify bị xóa khỏi queue, không được agent gọi nhầm sau đó.
+**Kết quả đúng:**
 
-### B. Chuyển từ hàng đợi sang Ongoing
+- User được thêm đúng vào hàng đợi, đúng thứ tự vào trước ra trước (FIFO); rời hàng đợi xong không còn được gọi nhầm sau đó.
+- Đúng user đầu hàng đợi được phân phối vào chat trước; sau 3 phút không tương tác, phiên chat tự đóng (auto-resolve).
 
-1. Khi có agent sẵn sàng → verify hệ thống **phân phối đúng** user đầu hàng đợi vào `ongoing` (`ongoing/enter`).
-2. Verify tạo `conversation` mới trong MySQL, liên kết đúng `fc_conversation_id` từ FreshChat.
-3. Test `ongoing/check` trả đúng trạng thái đang chat.
-4. Test **auto-resolve khi timeout** (user không tương tác quá **3 phút**, theo TTL key `live_chat_auto_resolve_ongoing`) → verify conversation tự đóng đúng thời điểm, user thoát khỏi ongoing đúng quy tắc.
+### B. Gửi/nhận tin nhắn thời gian thực
 
-### C. Gửi/nhận tin nhắn real-time
+1. Gửi tin nhắn text, ảnh, file từ app; agent trả lời từ FreshChat.
+2. Ngắt mạng tạm thời rồi kết nối lại.
+3. Gửi file dung lượng lớn/nhiều định dạng khác nhau.
 
-1. User gửi tin nhắn (text/image/file) qua `conversation/messages` → verify agent phía FreshChat nhận được.
-2. Agent trả lời từ FreshChat → verify webhook `/live/webhook` nhận đúng, forward tin nhắn tới user qua **SSE stream**.
-3. Test kết nối SSE bị gián đoạn (mất mạng tạm thời) → verify heartbeat 120s hoạt động đúng, reconnect không mất tin nhắn.
-4. Test gửi file lớn/nhiều định dạng → verify upload thành công, tải lại đúng qua `/files/{fileId}`.
+**Kết quả đúng:**
 
-### D. Webhook FreshChat — bảo mật
+- Agent nhận đúng tin nhắn/file từ user; user nhận phản hồi gần như ngay lập tức. Mất mạng tạm thời rồi kết nối lại không mất tin nhắn; file lớn/đa định dạng gửi và tải lại thành công.
 
-1. Test gọi `/live/webhook` **thiếu hoặc sai chữ ký** `X-FreshChat-Signature` → verify bị từ chối, không xử lý message giả mạo.
-2. Test webhook hợp lệ từ FreshChat thật → verify xử lý đúng luồng cập nhật conversation/message.
+### C. Kết thúc phiên & khảo sát
 
-### E. Kết thúc phiên & Khảo sát NPS
+1. Kết thúc chat.
+2. Quay lại Livechat sau khi phiên đã kết thúc (resolved), gửi đánh giá khảo sát (NPS).
 
-1. Kết thúc conversation (`ongoing/leave`) → verify trạng thái đóng đúng.
-2. Verify **survey NPS** chỉ hiển thị **1 lần/phiên**, trigger khi user truy cập lại Livechat lúc conversation đã ở trạng thái resolved (không nhất thiết ngay lúc `ongoing/leave`) — test submit đánh giá, verify ghi nhận đúng.
+**Kết quả đúng:**
 
-### Case cần lưu ý khi test
+- Phiên chat đóng đúng trạng thái; khảo sát NPS chỉ hiện đúng 1 lần/phiên, ghi nhận đúng kết quả gửi.
 
-- **Merchant endpoint không rate limit** (`/merchant/live/conversation/messages`, đã xác nhận trong tài liệu API) — merchant cũng chỉ có quyền xem lịch sử/tải file, không được gửi tin nhắn/dùng SSE/thao tác queue. Chưa có tài liệu xác nhận rate limit riêng cho endpoint gửi/nhận tin nhắn user thường — cần hỏi dev để confirm trước khi viết test case dựa trên giả định này.
-- Hàng đợi lưu trên **Redis không TTL** (`live_chat_queue`) — test case pod restart/Redis failover, verify hàng đợi không bị mất/kẹt user vĩnh viễn.
-- Webhook FreshChat dùng RSA/HMAC nghiêm ngặt hơn các webhook khác trong hệ thống (so với API key tĩnh của inapp-ticket) — test kỹ để tránh false-reject tin nhắn hợp lệ từ FreshChat.
-- Đối chiếu dữ liệu conversation giữa `chat-assistant` (nội bộ) và FreshChat (external) khi cần tra soát — 2 nguồn `fc_conversation_id` phải khớp.
+### Lưu ý khi test
+
+- Tài khoản merchant chỉ xem được lịch sử tin nhắn/tải file, không được chat/vào hàng đợi.
+- Hàng đợi không có giới hạn thời gian lưu — cần test lại sau khi hệ thống khởi động lại để chắc không mất/kẹt user.
+- Livechat dùng chung hệ thống với Chatbot — sau khi đổi Chatbot, nên test nhanh lại luồng của Livechat.
+- Chưa xác nhận có giới hạn tần suất gửi tin nhắn cho user thường hay không — cần hỏi dev trước khi dựa vào giả định này.
 
 # Regression test
 
@@ -147,6 +145,7 @@ PRD: <https://social.zalopay.vn/spa/v2/faq>
 Chạy lại khi có thay đổi ở `chat-assistant` (kể cả thay đổi phục vụ riêng **Chatbot**, vì 2 tính năng dùng chung service và chung MySQL `ce_chat_assistant`) hoặc ở tích hợp FreshChat.
 
 - **Hàng đợi (queue)**: thứ tự FIFO theo `idx`/`startReq` vẫn đúng; user rời hàng đợi (`queue/leave`) vẫn bị xóa khỏi `live_chat_queue`, không bị agent gọi nhầm sau đó.
+- **Vào Livechat từ chatbot** (TC-01, đã tự động hoá trên Zalopay web QC): Trung tâm hỗ trợ → chat bot → nhập key Honda citi → bấm GO CHAT; `queue/enter` trả `returnCode=1` (có vị trí hàng đợi `idx`), chat hiện "Cuộc hội thoại với nhân viên hỗ trợ đã mở", user ở hàng đợi hoặc đã gặp nhân viên. Sau đó robot chat với nhân viên (chọn "Giao dịch gần đây" → giao dịch bị trừ tiền, hỏi "Tại sao giao dịch bị trừ tiền, cần hỗ trợ"), chờ 10s rồi Kết thúc hội thoại → Xác nhận.
 - **Chuyển sang Ongoing**: phân phối đúng user đầu hàng đợi; `conversation` mới vẫn liên kết đúng `fc_conversation_id` từ FreshChat; auto-resolve khi timeout (3 phút không tương tác) vẫn đóng conversation đúng quy tắc.
 - **Gửi/nhận tin nhắn real-time**: SSE stream vẫn nhận đúng event, heartbeat 120s vẫn hoạt động, mất kết nối tạm thời vẫn reconnect không mất tin nhắn.
 - **Webhook FreshChat**: vẫn yêu cầu đúng chữ ký HMAC-SHA256/RSA — verify không bị nới lỏng auth khi thay đổi middleware `ValidateWebhook`.

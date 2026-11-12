@@ -13,6 +13,23 @@ os.environ.setdefault("WEB_SECRET_KEY", "test-secret-key")
 import app as webapp  # noqa: E402
 
 
+# Route Run giờ ghi lịch sử chạy (_recorded_run) — trỏ sang DB tạm để test không ghi vào
+# .data/regression_runs.sqlite3 thật.
+import tempfile as _tempfile  # noqa: E402
+import service_regression_runs as _runsvc  # noqa: E402
+_RUNS_TMP = _tempfile.TemporaryDirectory()
+_RUNS_PATCH = patch.object(_runsvc, "DB_PATH", Path(_RUNS_TMP.name) / "runs.sqlite3")
+
+
+def setUpModule():
+    _RUNS_PATCH.start()
+
+
+def tearDownModule():
+    _RUNS_PATCH.stop()
+    _RUNS_TMP.cleanup()
+
+
 class ResolveOverrideValuesTest(unittest.TestCase):
     def test_returns_defaults_when_nothing_overridden(self):
         with patch.object(webapp.tdovsvc, "get_current_value", side_effect=lambda _f, _t, _k, default: default):

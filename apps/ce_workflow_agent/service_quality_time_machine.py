@@ -23,7 +23,6 @@ import llm
 import service as tsvc
 import service_confluence as csvc
 import service_jira as jsvc
-import service_teams as teamsvc
 import service_gitlab as gitsvc
 
 
@@ -143,11 +142,10 @@ def _canonicalize_catalog(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]
         (deepcopy(item) for item in catalog),
         key=lambda item: (
             {
-                "Microsoft Teams": 0,
-                "Jira": 1,
-                "Confluence": 2,
-                "Quality Learning": 3,
-                "TestLink": 4,
+                "Jira": 0,
+                "Confluence": 1,
+                "Quality Learning": 2,
+                "TestLink": 3,
             }.get(str(item.get("kind") or ""), 9),
             str(item.get("source") or ""),
             str(item.get("title") or ""),
@@ -257,27 +255,36 @@ def _cache_get(issue_key: str, fingerprint: str) -> tuple[dict[str, Any], int, s
     with _CACHE_LOCK:
         try:
             with _cache_connection() as connection:
-                row = connection.execute(
+                rows = connection.execute(
                     """
                     SELECT report_json, version, created_at
                     FROM quality_time_machine_reports
                     WHERE issue_key = ? AND fingerprint = ?
                     ORDER BY version DESC
-                    LIMIT 1
+                    LIMIT 20
                     """,
                     (issue_key, fingerprint),
-                ).fetchone()
+                ).fetchall()
         except (OSError, sqlite3.Error):
             return None
-    if not row:
-        return None
-    try:
-        report = json.loads(row[0])
-    except (TypeError, json.JSONDecodeError):
-        return None
-    if not isinstance(report, dict):
-        return None
-    return report, int(row[1]), str(row[2])
+    for row in rows or []:
+        try:
+            report = json.loads(row[0])
+        except (TypeError, json.JSONDecodeError):
+            continue
+        # Bỏ qua báo cáo dự phòng do Claude chạy quá thời gian (bản cũ từng bị lưu cache) — nếu không, mở lại
+        # ticket sẽ mãi hiện "Chưa đủ dữ liệu" thay vì phân tích lại.
+        if isinstance(report, dict) and not _is_timeout_report(report):
+            return report, int(row[1]), str(row[2])
+    return None
+
+
+_TIMEOUT_MARKER = "Quá trình phân tích đã quá thời gian"
+
+
+def _is_timeout_report(report: dict[str, Any]) -> bool:
+    return bool(report.get("timed_out")) or any(
+        _TIMEOUT_MARKER in str(q) for q in report.get("open_questions") or [])
 
 
 def _cache_put(
@@ -1250,13 +1257,6 @@ def _collect_evidence(issue: dict[str, Any]) -> tuple[list[dict[str, Any]], list
         "Phạm vi tìm kiếm Jira hiện chỉ giới hạn trong cùng project với ticket đang đánh giá.",
     ]
 
-    teams_evidence, teams_searched, teams_gap = teamsvc.search_evidence(issue, terms)
-    evidence.extend(teams_evidence)
-    if teams_searched:
-        searched.insert(0, "Microsoft Teams (CE)")
-    if teams_gap:
-        gaps.append(teams_gap)
-
     try:
         result = jsvc.search(_jira_jql(issue["key"], terms), max_results=MAX_JIRA_SEARCH_RESULTS)
         ranked = sorted(
@@ -1885,13 +1885,27 @@ def analyze(
                     has_change_context=bool(change_context),
                 )
 
-        raw_text = llm.generate_release_premortem(
-            issue,
-            catalog,
-            gaps,
-            change_context=change_context,
-        )
-        raw_report = _extract_json(raw_text)
+        # LLM thỉnh thoảng trả JSON sai cú pháp (thiếu dấu phẩy, quote chưa escape) — thử lại 1 lần với
+        # yêu cầu JSON chặt thay vì báo lỗi ngay.
+        for attempt in range(2):
+            raw_text = llm.generate_release_premortem(
+                issue,
+                catalog,
+                gaps,
+                change_context=change_context,
+                **({"strict_json": True} if attempt else {}),
+            )
+            try:
+                raw_report = _extract_json(raw_text)
+                break
+            except QualityTimeMachineError:
+                if attempt:
+                    raise
+        if raw_report.get("timed_out"):
+            # Không lưu cache và không hiện như "Chưa đủ dữ liệu": đây là lỗi chờ Claude, không phải thiếu evidence.
+            raise QualityTimeMachineError(
+                f"Claude Code chưa phân tích xong sau {llm.PREMORTEM_TIMEOUT_SECONDS + llm.PREMORTEM_RETRY_TIMEOUT_SECONDS} "
+                "giây (đã thử 2 lần). Kết quả không được lưu — bấm phân tích lại sau ít phút.")
         report = _normalize_report(
             raw_report,
             issue,

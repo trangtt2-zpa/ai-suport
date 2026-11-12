@@ -117,6 +117,16 @@ class DisplayResolutionTest(unittest.TestCase):
     slugs with no further code changes — verifies both the override-wins-for-its-own-key case
     and the resolver-still-live-for-non-override-keys case (money-recovery's attachment_path)."""
 
+    def setUp(self):
+        self._handlers = patch.dict(webapp.rfsvc.HANDLERS, {}, clear=True)
+        self._handlers.start()
+        self._mr_handlers = patch.dict(webapp.rrsvc.HANDLERS, {}, clear=True)
+        self._mr_handlers.start()
+        self.addCleanup(self._mr_handlers.stop)
+
+    def tearDown(self):
+        self._handlers.stop()
+
     def test_freeze_balance_tc01_amount_override_reflected(self):
         with patch.object(
             webapp.tdovsvc, "list_overrides",

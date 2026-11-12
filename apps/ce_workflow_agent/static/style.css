@@ -171,6 +171,8 @@ h1, h2, h3 {
   backdrop-filter: blur(5px);
 }
 .app-loading[hidden] { display: none; }
+/* Thuộc tính hidden luôn thắng display của class (.btn, .card...) — vd nút "🐞 Xác nhận lỗi". */
+[hidden] { display: none !important; }
 [data-loading-container] {
   position: relative;
 }
@@ -345,6 +347,8 @@ body.is-loading .bot-track > .bot-runner {
   font-size: 12px;
 }
 .test-data-factory { position: relative; min-height: 360px; }
+/* Khối "⚙️ Dữ liệu test" thu gọn trong tab Automation Test: khi đóng không chiếm chỗ. */
+.test-data-panel:not([open]) { min-height: 0; }
 .test-data-factory-head {
   display: flex;
   align-items: flex-start;
@@ -759,18 +763,22 @@ body.is-loading .bot-track > .bot-runner {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   min-height: 84px;
-  padding: 17px 160px 13px 32px;
+  padding: 17px 150px 13px 24px;
   background: var(--brand-soft);
   color: var(--text);
-  font-size: 13px;
-  text-align: center;
+  font-size: 12px;
+  text-align: left;
   border-bottom: 1px solid var(--border);
 }
+/* 1 dòng, không xuống hàng; màn hình quá hẹp thì cắt "…" (title giữ đủ câu). */
 .banner-copy {
   display: block;
-  max-width: 980px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .banner strong { color: var(--brand-dark); }
 
@@ -821,6 +829,7 @@ body.is-loading .bot-track > .bot-runner {
     padding: 15px 92px 12px 18px;
     text-align: left;
   }
+  .banner-copy { white-space: normal; }
 }
 
 .container {
@@ -1180,7 +1189,7 @@ textarea { min-height: 90px; font-family: ui-monospace, "SF Mono", Menlo, monosp
   background: var(--brand-soft);
   color: var(--brand-dark);
   font-weight: 700;
-  font-size: 15px;
+  font-size: inherit; /* cùng cỡ với phần chữ còn lại của summary testcase */
 }
 
 .stat-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }

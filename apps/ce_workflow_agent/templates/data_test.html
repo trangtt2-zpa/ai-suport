@@ -21,17 +21,17 @@
     <div class="test-data-form-meta">
       <div class="form-row">
         <label for="quick-phone">Số điện thoại <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="quick-phone" name="phone_number" type="text" placeholder="vd 84900000000" required>
+        <input id="quick-phone" name="phone_number" type="text" placeholder="vd 84900000000" value="{{ default_phone }}" required>
       </div>
       <div class="form-row">
         <label for="quick-pin">PIN <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="quick-pin" name="pin" type="text" placeholder="6 chữ số" required>
+        <input id="quick-pin" name="pin" type="text" placeholder="6 chữ số" value="{{ default_pin }}" required>
       </div>
     </div>
     <div class="test-data-form-meta">
       <div class="form-row">
         <label for="quick-identity">Số giấy tờ <span class="test-data-recommended">bắt buộc, đúng 12 số</span></label>
-        <input id="quick-identity" name="identity_number" type="text" placeholder="vd 251218001805"
+        <input id="quick-identity" name="identity_number" type="text" placeholder="vd 251218001805" value="{{ default_identity }}"
                pattern="[0-9]{12}" title="Đúng 12 chữ số (định dạng CCCD)" required>
       </div>
       <div class="form-row">
@@ -75,11 +75,11 @@
     <div class="test-data-form-meta">
       <div class="form-row">
         <label for="grpc-phone">Số điện thoại <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="grpc-phone" name="phone_number" type="text" placeholder="vd 84900000000" required>
+        <input id="grpc-phone" name="phone_number" type="text" placeholder="vd 84900000000" value="{{ default_phone }}" required>
       </div>
       <div class="form-row">
         <label for="grpc-pin">PIN <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="grpc-pin" name="pin" type="text" placeholder="6 chữ số" required>
+        <input id="grpc-pin" name="pin" type="text" placeholder="6 chữ số" value="{{ default_pin }}" required>
       </div>
     </div>
     <div class="test-data-form-meta">
@@ -126,7 +126,7 @@
       </div>
       <div class="form-row">
         <label for="kyc-identity-number">Số giấy tờ <span class="test-data-recommended">bắt buộc, đúng 12 số</span></label>
-        <input id="kyc-identity-number" name="identity_number" type="text" placeholder="vd 251218001805"
+        <input id="kyc-identity-number" name="identity_number" type="text" placeholder="vd 251218001805" value="{{ grpc_identity_number or default_identity }}"
                pattern="[0-9]{12}" title="Đúng 12 chữ số (định dạng CCCD)" required>
       </div>
     </div>
@@ -294,7 +294,7 @@
       </div>
       <div class="form-row">
         <label for="bkk-amount">Số tiền (VND) <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="bkk-amount" name="amount" type="number" min="0" placeholder="vd 20000" required>
+        <input id="bkk-amount" name="amount" type="number" min="0" placeholder="vd 20000" value="20000" required>
       </div>
     </div>
     <div class="test-data-form-meta">
@@ -316,7 +316,7 @@
   <div class="qtm-section-label">gRPC — DepositService (MMF)</div>
   <h2 style="margin:4px 0 8px">📈 Nạp tiền vào MMF cho user test</h2>
   <p class="muted" style="font-size:13px; margin-bottom:12px">Nạp tiền vào MMF (Số dư sinh lời)
-    của 1 user test.</p>
+    của 1 user test. Hệ thống tự tạo tài khoản MMF cho user trước khi nạp (user phải đã eKYC; đã có MMF thì bỏ qua).</p>
   <form method="post" action="/data-test/confirm-mmf-deposit" class="test-data-form"
         data-loading-container-id="data-test-results-workspace"
         data-loading-message="Đang gọi gRPC nạp MMF…"
@@ -329,7 +329,7 @@
       </div>
       <div class="form-row">
         <label for="mmf-amount">Số tiền (VND) <span class="test-data-recommended">bắt buộc</span></label>
-        <input id="mmf-amount" name="amount" type="number" min="0" placeholder="vd 10000" required>
+        <input id="mmf-amount" name="amount" type="number" min="0" placeholder="vd 10000" value="10000" required>
       </div>
     </div>
     <div class="test-data-form-meta">

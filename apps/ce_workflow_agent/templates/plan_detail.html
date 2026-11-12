@@ -9,12 +9,12 @@
      data-loading-link data-loading-container-id="plan-content-workspace">Builds</a>
   <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=cases" class="{{ 'active' if tab=='cases' }}"
      data-loading-link data-loading-container-id="plan-content-workspace">Test Cases</a>
-  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=report" class="{{ 'active' if tab=='report' }}"
-     data-loading-link data-loading-container-id="plan-content-workspace">Report</a>
   <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=result" class="{{ 'active' if tab=='result' }}"
-     data-loading-link data-loading-container-id="plan-content-workspace">Report kết quả</a>
+     data-loading-link data-loading-container-id="plan-content-workspace">Execute Tests</a>
   <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=audit" class="{{ 'active' if tab=='audit' }}"
      data-loading-link data-loading-container-id="plan-content-workspace">CI/CD Audit</a>
+  <a href="/plans/{{ plan_id }}?project_id={{ project_id }}&tab=report" class="{{ 'active' if tab=='report' }}"
+     data-loading-link data-loading-container-id="plan-content-workspace" hidden>Report</a>
 </div>
 
 <div id="plan-content-workspace" data-loading-container>

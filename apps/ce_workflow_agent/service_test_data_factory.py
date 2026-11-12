@@ -60,13 +60,30 @@ FEATURE_FIELDS: dict[str, list[dict[str, Any]]] = {
         {"key": "freeze_ticket_id", "label": "Freeze ticket liên quan", "type": "text",
          "placeholder": "Cho luồng thiếu tiền/mở phong tỏa"},
     ],
+    # Viết lại 2026-08-13 cùng lúc với TEST_DATA_GUIDE["user-query"] trong app.py — schema cũ
+    # (3 field lookup_type/lookup_value/expected_profile_state) chỉ phù hợp TC-01..06 (đọc
+    # thuần), không có field nào cho các TC ghi (TC-07..09, 12..19) đã chiếm phần lớn regression
+    # suite hiện tại.
+    # Cắt bớt 2026-08-23: "action_type" từng có thêm "Reset Mật khẩu thanh toán"/"Reset Profile
+    # Level"/"Reset KYC" (TC-17/18/19) — nhưng từ 2026-08-23, 3 TC đó tự tạo UserID + SĐT MỚI
+    # HOÀN TOÀN qua gRPC ở MỌI lần Run (không đọc field nào ở đây, không còn dùng chung UserID
+    # qua session nữa), nên mô tả tay ở form này bị automation lờ đi hoàn toàn — giữ lại sẽ đánh
+    # lừa người vận hành tưởng cần điền. Xem TEST_DATA_GUIDE["user-query"] TC-17/18/19 cho hành
+    # vi thật hiện tại.
     "user-query": [
-        {"key": "lookup_type", "label": "Loại tra cứu", "type": "select", "recommended": True,
-         "options": ["ZALOPAY_ID", "Số điện thoại", "Số giấy tờ"]},
-        {"key": "lookup_value", "label": "Giá trị tra cứu", "type": "text", "recommended": True,
-         "placeholder": "UID, SĐT hoặc số giấy tờ test"},
+        {"key": "user_id", "label": "Zalopay User ID", "type": "text", "recommended": True,
+         "placeholder": "UserID 15 chữ số của user test"},
+        {"key": "lookup_type", "label": "Loại tra cứu (TC-01..06)", "type": "select",
+         "options": ["ZALOPAY_ID", "Số điện thoại", "Số điện thoại Zalo", "ZALO_ID", "Số giấy tờ"]},
+        {"key": "action_type", "label": "Loại hành động ghi (TC-07..09)", "type": "select",
+         "options": ["Khóa tài khoản", "Mở khóa tài khoản", "Đánh dấu gian lận",
+                     "Bỏ đánh dấu gian lận", "Khóa MMF", "Mở khóa MMF"]},
+        {"key": "reason_description", "label": "Lý do / Mô tả", "type": "text",
+         "placeholder": "Lý do khoá cụ thể (Khóa tài khoản), hoặc Mô tả tự do cho loại khác"},
+        {"key": "bulk_file_path", "label": "File Excel hàng loạt (TC-12/13)", "type": "text",
+         "placeholder": "Đường dẫn file .xlsx trên máy vận hành"},
         {"key": "expected_profile_state", "label": "Trạng thái profile kỳ vọng", "type": "text",
-         "placeholder": "KYC level, lock/PIN/fraud state..."},
+         "placeholder": "KYC level, lock/PIN/fraud/MMF state kỳ vọng sau khi test"},
     ],
     "tpe-transaction": [
         {"key": "lookup_type", "label": "Loại tra cứu", "type": "select", "recommended": True,

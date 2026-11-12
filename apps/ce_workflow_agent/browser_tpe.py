@@ -34,7 +34,7 @@ _session = shared_session.make_session("tpe")
 async def _navigate_to_tpe(page):
     """Click qua menu thật từ trang gốc CS Tool tới TPE - Thông tin giao dịch. Verify sống
     2026-08-22: "Thông tin giao dịch" là 1 group cần expand trước, item con thật tên đúng
-    "TPE - Thông tin giao dịch" (khớp y hệt title dùng ở MAIN_FEATURES trong app.py) — luôn
+    "TPE - Thông tin giao dịch" (tên menu thật của CS Tool — web app hiển thị là "Thông tin giao dịch") — luôn
     exact=True, xem browser_recovery.py._navigate_to_money_recovery() cho lý do. Kiểm tra leaf đã
     hiển thị sẵn trước khi bấm group header — group có thể đã mở sẵn từ 1 lần gọi trước trong
     cùng tab/session (vd retry loop gọi lại hàm này), bấm lại group header lúc đó sẽ ĐÓNG group
@@ -84,7 +84,8 @@ async def _ensure_logged_in(page):
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="load", timeout=10000)
             except Exception:
                 pass
 
@@ -92,6 +93,45 @@ async def _ensure_logged_in(page):
         "Không thấy màn hình TPE - Thông tin giao dịch sau khi chờ đăng nhập — kiểm tra lại "
         "thao tác đăng nhập trong cửa sổ vừa mở."
     )
+
+
+def to_ui_date(value):
+    """"YYYY-MM-DD" hoặc "dd/mm/yyyy" → "dd/mm/yyyy" (định dạng ô Thời gian của TPE)."""
+    import re
+    value = str(value or "").strip()
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", value)
+    if m:
+        return f"{m.group(3)}/{m.group(2)}/{m.group(1)}"
+    if re.fullmatch(r"\d{2}/\d{2}/\d{4}", value):
+        return value
+    raise BrowserTpeError(f"Ngày {value!r} không đúng định dạng dd/mm/yyyy (hoặc YYYY-MM-DD).")
+
+
+async def _set_date_range(page, date_from, date_to):
+    """Đặt ô "Thời gian" (antd RangePicker "Start date" / "End date") của TPE. Verify sống
+    2026-10-06: ô chỉ xuất hiện SAU khi chọn Loại thông tin có lọc thời gian (UserID, AppUser,
+    Phone number, RefTransID, Description, Phone/Email (Cổng) — TransID/AppTransID không có), mặc
+    định 1 tháng gần nhất; GÕ được trực tiếp dd/mm/yyyy + Enter vào từng ô (request
+    transaction-management/search gửi đúng dateFrom/dateTo đã gõ) — không cần bấm lịch/chuyển tháng.
+    Ô không có nhãn ổn định trong .ant-form-item-row nên tìm theo .ant-picker-range."""
+    start, end = to_ui_date(date_from), to_ui_date(date_to)
+    picker = page.locator(".ant-picker-range").first
+    try:
+        # Ô hiện ra sau khi đổi Loại thông tin — chờ thay vì đếm ngay (TC-03 AppUser từng đếm ra 0).
+        await picker.wait_for(state="visible", timeout=5000)
+    except Exception:
+        raise BrowserTpeError("Loại thông tin này không có ô Thời gian để chọn khoảng ngày.")
+    inputs = picker.locator("input")
+    for i, value in ((0, start), (1, end)):
+        await inputs.nth(i).click()
+        await page.keyboard.press("ControlOrMeta+A")
+        await page.keyboard.type(value)
+        await page.keyboard.press("Enter")
+        await page.wait_for_timeout(300)
+    await page.keyboard.press("Escape")
+    got = [await inputs.nth(0).input_value(), await inputs.nth(1).input_value()]
+    if got != [start, end]:
+        raise BrowserTpeError(f"Không đặt được Thời gian {start} – {end} (ô đang hiện {got[0]} – {got[1]}).")
 
 
 async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value=None,
@@ -103,13 +143,10 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
     tách riêng khỏi `user_id` để hỗ trợ tra theo field KHÁC UserID (VD "TransID") mà vẫn verify
     được kết quả đúng thuộc `user_id` nào (đối chiếu cột UserID của dòng kết quả).
 
-    `date_from`/`date_to` (tuỳ chọn, định dạng ISO "YYYY-MM-DD", truyền cả 2 hoặc không truyền
-    gì): chọn khoảng thời gian filter TRƯỚC khi bấm 'Tìm kiếm'. Cần thiết cho các giao dịch mà
-    filter thời gian mặc định của trang KHÔNG phủ đúng ngày giao dịch thật xảy ra — search sẽ ra
-    "không tìm thấy giao dịch" dù `search_value` đúng nếu bỏ qua bước này (xem TC-06 trong
-    TPE_TC_CONFIG, app.py — xác nhận 2026-09-11 cần filter đúng ngày giao dịch thật). CHƯA verify
-    sống cách chọn ngày trên picker thật — xem ghi chú "CHƯA verify sống" ngay trong
-    `_do_search()` bên dưới.
+    `date_from`/`date_to` (tuỳ chọn, "dd/mm/yyyy" hoặc "YYYY-MM-DD", truyền cả 2 hoặc không truyền
+    gì): đặt ô "Thời gian" TRƯỚC khi bấm 'Tìm kiếm' (xem `_set_date_range()`). Mặc định trang chỉ
+    lọc 1 tháng gần nhất — data test của TPE nằm ở 07/2026 nên các TC có ô Thời gian truyền
+    01/07/2026 – 31/07/2026 (TPE_TC_CONFIG, app.py, 2026-10-06).
 
     `verify_ref_detail` (mặc định False, chỉ dùng cho TC-06 — xem TPE_TC_CONFIG): nếu True, sau
     khi có kết quả, bấm "Detail" ở cột RefTransID của dòng đầu tiên, đọc field "TransID" trong
@@ -153,27 +190,7 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
         await page.wait_for_timeout(200)
 
         if date_from and date_to:
-            # CHƯA verify sống — giả định theo quy ước antd RangePicker chuẩn (label field
-            # "Thời gian", xác nhận qua người vận hành 2026-09-11): click vào field "Thời gian"
-            # để mở popup lịch, rồi bấm 2 lần vào cell có title="{date_from}"/"{date_to}" (title
-            # antd luôn ở định dạng ISO YYYY-MM-DD dù text hiển thị theo locale khác — đây là
-            # chỗ DUY NHẤT trong hàm này chưa được xác nhận qua chạy thật). Người vận hành xác
-            # nhận đây là 1 ô range picker (từ ngày - đến ngày) cần bấm chọn ô ngày trên lịch,
-            # KHÔNG gõ trực tiếp được vào input. Nếu locator/class thật khác giả định này, cần dò
-            # lại DOM sống (xem skill automating-antd-apps) và sửa lại.
-            time_row = page.locator(".ant-row.ant-form-item-row", has_text="Thời gian")
-            await time_row.locator(".ant-picker").click(force=True)
-            await page.wait_for_timeout(300)
-            from_cell = page.locator(
-                f'td.ant-picker-cell[title="{date_from}"] .ant-picker-cell-inner'
-            ).first
-            await from_cell.click(force=True)
-            await page.wait_for_timeout(200)
-            to_cell = page.locator(
-                f'td.ant-picker-cell[title="{date_to}"] .ant-picker-cell-inner'
-            ).first
-            await to_cell.click(force=True)
-            await page.wait_for_timeout(200)
+            await _set_date_range(page, date_from, date_to)
 
         await page.locator('[id="infoValues"]').fill(str(search_value))
         await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
@@ -267,7 +284,7 @@ async def search_transactions(user_id, info_type=DEFAULT_INFO_TYPE, search_value
         _session.schedule_idle_close()
 
 
-async def _tpe_search_ui_data(page, user_id):
+async def _tpe_search_ui_data(page, user_id, date_from=None, date_to=None):
     """Shared inline search step for both export functions below — always searches by
     info_type="UserID" (export TCs don't need the info_type flexibility search_transactions()
     has), and returns the same shape of UI data (total_rows/headers/first_row) that
@@ -285,6 +302,8 @@ async def _tpe_search_ui_data(page, user_id):
     await option.wait_for(state="visible", timeout=10000)
     await option.click(force=True)
     await page.wait_for_timeout(200)
+    if date_from and date_to:
+        await _set_date_range(page, date_from, date_to)
 
     await page.locator('[id="infoValues"]').fill(str(user_id))
     await page.get_by_role("button", name="Tìm kiếm", exact=True).click()
@@ -315,7 +334,7 @@ async def _tpe_search_ui_data(page, user_id):
     return total_rows, header_cells, first_row_cells
 
 
-async def search_and_export_excel(user_id):
+async def search_and_export_excel(user_id, date_from=None, date_to=None):
     """Tra cứu theo UserID (info_type cố định "UserID", xem _tpe_search_ui_data()), bấm 'Xuất
     Excel', tải file, chỉ xác nhận file tải về không rỗng — KHÔNG còn đọc/so khớp nội dung file
     với UI (bỏ theo yêu cầu người vận hành 2026-09-11, sau nhiều vòng sửa lỗi so khớp Trạng Thái/
@@ -333,7 +352,7 @@ async def search_and_export_excel(user_id):
     page = _session.page
 
     async def _do_search_and_export():
-        ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id)
+        ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id, date_from, date_to)
 
         export_btn = page.locator("button", has_text="Xuất Excel").first
         await export_btn.wait_for(state="visible", timeout=15000)
@@ -387,7 +406,7 @@ async def search_and_export_excel(user_id):
         _session.schedule_idle_close()
 
 
-async def search_and_export_pdf(user_id):
+async def search_and_export_pdf(user_id, date_from=None, date_to=None):
     """Giống search_and_export_excel() nhưng bấm 'Xuất PDF' — mở 1 tab preview thay vì tải file
     trực tiếp (xem ghi chú bên dưới), chỉ xác nhận file không rỗng, KHÔNG còn đọc/so khớp nội
     dung PDF với UI (bỏ theo yêu cầu người vận hành 2026-09-11 — xem docstring
@@ -403,7 +422,7 @@ async def search_and_export_pdf(user_id):
     page = _session.page
 
     async def _do_search_and_export():
-        ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id)
+        ui_total_rows, ui_headers, ui_first_row = await _tpe_search_ui_data(page, user_id, date_from, date_to)
 
         export_btn = page.locator("button", has_text="Xuất PDF").first
         await export_btn.wait_for(state="visible", timeout=15000)

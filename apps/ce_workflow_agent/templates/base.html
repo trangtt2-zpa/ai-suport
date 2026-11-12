@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CE Agent{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css{% if static_version is defined %}?v={{ static_version('style.css') }}{% endif %}">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <script>
     window.CEDialog = {
@@ -28,7 +28,7 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="sidebar-brand">
-        <a href="/" data-loading-link data-loading-message="Đang tải project từ TestLink…">
+        <a href="/overview" data-loading-link data-loading-message="Đang mở Tổng quan…">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M12 2.2 4.6 5v6.1c0 5.1 3.2 9.4 7.4 10.7 4.2-1.3 7.4-5.6 7.4-10.7V5L12 2.2Z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>
@@ -40,47 +40,69 @@
       </div>
 
       <nav class="sidenav">
-        <a href="/kb" class="{{ 'active' if section == 'kb' and not slug }}"
-           data-loading-link data-loading-message="Đang mở CE Knowledge…">
-          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H9v12H4.5A1.5 1.5 0 0 1 3 14.5v-9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M17 5.5A1.5 1.5 0 0 0 15.5 4H11v12h4.5a1.5 1.5 0 0 0 1.5-1.5v-9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-          CE Knowledge
+        <a href="/overview" class="{{ 'active' if section == 'overview' }}"
+           data-loading-link data-loading-message="Đang mở Tổng quan…">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M3.5 9 10 3.5 16.5 9v7a1 1 0 0 1-1 1h-3.5v-4.5h-4V17H4.5a1 1 0 0 1-1-1V9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          Tổng quan
         </a>
+        {# Nhóm theo giá trị cho người xem (2026-10-05): 3 tính năng AI gom 1 nhóm, regression CS Tool
+           tách khỏi In-app (test tay), công cụ test riêng, tích hợp TestLink/Jira riêng, Notes cuối. #}
+        <div class="sidenav-group">
+          <span class="sidenav-label">
+            🤖 Trợ lý AI
+            <span class="sidenav-new-badge">NEW</span>
+          </span>
+          <a href="/kb" class="{{ 'active' if section == 'kb' and not slug }}"
+             data-loading-link data-loading-message="Đang mở CE Knowledge…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H9v12H4.5A1.5 1.5 0 0 1 3 14.5v-9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M17 5.5A1.5 1.5 0 0 0 15.5 4H11v12h4.5a1.5 1.5 0 0 0 1.5-1.5v-9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+            CE Knowledge
+          </a>
+          <a href="/test-design" class="{{ 'active' if section == 'test-design' }}"
+             data-loading-link data-loading-message="Đang mở Design Checklist…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M6 3.5h8L15.5 6v10.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 9.5 9 11l3.5-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Design Checklist
+          </a>
+          <a href="/quality-time-machine" class="{{ 'active' if section == 'quality-time-machine' }}"
+             data-loading-link data-loading-message="Đang mở Quality Intelligence…">
+            Quality Time Machine
+          </a>
+        </div>
 
         <div class="sidenav-group">
-          <span class="sidenav-label">Main Features</span>
-          <span class="sidenav-sublabel">CSTool</span>
+          <span class="sidenav-label">🔁 Regression CS Tool</span>
           <a href="/features/user-query" class="{{ 'active' if slug == 'user-query' }}" data-loading-link>Thông tin tài khoản</a>
+          <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}" data-loading-link>Thông tin giao dịch</a>
           <a href="/features/outapp-ticket" class="{{ 'active' if slug == 'outapp-ticket' }}" data-loading-link>Quản lý chứng từ</a>
           <a href="/features/freeze-balance" class="{{ 'active' if slug == 'freeze-balance' }}" data-loading-link>Phong tỏa số dư</a>
           <a href="/features/money-recovery" class="{{ 'active' if slug == 'money-recovery' }}" data-loading-link>Thu hồi tiền</a>
-          <a href="/features/tpe-transaction" class="{{ 'active' if slug == 'tpe-transaction' }}" data-loading-link>TPE - Thông tin giao dịch</a>
-          <span class="sidenav-sublabel">Inapp</span>
+        </div>
+
+        <div class="sidenav-group">
+          <span class="sidenav-label">📱 In-app</span>
           <a href="/features/submit-ticket" class="{{ 'active' if slug == 'submit-ticket' }}" data-loading-link>Submit ticket</a>
           <a href="/features/chatbot" class="{{ 'active' if slug == 'chatbot' }}" data-loading-link>Chatbot</a>
           <a href="/features/livechat" class="{{ 'active' if slug == 'livechat' }}" data-loading-link>Livechat</a>
         </div>
 
         <div class="sidenav-group">
-          <span class="sidenav-label">
-            Quality Intelligence
-            <span class="sidenav-new-badge">NEW</span>
-          </span>
-          <a href="/quality-time-machine" class="{{ 'active' if section == 'quality-time-machine' }}"
-             data-loading-link data-loading-message="Đang mở Quality Intelligence…">
-            Quality Time Machine
+          <span class="sidenav-label">🧰 Công cụ test</span>
+          <a href="/data-test" class="{{ 'active' if section == 'data-test' }}"
+             data-loading-link data-loading-message="Đang mở Data Test…">
+            Data Test
+          </a>
+          <a href="/tools/locator-canary" class="{{ 'active' if section == 'locator-canary' }}"
+             data-loading-link data-loading-message="Đang mở Locator Canary…">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 3.5c-3.5 0-6.5 2.6-7.5 6.5 1 3.9 4 6.5 7.5 6.5s6.5-2.6 7.5-6.5c-1-3.9-4-6.5-7.5-6.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.3" stroke="currentColor" stroke-width="1.4"/></svg>
+            Locator Canary
           </a>
           <a href="/tc-requests" class="{{ 'active' if section == 'tc-requests' }}"
              data-loading-link data-loading-message="Đang mở Test Case Requests…">
             Test Case Requests
           </a>
-          <a href="/data-test" class="{{ 'active' if section == 'data-test' }}"
-             data-loading-link data-loading-message="Đang mở Data Test…">
-            Data Test
-          </a>
         </div>
 
         <div class="sidenav-group">
-          <span class="sidenav-label">Tools</span>
+          <span class="sidenav-label">🔗 Tích hợp</span>
           <a href="/" class="{{ 'active' if section == 'testlink' }}"
              data-loading-link data-loading-message="Đang tải project từ TestLink…">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M4 4h12v12H4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 8h6M7 11h6M7 14h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -91,16 +113,9 @@
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 3 3 8.5 10 14l7-5.5L10 3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 14v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
             Jira
           </a>
-          <a href="/test-design" class="{{ 'active' if section == 'test-design' }}"
-             data-loading-link data-loading-message="Đang mở Test Design…">
-            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M6 3.5h8L15.5 6v10.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.5 9.5 9 11l3.5-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Test Design
-          </a>
-          <a href="/tools/locator-canary" class="{{ 'active' if section == 'locator-canary' }}"
-             data-loading-link data-loading-message="Đang mở Locator Canary…">
-            <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M10 3.5c-3.5 0-6.5 2.6-7.5 6.5 1 3.9 4 6.5 7.5 6.5s6.5-2.6 7.5-6.5c-1-3.9-4-6.5-7.5-6.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.3" stroke="currentColor" stroke-width="1.4"/></svg>
-            Locator Canary
-          </a>
+        </div>
+
+        <div class="sidenav-group">
           <a href="/notes" class="{{ 'active' if section == 'notes' }}"
              data-loading-link data-loading-message="Đang mở Notes…">
             <svg class="nav-icon" viewBox="0 0 20 20" fill="none"><path d="M5 3.5h8.5A1.5 1.5 0 0 1 15 5v10.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-11a1 1 0 0 1 .5-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 7h5.5M7 10h5.5M7 13h3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
@@ -108,6 +123,11 @@
           </a>
         </div>
 
+        {# Ẩn cả nhóm "Reference" (Generate Test Plan) khỏi sidebar theo yêu cầu người vận hành
+           (2026-10-04) — route /test-plan và test_plan.html vẫn còn nguyên, chỉ không hiện link.
+           Dùng {% if false %} thay vì comment vì trong nhóm đã có 1 khối comment Jinja (không lồng
+           được). Đổi thành {% if true %} để hiện lại. #}
+        {% if false %}
         <div class="sidenav-group">
           <span class="sidenav-label">Reference</span>
           <a href="/test-plan" class="{{ 'active' if section == 'test-plan' }}"
@@ -124,6 +144,7 @@
             QC Report Automation
           </a> #}
         </div>
+        {% endif %}
       </nav>
 
       <div class="sidebar-footer">
@@ -139,8 +160,8 @@
 
     <div class="main-area">
       <div class="banner">
-        <span class="banner-copy">
-          <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS.
+        <span class="banner-copy" title="Customer Experience (CE) — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS Team.">
+          <strong>Customer Experience (CE)</strong> — mảng phụ trách trải nghiệm hỗ trợ khách hàng Zalopay: Help Center, Ticket, Chatbot, CXM và các công cụ vận hành nội bộ cho CS Team.
         </span>
         <div class="system-bot-stage" aria-hidden="true">
           <div class="system-bot-mascot" id="system-bot-mascot">

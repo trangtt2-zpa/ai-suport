@@ -1,43 +1,3 @@
-<form class="toolbar" method="get" action="/plans/{{ plan_id }}">
-  <input type="hidden" name="project_id" value="{{ project_id }}">
-  <input type="hidden" name="tab" value="cases">
-  <select name="suite_id">
-    <option value="">-- Tất cả Suite --</option>
-    {% for s in suites %}
-    <option value="{{ s.id }}" {{ "selected" if suite_id == s.id }}>{{ "  " * s.depth }}{{ "└ " if s.depth > 0 }}{{ s.name }}</option>
-    {% endfor %}
-  </select>
-  <select name="build_id">
-    <option value="">-- Tất cả Build --</option>
-    {% for b in builds %}
-    <option value="{{ b.id }}" {{ "selected" if build_id == b.id }}>{{ b.name }}</option>
-    {% endfor %}
-  </select>
-  <button class="btn secondary" type="submit">Lọc</button>
-</form>
-
-<div class="card">
-  <h2>Thêm Test Case vào Plan (theo Suite)</h2>
-  <form method="post" action="/plans/{{ plan_id }}/cases/add"
-        onsubmit="return confirm('Thêm toàn bộ test case trong suite này (kể cả suite con) vào plan?');">
-    <input type="hidden" name="project_id" value="{{ project_id }}">
-    <div class="form-row">
-      <label>Test Suite</label>
-      <select name="suite_id" required>
-        {% for s in all_suites %}
-        <option value="{{ s.id }}">{{ ("&nbsp;&nbsp;" * s.depth) | safe }}{{ "└ " if s.depth > 0 }}{{ s.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="form-row">
-      <label>Version (để trống = mới nhất)</label>
-      <input type="text" name="version">
-    </div>
-    <p class="muted" style="font-size:12px">Sẽ thêm toàn bộ test case thuộc suite được chọn — kể cả các suite con lồng bên trong.</p>
-    <button class="btn" type="submit">Thêm tất cả case trong Suite</button>
-  </form>
-</div>
-
 <div class="card">
   <h2>Tạo Test Case mới</h2>
   <form method="post" action="/plans/{{ plan_id }}/cases/create">
@@ -64,19 +24,17 @@
       <label>Preconditions</label>
       <input type="text" name="preconditions">
     </div>
-    <div class="grid-2">
-      <div class="form-row">
-        <label>Importance (1=Low 2=Medium 3=High)</label>
-        <input type="text" name="importance" value="2">
-      </div>
-      <div class="form-row">
-        <label>Execution type (1=Manual 2=Automated)</label>
-        <input type="text" name="execution_type" value="1">
-      </div>
-    </div>
     <div class="form-row">
-      <label>Steps (JSON array, để trống nếu không có)</label>
-      <textarea name="steps_json" placeholder='[{"step_number":1,"actions":"Bước 1","expected_results":"Kết quả mong đợi","execution_type":1}]'></textarea>
+      <label>Steps</label>
+      <div id="case-steps-list">
+        <div class="case-step-row">
+          <span class="step-num">1.</span>
+          <input type="text" name="step_action" placeholder="Hành động">
+          <input type="text" name="step_expected" placeholder="Kết quả mong đợi">
+          <button class="btn secondary small" type="button" onclick="removeCaseStepRow(this)">Xoá</button>
+        </div>
+      </div>
+      <button class="btn secondary small" type="button" onclick="addCaseStepRow()">+ Thêm step</button>
     </div>
     <button class="btn" type="submit">Tạo Test Case</button>
   </form>
@@ -99,3 +57,30 @@
     </tbody>
   </table>
 </div>
+
+<script>
+function addCaseStepRow() {
+  const list = document.getElementById('case-steps-list');
+  const row = document.createElement('div');
+  row.className = 'case-step-row';
+  row.innerHTML =
+    '<span class="step-num"></span>' +
+    '<input type="text" name="step_action" placeholder="Hành động">' +
+    '<input type="text" name="step_expected" placeholder="Kết quả mong đợi">' +
+    '<button class="btn secondary small" type="button" onclick="removeCaseStepRow(this)">Xoá</button>';
+  list.appendChild(row);
+  renumberCaseSteps();
+}
+function removeCaseStepRow(btn) {
+  const list = document.getElementById('case-steps-list');
+  if (list.children.length <= 1) return;
+  btn.closest('.case-step-row').remove();
+  renumberCaseSteps();
+}
+function renumberCaseSteps() {
+  document.querySelectorAll('#case-steps-list .case-step-row .step-num').forEach((el, i) => {
+    el.textContent = (i + 1) + '.';
+  });
+}
+renumberCaseSteps();
+</script>

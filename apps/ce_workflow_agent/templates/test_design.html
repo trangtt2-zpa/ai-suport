@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Test Design — CE Agent{% endblock %}
+{% block title %}Design Checklist — CE Agent{% endblock %}
 {% block content %}
-<h1>Test Design</h1>
+<h1>Design Checklist</h1>
 <p class="muted">Thiết kế checklist từ Jira description, kiến thức Confluence và Quality Time Machine risk report có version.</p>
 
 <div class="quality-flow">
   <span class="{{ 'done' if key else 'current' }}">1. Jira</span>
   <span class="{{ 'done' if risk_report else 'current' }}">2. Phân tích rủi ro</span>
-  <span class="{{ 'current' if risk_report else '' }}">3. Test Design</span>
+  <span class="{{ 'current' if risk_report else '' }}">3. Design Checklist</span>
   <span>4. QE review &amp; execution</span>
   {% if key and not risk_report %}
   <a class="btn secondary" href="/quality-time-machine?key={{ key }}"
@@ -73,7 +73,7 @@
   </div>
   {% elif issue %}
   <div class="test-readiness test-readiness-basic">
-    <strong>Chế độ Test Design cơ bản</strong>
+    <strong>Chế độ Design Checklist cơ bản</strong>
     <span>Checklist này chưa được đối chiếu với Quality Time Machine risk report.</span>
     <a href="/quality-time-machine?key={{ issue.key }}"
        data-loading-link data-loading-container-id="test-design-results-workspace"

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Notes — CE Agent{% endblock %}
+{% block content %}
+<div class="notes-heading">
+  <div>
+    <h1>Notes</h1>
+    <p class="muted">Lưu ghi chú cá nhân và tìm lại theo tiêu đề hoặc nội dung.</p>
+  </div>
+  <a class="btn" href="/notes">+ Note mới</a>
+</div>
+
+<div class="notes-layout">
+  <aside class="card notes-library">
+    <form class="toolbar notes-search" method="get" action="/notes"
+          data-loading-container-id="notes-results-workspace"
+          data-loading-message="Đang tìm note…">
+      <input type="text" name="q" value="{{ q }}"
+             placeholder="Tìm theo tiêu đề hoặc nội dung…" aria-label="Tìm note">
+      <button class="btn secondary" type="submit">Tìm</button>
+    </form>
+
+    <div id="notes-results-workspace" class="notes-results" data-loading-container>
+      <div class="notes-results-meta">
+        <strong>{{ notes | length }} note{% if q %} phù hợp{% endif %}</strong>
+        {% if q %}<a href="/notes">Xóa bộ lọc</a>{% endif %}
+      </div>
+      <div class="notes-list">
+        {% for item in notes %}
+        <a class="notes-list-item {{ 'active' if note and note.id == item.id else '' }}"
+           href="/notes?note_id={{ item.id }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}">
+          <strong>{{ item.title }}</strong>
+          <span>{{ item.excerpt or "Note chưa có nội dung." }}</span>
+          <small>Cập nhật {{ item.updated_display }}</small>
+        </a>
+        {% else %}
+        <div class="notes-empty">
+          <strong>{{ "Không tìm thấy note phù hợp" if q else "Chưa có note nào" }}</strong>
+          <span>{{ "Thử từ khóa khác hoặc tạo note mới." if q else "Tạo note đầu tiên để bắt đầu lưu thông tin." }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </aside>
+
+  <section class="card notes-editor" id="notes-editor-workspace" data-loading-container>
+    <div class="notes-editor-head">
+      <div>
+        <div class="qtm-section-label">{{ "Chỉnh sửa note" if note else "Note mới" }}</div>
+        <h2>{{ note.title if note else "Ghi lại thông tin cần nhớ" }}</h2>
+      </div>
+      {% if note %}<span>Cập nhật {{ note.updated_display }}</span>{% endif %}
+    </div>
+    <form method="post" action="/notes/save"
+          data-loading-container-id="notes-results-workspace"
+          data-loading-message="Đang lưu note…">
+      <input type="hidden" name="note_id" value="{{ note.id if note else '' }}">
+      <input type="hidden" name="q" value="{{ q }}">
+      <div class="form-row">
+        <label for="note-title">Tiêu đề</label>
+        <input id="note-title" type="text" name="title" maxlength="200" required
+               value="{{ note.title if note else '' }}" placeholder="Ví dụ: Điểm cần review cho PCPOP-123">
+      </div>
+      <div class="form-row">
+        <label for="note-body">Nội dung</label>
+        <textarea id="note-body" name="body" maxlength="50000" rows="16"
+                  placeholder="Nhập nội dung note…">{{ note.body if note else '' }}</textarea>
+      </div>
+      <div class="notes-editor-actions">
+        <button class="btn" type="submit">{{ "Lưu thay đổi" if note else "Lưu note" }}</button>
+        {% if note %}<a class="btn secondary" href="/notes">Tạo note khác</a>{% endif %}
+      </div>
+      <p class="muted notes-safety-note">Không lưu token, mật khẩu, secret hoặc dữ liệu khách hàng thật trong note.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

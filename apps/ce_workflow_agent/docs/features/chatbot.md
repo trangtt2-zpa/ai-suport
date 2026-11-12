@@ -143,46 +143,61 @@ CS Admin (CXM Tool — Chatbot Config Tool)
 
 ## Quy trình test/check
 
-QC: <https://socialdev.zalopay.vn/spa/v2/faq>
-STG: <https://socialstg.zalopay.vn/spa/v2/faq>
-PRD: <https://social.zalopay.vn/spa/v2/faq> 
+**Màn hình:** App Zalopay (end user) — chat tự động · CXM Tool › Chatbot Config Tool (CS Admin cấu hình key/response) · QC: <https://socialdev.zalopay.vn/spa/v2/faq> · STG: <https://socialstg.zalopay.vn/spa/v2/faq>
+**Cần chuẩn bị:** Tài khoản CS Admin có quyền vào Chatbot Config Tool; tài khoản Zalopay (end user) để test phía app; vài ảnh chụp màn hình giao dịch để test OCR.
 
-### A. Key/Response cơ bản (Chatbot Config Tool)
+### A. Cấu hình & dùng Key/Response
 
-1. Vào CXM Tool → Chatbot Config → tạo **Key** mới với nội dung trigger.
-2. Tạo **Response** cho key vừa tạo — test đủ các loại: `MESSAGE`, `ANSWER_MESSAGE`, `ANSWER_LINK` (kèm CTA), `IMAGE`, `SUGGESTION` (dẫn sang key khác).
-3. Verify: `MESSAGE` không kèm `SUGGESTION` → tự động hiện bubble Rating sau khi trả lời.
-4. Test **dynamic message**: dry-run template (`dynamic-message/dry-run`) → verify điền đúng dữ liệu user runtime (tên, số dư...) trước khi publish thật.
-5. Test **duplicate key** → verify tạo bản sao đúng, không ghi đè key gốc.
-6. Test **quick button** theo từng `source` (app/web) → verify hiển thị đúng bộ nút cho đúng kênh.
-7. Xóa key/response → verify không còn hiển thị phía user (soft-delete qua `deleted_at`, không mất dữ liệu lịch sử).
+1. Trong Chatbot Config Tool: tạo Key mới kèm nội dung trigger, tạo Response thử đủ loại (tin nhắn thường, tin nhắn kèm nút CTA, hình ảnh, gợi ý dẫn sang key khác).
+2. Nhân bản (duplicate) 1 key có sẵn, xóa 1 key/response khác.
+3. Mở chat trong app, chọn key vừa tạo; gõ tìm lại bằng từ khóa.
 
-### B. Chatbot phía user (app)
+**Kết quả đúng:**
 
-1. User chọn 1 key có sẵn → verify trả đúng response đã cấu hình (đúng loại, đúng nội dung, đúng thứ tự `order`).
-2. Test tìm key bằng `config/search` (text thường) — verify khớp đúng key liên quan.
-3. Test key có `tags` — verify `keys-by-tags` trả đúng nhóm.
+- Response hiển thị đúng loại/nội dung, đúng thứ tự; tin nhắn thường không kèm gợi ý tự động hiện khung đánh giá (Rating).
+- Key nhân bản tạo bản riêng, không ghi đè key gốc; key/response xóa chỉ ẩn phía user, không mất lịch sử.
+- Chọn key và tìm bằng từ khóa đều ra đúng key/response; quick button đúng bộ theo kênh (app/web).
 
-### C. AI Assistant Toro — Q&A
+### B. AI Assistant Toro — hỏi đáp thông minh
 
-1. Khởi tạo conversation (`generate-conversation`) → gửi câu hỏi tự nhiên (không khớp key cứng) tới `answer-question`.
-2. Verify AI trả lời đúng ngữ cảnh (semantic search qua `search-keys-by-query`), không chỉ khớp từ khóa chính xác.
-3. Test **rating** câu trả lời (like/dislike) → verify ghi đúng vào bảng `ratings`.
-4. Test **export-chat-data** → verify xuất đúng lịch sử hội thoại dạng JSON.
+1. Gõ câu hỏi tự nhiên, không trùng từ khóa cứng với key có sẵn.
+2. Đánh giá (like/dislike) câu trả lời AI.
 
-### D. OCR ảnh giao dịch (Toro Vision)
+**Kết quả đúng:**
 
-1. Gửi ảnh giao dịch (screenshot) qua `conversation/extract-trans` → verify trích xuất đúng thông tin giao dịch.
-2. Test `trans-status` từ ảnh → verify trả đúng trạng thái giao dịch tương ứng.
-3. **Test rate limit**: gửi > 3 request `extract-trans` trong 60 giây từ cùng 1 user → verify request thứ 4 trở đi bị chặn (429 hoặc tương đương).
-4. Test ảnh không rõ/không phải giao dịch → verify xử lý lỗi rõ ràng, không crash.
+- AI trả lời đúng ngữ cảnh dù không khớp từ khóa chính xác (semantic search); đánh giá like/dislike ghi đúng, không lẫn với khung đánh giá (Rating) của tin nhắn thường.
 
-### Case cần lưu ý khi test
+### C. Gửi ảnh giao dịch để AI đọc (OCR)
 
-- Cá nhân hóa (`config/personalize`) phụ thuộc dữ liệu profile/label user — test với nhiều user có label khác nhau để verify nội dung cá nhân hóa đúng.
-- Key trùng lặp gần giống nhau (unique theo `non_accent_value` — bỏ dấu) — test tạo key có dấu khác nhau nhưng cùng không dấu, verify bị chặn trùng đúng như thiết kế.
-- OCR/Toro Vision phụ thuộc chất lượng ảnh đầu vào — cần bộ ảnh test đa dạng (mờ, cắt thiếu, đúng định dạng khác) để đánh giá độ chính xác thực tế.
-- Rating AI và Rating chatbot key-response là **2 cơ chế khác nhau** (bảng `ratings` riêng cho Toro vs bubble Rating chung cho `MESSAGE`) — không nhầm lẫn khi test.
+1. Gửi ảnh chụp màn hình giao dịch vào chat.
+2. Gửi liên tiếp hơn 3 ảnh trong vòng 1 phút.
+3. Gửi 1 ảnh không liên quan giao dịch.
+
+**Kết quả đúng:**
+
+- Ảnh hợp lệ: AI trích xuất đúng thông tin/trạng thái giao dịch. Ảnh thứ 4 trở đi trong 1 phút bị từ chối (giới hạn tần suất). Ảnh không hợp lệ: báo lỗi rõ ràng, không treo/crash.
+
+### D. Lịch sử yêu cầu và gửi ticket từ chatbot
+
+1. Trên Zalopay web (QC: <https://socialdev.zalopay.vn/spa/v2/>, đăng nhập Zalo bằng mã QR): vào **Tài khoản** → **Hỗ trợ** → **Trò chuyện ngay**.
+2. Bấm quick button **Lịch sử yêu cầu**.
+3. Bấm 1 giao dịch trong danh sách.
+4. Bấm **Form Submit Ticket**, điền các ô, chọn 2 ảnh vào ô **Image**, bấm **Gửi thông tin**.
+5. Bấm **Xem chi tiết** trên thẻ ticket vừa hiện trong chat.
+
+**Kết quả đúng:**
+
+- Vào chat là bot chào ngay; Lịch sử yêu cầu hiện danh sách giao dịch của user (trạng thái, số tiền, giờ) kèm "Xem tất cả".
+- Bấm giao dịch: hiện thẻ giao dịch đúng số tiền, bot gợi ý các vấn đề liên quan.
+- Gửi form: chat hiện thẻ "#<mã ticket> Xem chi tiết"; trang chi tiết ghi "#<mã> - Form Submit Ticket", trạng thái "Đã tiếp nhận"; bấm "Xem chi tiết" ở đầu trang thấy nội dung đúng như đã điền và "Đính kèm ảnh (2/4)" xem được cả 2 ảnh.
+
+### Lưu ý khi test
+
+- Nội dung cá nhân hóa (tên, số dư...) phụ thuộc hồ sơ từng user — test với nhiều user khác nhau để thấy đúng khác biệt.
+- Key bỏ dấu giống nhau sẽ bị chặn tạo trùng dù gõ dấu khác nhau — test thử case này.
+- Chất lượng ảnh gửi để AI đọc ảnh hưởng độ chính xác — nên test với nhiều kiểu ảnh (rõ, mờ, cắt thiếu khung hình).
+- Chatbot dùng chung hệ thống với Livechat — sau khi đổi cấu hình Chatbot, nên test nhanh lại Livechat để chắc không bị ảnh hưởng.
+- Nội dung ticket có dấu `:` hoặc `-` bị lưu thiếu (cắt tại ký tự đó), ảnh đính kèm bị vỡ sau khi gửi — xem ghi chú verify bên dưới.
 
 # Regression test
 
@@ -197,6 +212,12 @@ Chạy lại khi có thay đổi ở `chat-assistant` (kể cả thay đổi ph�
 - **Cá nhân hóa** (`config/personalize`): vẫn trả đúng nội dung theo từng label user, không bị vỡ khi thêm label/user profile mới.
 - **Không phá luồng Livechat**: vì dùng chung `chat-assistant` — sau khi sửa Chatbot, test nhanh lại luồng vào hàng đợi/ongoing của Livechat để chắc chắn không đổi hành vi ngoài ý muốn.
 - Xóa/vô hiệu 1 key/response cũ → verify chỉ ẩn phía user (soft-delete), không xóa mất lịch sử hội thoại/rating đã ghi nhận trước đó.
+- **TC-01 (tự động, chạy thật trên Zalopay web QC)**: Tài khoản → Hỗ trợ → Trò chuyện ngay → Lịch sử yêu cầu → bấm giao dịch đầu → Form Submit Ticket (điền mọi ô + 2 ảnh `bank_test.jpg`) → Xem chi tiết; kiểm tra cả giao diện lẫn API (`config/message`, `v2/history/transactions`, `upload-image`, `form-submit-ticket`, `ticket-detail`), kể cả 2 ảnh đính kèm hiển thị được. Mỗi lần chạy tạo 1 ticket thật trên QC.
+- **TC-04 (tự động, chạy thật trên Zalopay web QC)**: vào màn chat → gõ chậm `Honda Citi` rồi chọn gợi ý → bot trả 8 tin có nút `Submit in-app` → bấm nút mở form "Đánh giá nội dung hỗ trợ" (`danh-gia-noi-dung-ho-tro-89cb5e`: test text*, test dropdown*, test single choice*, test multi choices*, ô ảnh/tệp, check box không có lựa chọn) → điền + `Gửi thông tin` → thẻ `#<mã>` → Xem chi tiết. Mỗi lần chạy tạo 1 ticket thật trên QC.
+
+**Verify qua browser automation thật (2026-10-07)** — `browser_chatbot.py`, tài khoản 0388838362: chạy pass cả 5 bước (ticket #5792, #5793). Khác với tài liệu/giả định ban đầu: (1) đây là web cho người dùng cuối, đăng nhập Zalo bằng QR (phiên 7 ngày), không phải CXM Tool; (2) Chrome mới chặn trang `socialdev` gọi API `qc-support` (Local Network Access) — phải tắt kiểm tra này khi khởi động Chromium, nếu không màn chat chỉ hiện "Hệ thống đang có lỗi"; (3) mỗi lần mở trang đều đi lại OAuth Zalo, trang callback thỉnh thoảng báo "Đã có lỗi xảy ra" — mở lại là qua; (4) khung debug `eruda` của bản dev phủ trang, chặn click; (5) **nghi lỗi**: giá trị các ô form ticket bị cắt tại dấu `:` hoặc `-` khi lưu (#5790 "... 16:59:37 - bỏ qua" lưu "... 16"; #5791 mất " - bỏ qua") — TC-01 điền nội dung không có 2 ký tự này; (5b) **nghi lỗi**: ảnh đính kèm không được lưu — `upload-image` trả `return_code=1` nhưng `data` rỗng, ticket lưu `images=["null","null"]`, trang chi tiết hiện "Đính kèm ảnh (2/4)" với 2 ảnh vỡ (#5795, #5796) — TC-01 hiện FAIL ở bước Xem chi tiết vì lỗi này; (6) API `faq/api/get-tags-list?transId=` được gọi với `transId` rỗng khi bấm giao dịch, trả "Vui lòng đăng nhập lại" (không chặn luồng).
+
+**Verify qua browser automation thật (2026-10-08)** — TC-04 (`run_inapp_flow`), ticket #5798/#5799: 4 bước đầu pass. (1) Phải gõ chậm rồi **chọn gợi ý typeahead** — bấm Enter đi đường Toro search, không ra key; (2) bot thỉnh thoảng trả "Hệ thống đang có lỗi"/403 thoáng qua — chọn lại gợi ý là qua (robot thử tối đa 4 lần); (3) bấm `Submit in-app` gọi `verify-ticket-quantity`, `customer/form/api/info/<form_id>`, `redirect-link` rồi mở form dạng bottom sheet; (4) **nghi lỗi**: ô "test multi choices" đã chọn (payload gửi `+ option 2`) nhưng `ticket-detail.moreInfo` không có ô này, trong khi 3 ô còn lại lưu đúng — TC-04 FAIL ở bước Xem chi tiết vì lỗi này; (5) giá trị vẫn bị cắt tại `-` ("submit in-app" lưu "submit in") nên robot điền "submit in app"; (6) title ticket = key chatbot `Honda Citi`, không phải tên form.
 
 # Nguồn tài liệu
 

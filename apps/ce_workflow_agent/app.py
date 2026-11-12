@@ -2,11 +2,13 @@
 
 import os
 import json
+import functools
 import re
 import secrets
 import time
 import random
 import asyncio
+import logging
 import subprocess
 import markdown
 from pathlib import Path
@@ -14,7 +16,7 @@ from datetime import date, datetime, timezone
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Depends, Form, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -23,6 +25,13 @@ import service as svc
 import service_jira as jsvc
 import service_confluence as csvc
 import service_docs as docsvc
+import service_test_design as tdsvc
+import regression_freeze as rfsvc
+import regression_recovery as rrsvc
+import service_regression_runs as runsvc
+import service_regression_bugs as rbsvc
+import browser_chatbot as bchatsvc
+import browser_ekyc_request as bekycsvc
 import service_outapp as osvc
 import browser_outapp as bosvc
 import browser_freeze as bfsvc
@@ -35,20 +44,25 @@ import service_quality_time_machine as qtmsvc
 import service_gitlab as gitsvc
 import service_test_data_factory as tdfsvc
 import service_grpc_mmf_deposit as mmfsvc
+import service_mmf_account as mmfaccsvc
 import service_grpc_user_ekyc_nfc as nfcsvc
 import service_grpc_user_life_cycle as ulcsvc
 import service_grpc_user_profile as upsvc
 import service_http_bookkeeping as bkksvc
 import service_grpc_session as sessvc
 import service_http_bank_binding as bankbindsvc
+import outapp_fixture
+import test_fixture as tfx
 import service_notes as notesvc
 import service_tc_requests as tcreqsvc
 import service_test_data_override as tdovsvc
 import service_test_plan as testplansvc
 import service_qc_report as qcreportsvc
+import service_overview as ovsvc
 import assistant
 import llm
 
+logger = logging.getLogger("app")
 BASE_DIR = Path(__file__).resolve().parent
 
 WEB_USER = os.getenv("WEB_USER", "admin")
@@ -70,6 +84,18 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 STATUS_LABEL = {"p": "✅ Pass", "f": "❌ Fail", "b": "⚠️ Blocked", "n": "⬜ Not Run"}
 templates.env.filters["status_label"] = lambda s: STATUS_LABEL.get(s, s)
+
+
+def _static_version(name):
+    """Mtime của file static, gắn vào link CSS/JS (`?v=`) để trình duyệt tải lại khi file đổi —
+    không có tham số này trình duyệt giữ bản style.css cũ trong cache (gặp 2026-10-05)."""
+    try:
+        return int((BASE_DIR / "static" / name).stat().st_mtime)
+    except OSError:
+        return 0
+
+
+templates.env.globals["static_version"] = _static_version
 
 
 class NotAuthenticated(Exception):
@@ -110,17 +136,17 @@ def render(request: Request, name: str, **ctx):
 # ── Auth ─────────────────────────────────────────────────────────────────
 
 @app.get("/login")
-async def login_form(request: Request, next: str = "/kb"):
+async def login_form(request: Request, next: str = "/overview"):
     if request.session.get("user"):
-        return RedirectResponse(url=next or "/kb", status_code=302)
+        return RedirectResponse(url=next or "/overview", status_code=302)
     return render(request, "login.html", next=next)
 
 
 @app.post("/login")
-async def login_submit(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/kb")):
+async def login_submit(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/overview")):
     if username == WEB_USER and password == WEB_PASSWORD:
         request.session["user"] = username
-        return RedirectResponse(url=next or "/kb", status_code=302)
+        return RedirectResponse(url=next or "/overview", status_code=302)
     flash(request, "Sai tài khoản hoặc mật khẩu.", "error")
     return RedirectResponse(url=f"/login?next={next}", status_code=302)
 
@@ -733,6 +759,66 @@ async def jira_report_bug(request: Request, key: str,
     return RedirectResponse(url=_safe_next(next, f"/jira/{key}"), status_code=302)
 
 
+# Nút "🐞 Xác nhận lỗi" trên tab Automation Test: QE xác nhận case FAIL là lỗi thật → tạo Bug Jira
+# link Relates tới story regression, cùng epic, không assignee. Xem
+# docs/superpowers/specs/2026-10-06-regression-fail-to-jira-bug-design.md.
+REGRESSION_BUG_STORY = os.getenv("REGRESSION_BUG_STORY", "PCPOP-163623")
+REGRESSION_BUG_EPIC = os.getenv("REGRESSION_BUG_EPIC", "PCPOP-163332")
+
+
+@app.post("/features/{slug}/regression/{tc_id}/report-bug")
+async def regression_report_bug(request: Request, slug: str, tc_id: str,
+                                summary: str = Form(...), description: str = Form(...),
+                                user: str = Depends(require_login)):
+    if slug not in MAIN_FEATURES:
+        return JSONResponse({"detail": "Không có tính năng này."}, status_code=404)
+    if not summary.strip():
+        return JSONResponse({"detail": "Summary không được để trống."}, status_code=400)
+    existing = rbsvc.latest(slug, tc_id)
+    if existing:
+        # Chỉ tạo bug mới khi bug cũ của case đã Resolved/Closed trên Jira; không kiểm tra được
+        # (Jira lỗi, bug không còn) thì từ chối — thà QE thử lại còn hơn tạo trùng.
+        try:
+            info = jsvc.issue_statuses([existing]).get(existing)
+        except jsvc.JiraError:
+            info = None
+        url = f"{jsvc.JIRA_URL}/browse/{existing}"
+        if info is None:
+            return JSONResponse({"detail": f"Không kiểm tra được trạng thái bug {existing} trên Jira, thử lại sau.",
+                                 "bug_key": existing, "url": url}, status_code=503)
+        if not info["done"]:
+            return JSONResponse({"detail": f"Bug {existing} của case này vẫn đang mở ({info['status']}).",
+                                 "bug_key": existing, "url": url, **info}, status_code=409)
+    try:
+        bug_key, warning = jsvc.report_bug(
+            REGRESSION_BUG_STORY, summary.strip(), description,
+            priority="P3 (Medium)", assignee=None, severity="Medium",
+            environments="Sandbox_QC", epic_link=REGRESSION_BUG_EPIC,
+        )
+    except jsvc.JiraError as e:
+        return JSONResponse({"detail": f"Lỗi tạo bug: {e}"}, status_code=502)
+    rbsvc.record(slug, tc_id, bug_key, user)
+    return JSONResponse({"bug_key": bug_key, "url": f"{jsvc.JIRA_URL}/browse/{bug_key}",
+                         "warning": warning, "story": REGRESSION_BUG_STORY})
+
+
+@app.get("/features/{slug}/regression/bug-status")
+async def regression_bug_status(request: Request, slug: str, user: str = Depends(require_login)):
+    """Trạng thái Jira của bug mới nhất mỗi case — trang gọi khi mở để biết case Fail nào được
+    "Tạo bug mới" (bug cũ đã Resolved/Closed) và case nào chỉ hiện link bug đang mở."""
+    bugs = rbsvc.bugs_for(slug)
+    if not bugs:
+        return JSONResponse({})
+    try:
+        statuses = jsvc.issue_statuses(list(set(bugs.values())))
+    except jsvc.JiraError as e:
+        return JSONResponse({"detail": str(e)}, status_code=502)
+    return JSONResponse({
+        tc_id: {"key": key, "url": f"{jsvc.JIRA_URL}/browse/{key}", **statuses.get(key, {"status": "", "done": False})}
+        for tc_id, key in bugs.items()
+    })
+
+
 # ── Hỏi CE (Domain Knowledge Assistant) ───────────────────────────────────
 
 def _title_used(title, used_labels):
@@ -742,30 +828,151 @@ def _title_used(title, used_labels):
     return any(title_l in lbl.lower() for lbl in used_labels)
 
 
+def _render_llm_markdown(text):
+    """Render markdown do LLM sinh ra. Chuẩn hoá trước để danh sách liền sau 1 đoạn văn (không
+    có dòng trống, kiểu GFM) vẫn thành <ul>/<ol> thay vì chữ thường — xem
+    llm.normalize_markdown_lists()."""
+    return markdown.markdown(llm.normalize_markdown_lists(text), extensions=["nl2br", "sane_lists", "fenced_code"])
+
+
+def _used_pages(confluence_pages, used_labels):
+    if used_labels is None:
+        # Model không tuân thủ format khai báo nguồn -> fallback hiển thị hết để không mất thông tin
+        return confluence_pages
+    return [p for p in confluence_pages if _title_used(p["title"], used_labels)]
+
+
 def _ask_kb(question):
     context_blocks, confluence_pages = assistant.gather_context(question)
     answer, used_labels = llm.answer_question(question, context_blocks)
+    return answer, _used_pages(confluence_pages, used_labels)
 
-    if used_labels is None:
-        # Model không tuân thủ format khai báo nguồn -> fallback hiển thị hết để không mất thông tin
-        return answer, confluence_pages
 
-    confluence_pages = [p for p in confluence_pages if _title_used(p["title"], used_labels)]
-    return answer, confluence_pages
+# ── Tổng quan (/overview) — trang chủ cho người xem ─────────────────────
+# Mọi số tính lại mỗi lần mở từ file test design + lịch sử chạy (không gõ cứng, không gọi mạng);
+# 1 số lỗi thì hiện "—" chứ không làm hỏng trang. Xem
+# docs/superpowers/specs/2026-10-05-overview-dashboard-design.md.
+OVERVIEW_CS_FEATURES = ["user-query", "tpe-transaction", "outapp-ticket", "freeze-balance", "money-recovery"]
+OVERVIEW_INAPP_FEATURES = ["submit-ticket", "chatbot", "livechat"]
+
+
+def _automated_case_count(slug):
+    """Số case có nút Run trên tab Automation Test — cùng logic hiển thị của trang tính năng."""
+    return sum(1 for c in _grouped_regression_cases(slug)
+               if c.get("automated") and c["automated"] != "pending")
+
+
+def _safe(fn, label):
+    try:
+        return fn()
+    except Exception:
+        logger.exception("Không tính được %s", label)
+        return None
+
+
+@app.get("/overview")
+def overview(request: Request, user: str = Depends(require_login)):
+    rows = []
+    for slug in OVERVIEW_CS_FEATURES:
+        design = _test_design_file(slug)
+        rows.append({
+            "slug": slug,
+            "title": MAIN_FEATURES[slug]["title"],
+            "designed": _safe(lambda: ovsvc.testcase_count(design) if design else None, f"testcase {slug}"),
+            "automated": _safe(lambda: _automated_case_count(slug), f"automated {slug}"),
+            "last": _safe(lambda: ovsvc.latest_summary(runsvc.latest(slug)), f"runs {slug}"),
+        })
+    # In-app (Submit ticket, Chatbot, Livechat) chưa có file test design: "Thiết kế" = số case trong
+    # tab Regression của tính năng, "Tự động" = số case có nút Run thật (vd Chatbot TC-01/TC-04 chạy
+    # trên Zalopay web QC), lần chạy gần nhất đọc từ cùng lịch sử chạy như CS Tool.
+    for slug in OVERVIEW_INAPP_FEATURES:
+        if slug not in MAIN_FEATURES:
+            continue
+        rows.append({
+            "slug": slug,
+            "title": "In-app · " + MAIN_FEATURES[slug]["title"],
+            "designed": _safe(lambda: len(_grouped_regression_cases(slug)) or None, f"case {slug}"),
+            "automated": _safe(lambda: _automated_case_count(slug), f"automated {slug}"),
+            "last": _safe(lambda: ovsvc.latest_summary(runsvc.latest(slug)), f"runs {slug}"),
+        })
+    designs = [p for p in (_test_design_file(s) for s in OVERVIEW_CS_FEATURES) if p]
+    totals = _safe(runsvc.totals, "run totals") or {}
+    stats = {
+        "designed": sum(r["designed"] or 0 for r in rows),
+        "automated": sum(r["automated"] or 0 for r in rows),
+        "bugs": _safe(lambda: len(ovsvc.bug_ids(designs)), "bugs"),
+        "runs": totals.get("runs"),
+        "avg_s": totals.get("avg_s"),
+    }
+    # Thứ tự "Chạy tất cả robot": đúng thứ tự các dòng trong bảng (trên xuống), chỉ tính năng có case automation thật
+    run_chain = [r["slug"] for r in rows if (r["automated"] or 0) > 0]
+    return render(request, "overview.html", section="overview", rows=rows, stats=stats, inapp=[], run_chain=run_chain)
 
 
 @app.get("/kb")
 async def kb_ask(request: Request, q: str = "", user: str = Depends(require_login)):
-    answer_html = None
-    confluence_used = []
-    if q:
-        try:
-            answer, confluence_used = await asyncio.to_thread(_ask_kb, q)
-            answer_html = markdown.markdown(answer, extensions=["nl2br", "sane_lists", "fenced_code"])
-        except llm.LLMError as e:
-            flash(request, f"Lỗi hỏi đáp: {e}", "error")
-    return render(request, "kb.html", section="kb", q=q, answer_html=answer_html,
-                  confluence_used=confluence_used)
+    """Chỉ trả trang; câu trả lời do JS trong kb.html lấy qua /kb/stream (streaming) để người
+    dùng thấy danh sách nguồn và chữ đầu tiên sau vài giây thay vì chờ cả câu trả lời (~20s)."""
+    return render(request, "kb.html", section="kb", q=q.strip())
+
+
+def _sse(event, data):
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _page_refs(pages):
+    return [{"title": p["title"], "url": p["url"], "space": p.get("space", "")} for p in pages]
+
+
+def _visible_answer(raw):
+    """Phần câu trả lời được phép hiện lúc đang stream: cắt trước SOURCES_MARKER; khi chưa thấy
+    marker thì giữ lại vài ký tự cuối (có thể là đầu của marker đang được sinh dở)."""
+    idx = raw.find(llm.SOURCES_MARKER)
+    if idx >= 0:
+        return raw[:idx]
+    return raw[:max(0, len(raw) - (len(llm.SOURCES_MARKER) - 1))]
+
+
+def _kb_stream_events(question):
+    """Sinh các event SSE cho /kb/stream: "sources" (trang Confluence tìm được, gửi ngay sau
+    khi tra Confluence xong), nhiều "delta" (đoạn chữ của câu trả lời), cuối cùng "done" (câu
+    trả lời đã render HTML + chỉ các trang model thực sự dùng) hoặc "error"."""
+    try:
+        context_blocks, confluence_pages = assistant.gather_context(question)
+    except Exception as e:  # lỗi tra Confluence không được làm treo kết nối stream
+        yield _sse("error", {"message": f"Lỗi tra cứu Confluence: {e}"})
+        return
+    yield _sse("sources", {"pages": _page_refs(confluence_pages)})
+
+    raw = ""
+    sent = 0
+    try:
+        for chunk in llm.answer_question_stream(question, context_blocks):
+            raw += chunk
+            visible = _visible_answer(raw)
+            if len(visible) > sent:
+                yield _sse("delta", {"text": visible[sent:]})
+                sent = len(visible)
+    except llm.LLMError as e:
+        yield _sse("error", {"message": f"Lỗi hỏi đáp: {e}"})
+        return
+
+    answer, used_labels = llm.parse_answer(raw)
+    yield _sse("done", {
+        "answer_html": _render_llm_markdown(answer),
+        "pages": _page_refs(_used_pages(confluence_pages, used_labels)),
+    })
+
+
+@app.get("/kb/stream")
+async def kb_stream(q: str = "", user: str = Depends(require_login)):
+    question = q.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Thiếu câu hỏi")
+    return StreamingResponse(
+        _kb_stream_events(question), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # ── Test Design Assistant (sinh checklist test từ Jira ticket) ───────────
@@ -821,7 +1028,7 @@ async def test_design(
                 key,
                 qtm_version,
             )
-            checklist_html = markdown.markdown(checklist_raw, extensions=["nl2br", "sane_lists", "fenced_code"])
+            checklist_html = _render_llm_markdown(checklist_raw)
         except jsvc.JiraError as e:
             flash(request, f"Lỗi tải ticket: {e}", "error")
         except llm.LLMError as e:
@@ -836,7 +1043,7 @@ async def test_design(
 
 @app.post("/test-design/preview")
 async def test_design_preview(body: str = Form(...), user: str = Depends(require_login)):
-    return {"html": markdown.markdown(body, extensions=["nl2br", "sane_lists", "fenced_code"])}
+    return {"html": _render_llm_markdown(body)}
 
 
 @app.post("/test-design/comment")
@@ -1204,6 +1411,8 @@ FEATURE_DOCS_DIR = BASE_DIR / "docs" / "features"
 MAIN_FEATURES = {
     "outapp-ticket": {
         "title": "Quản lý chứng từ",
+        # Tên gọi khác trong code/tài liệu/regression — hiện cạnh tiêu đề trang để người xem nối được 2 tên.
+        "alias": "Out-App Ticket",
         "query": "Out-App Ticket ticket ngoài ứng dụng owl-out-app-ticket xác minh danh tính",
         "doc_path": str(FEATURE_DOCS_DIR / "outapp_ticket.md"),
     },
@@ -1223,7 +1432,7 @@ MAIN_FEATURES = {
         "doc_path": str(FEATURE_DOCS_DIR / "user_query.md"),
     },
     "tpe-transaction": {
-        "title": "TPE - Thông tin giao dịch",
+        "title": "Thông tin giao dịch",
         "query": "TPE Transaction Processing Engine lịch sử giao dịch thông tin giao dịch",
         "doc_path": str(FEATURE_DOCS_DIR / "tpe_transaction.md"),
     },
@@ -1364,14 +1573,17 @@ async def tc_request_detail(
 # lại (TC-03,04,06,07) CHƯA verify thật, cần chỉnh lại sau khi chạy live qua UI.
 OUTAPP_TC_CONFIG = {
     "TC-01": {
+        "reuse_user": True,  # Xác minh chính chủ: tạo user 1 lần theo hồ sơ rồi tái dùng (outapp_fixture.get_or_create_user)
+        "ui_expect": {"bank_frames": 3, "device_field": True, "id_and_selfie": True},
         "request_type_label": "Xác minh chính chủ",
-        "request_type_enum": "IDENTITY_VERIFICATION",
+        "request_type_enum": "VERIFY_IDENTITY",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
         "expected_final_status": "Hoàn thành",
         # pre_condition không cần ở đây — TC-01 tự khai trong REGRESSION_CASES (dữ liệu đã verify
         # thật, không sinh từ scaffold như TC-02..07).
     },
     "TC-02": {
+        "user_profile": {"bank_count": 1},  # chỉ cần user đã eKYC link 1 bank (ví mặc định 300.000đ)
         "request_type_label": "Reset PIN",
         "request_type_enum": "RESET_PIN",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
@@ -1379,6 +1591,7 @@ OUTAPP_TC_CONFIG = {
         "pre_condition": "1 account Zalopay đã có sẵn, cần Reset PIN",
     },
     "TC-03": {
+        "user_profile": {"bank_count": 1},  # chỉ cần user đã eKYC link 1 bank (ví mặc định 300.000đ)
         "request_type_label": "Tái sử dụng số điện thoại",
         "request_type_enum": "PHONE_RECYCLING",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
@@ -1390,8 +1603,9 @@ OUTAPP_TC_CONFIG = {
         "extra_fields": {"Nhập thông tin số điện thoại": bosvc.DEFAULT_TEST_PHONE_NUMBER},
     },
     "TC-04": {
+        "user_profile": {"bank_count": 1},  # chỉ cần user đã eKYC link 1 bank (ví mặc định 300.000đ)
         "request_type_label": "Mở khóa tài khoản",
-        "request_type_enum": "ACCOUNT_REGISTER",
+        "request_type_enum": "UNLOCK_ACCOUNT",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
         "expected_final_status": "Hoàn thành",
         "pre_condition": "1 account Zalopay đã có sẵn đang bị khoá, cần mở khoá tài khoản",
@@ -1406,19 +1620,26 @@ OUTAPP_TC_CONFIG = {
         "unlock_after_approve": True,
     },
     "TC-05": {
+        # User tạo 1 lần (KYC + NFC + link 1 bank + ví 300.000đ) rồi tái dùng; mỗi lần chạy sau chỉ
+        # nạp thêm 300.000đ vào Ví (Thanh lý về Bank làm hao số dư).
+        "reuse_user": True,
+        # ③ từng báo OTE_LIQUIDATE_BALANCE_FAIL ("Liquidate balance fail") ở phía backend ngày 2026-10-12;
+        # dev đã sửa (xác nhận của người vận hành 2026-10-13) nên không cần điều kiện đặc biệt nào của user
+        # (tuổi/tên eKYC chỉ là phỏng đoán sai lúc dò lỗi) — chỉ cần user KYC + NFC + 1 bank + ví.
+        "user_profile": {"bank_count": 1, "amount": 300000},
+        "topup_on_reuse": 300000,
+        "liquidate_bank": "Bản Việt",
+        "liquidate_full_name": "NGUYEN VAN THU",
+        "liquidate_account_no": "40273704308050",
+        "approve_settle_seconds": 10,  # IBFT bất đồng bộ: chờ 10s rồi tải lại chi tiết để lấy Trạng thái
         "request_type_label": "Thanh lý số dư",  # verify thật 2026-07-30 — dropdown KHÔNG có chữ "ví"
         "request_type_enum": "LIQUIDATE_BALANCE",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
         "expected_final_status": "Hoàn thành",  # phương án "Bank" → IBFT trực tiếp → "Hoàn thành"
         "liquidate_option": "Thanh lý về Bank",
-        "pre_condition": "1 account Zalopay eKYC dưới 16 tuổi + balance > 0, cần thanh lý số dư "
-                          "ví về Bank — LƯU Ý: luồng thật có thêm bước chọn 1 trong 3 phương án "
-                          "(Bank/Ví mới/Từ bỏ, xem TC-08/TC-09 cho 2 phương án còn lại) mà "
-                          "automation hiện tại CHƯA xử lý tới được, vì verify thật 2026-08-14 cho "
-                          "thấy bước TRƯỚC ĐÓ (Xác minh nguồn gốc số dư Ví → check-low-balance/"
-                          "check-map-bank) đã reset form nếu account không đủ điều kiện (đúng "
-                          "trường hợp OUTAPP_TICKET_TEST_USER_ID dùng chung) — xem docs/features/"
-                          "outapp_ticket.md mục A.",
+        "pre_condition": "User tạo 1 lần (KYC + NFC + link 1 bank + ví 300.000đ), tái dùng ở các lần chạy sau "
+                          "và chỉ nạp thêm 300.000đ vào Ví; Thanh lý về ngân hàng Bản Việt (STK "
+                          "40273704308050, chủ TK NGUYEN VAN THU); verify sống 2026-10-12.",
     },
     "TC-06": {
         "request_type_label": "Đóng tài khoản",
@@ -1435,6 +1656,7 @@ OUTAPP_TC_CONFIG = {
                           "CHƯA verify hết tới cuối để xác nhận chắc chắn.",
     },
     "TC-07": {
+        "user_profile": {"bank_count": 1},  # chỉ cần user đã eKYC link 1 bank (ví mặc định 300.000đ)
         "request_type_label": "Trust Thẻ",  # verify thật 2026-07-30 — dropdown ghi "Trust Thẻ", không phải "Xác thực thẻ"
         "request_type_enum": "TRUST_CARD",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
@@ -1442,10 +1664,18 @@ OUTAPP_TC_CONFIG = {
         "pre_condition": "1 account Zalopay đã có sẵn, cần xác thực thẻ",
     },
     "TC-08": {
+        # User tạo 1 lần (KYC + NFC + link 1 bank + ví 1.000đ) rồi tái dùng; mỗi lần chạy sau chỉ nạp
+        # thêm 1.000đ vào Ví. Thanh lý về Ví mới (SĐT bên dưới) → ticket "Chờ Thanh lý số dư" + link
+        # sang ticket Thu hồi, duyệt thu hồi xong thì ticket Thanh lý chuyển "Hoàn thành".
+        "reuse_user": True,
+        "user_profile": {"bank_count": 1, "amount": 1000},
+        "topup_on_reuse": 1000,
+        "liquidate_phone": "0388838362",
         "request_type_label": "Thanh lý số dư",
         "request_type_enum": "LIQUIDATE_BALANCE",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
-        "expected_final_status": "Chờ Thanh lý số dư",  # phương án "Ví mới" → tạo link Thu hồi nối tiếp
+        "expected_final_status": "Chờ thanh lý số dư",  # phương án "Ví mới" → tạo link Thu hồi nối tiếp
+        "recovery_approve": True,  # duyệt ticket Thu hồi nối tiếp rồi verify ticket Thanh lý "Hoàn thành"
         "liquidate_option": "Thanh lý về Ví mới",
         "pre_condition": "Cùng điều kiện/giới hạn automation với TC-05 (eKYC dưới 16 tuổi + "
                           "balance > 0), chỉ khác phương án chọn ở bước xử lý — xem ghi chú ở "
@@ -1455,7 +1685,7 @@ OUTAPP_TC_CONFIG = {
         "request_type_label": "Thanh lý số dư",
         "request_type_enum": "LIQUIDATE_BALANCE",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
-        "expected_final_status": "Chờ Thanh lý số dư",  # phương án "Từ bỏ" → tạo link Thu hồi nối tiếp
+        "expected_final_status": "Chờ thanh lý số dư",  # phương án "Từ bỏ" → tạo link Thu hồi nối tiếp
         "liquidate_option": "Từ bỏ số dư",
         "pre_condition": "Cùng điều kiện/giới hạn automation với TC-05 (eKYC dưới 16 tuổi + "
                           "balance > 0), chỉ khác phương án chọn ở bước xử lý — xem ghi chú ở "
@@ -1482,6 +1712,12 @@ OUTAPP_TC_CONFIG = {
                           "ở TC-06.",
     },
     "TC-12": {
+        "reuse_user": True,  # Xác minh chính chủ: tạo user 1 lần theo hồ sơ rồi tái dùng (outapp_fixture.get_or_create_user)
+        "ui_expect": {"bank_frames": 3, "device_field": True, "id_and_selfie": True},
+        # ③ của TC-12 là TỪ CHỐI (không phải Chấp thuận): chọn lý do rồi verify hệ thống tạo ticket
+        # mới "Tạo mới" có thông tin giống ticket vừa bị từ chối — xem browser_outapp.reject_ticket().
+        "final_action": "reject",
+        "reject_reason": "cung cấp sai thông tin CMND/CCCD/Hộ chiếu của chủ tài khoản",
         # Cùng request type/flow với TC-01 — KHÔNG cần automation riêng, chỉ tách TC để track
         # riêng 1 điều kiện tiền đề cụ thể (account ĐÃ có bank liên kết) mà Confluence không ghi
         # rõ cho "Xác minh chính chủ" (xem TEST_DATA_GUIDE["outapp-ticket"] TC-01, "documented":
@@ -1491,7 +1727,7 @@ OUTAPP_TC_CONFIG = {
         # thực tế ĐÃ verify path "Lịch sử giao dịch ngân hàng" cho 1 user có bank liên kết, dù
         # trước đây không ghi rõ điều kiện này.
         "request_type_label": "Xác minh chính chủ",
-        "request_type_enum": "IDENTITY_VERIFICATION",
+        "request_type_enum": "VERIFY_IDENTITY",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
         "expected_final_status": "Hoàn thành",
         "pre_condition": "1 account Zalopay ĐÃ CÓ bank liên kết (KYC Condition 'Đang liên kết "
@@ -1513,30 +1749,39 @@ OUTAPP_TC_CONFIG = {
         # với ảnh khác") — khác Trust Thẻ (OCR fail vẫn cho qua, chỉ pan=null) — CHƯA thể pass
         # trọn vẹn end-to-end với ảnh test hiện tại, cần 1 ảnh trông giống thẻ ngân hàng thật hơn.
         "request_type_label": "Xác minh chính chủ",
-        "request_type_enum": "IDENTITY_VERIFICATION",
+        "request_type_enum": "VERIFY_IDENTITY",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
         "bank_binding_evidence_choice": "Có",
         "extra_fields": {"Nhập thông tin thiết bị (VD: Iphone 17, ...)": "iPhone 15 Pro Max (test)"},
         "expected_final_status": "Hoàn thành",
+        # >3 bank → tối thiểu 3 khung ảnh bank (PCPOP-119250). Chưa tạo được user mới có >3 bank:
+        # verify sống 2026-10-12 chỉ link được 3 bank CARD trên QC (TCB/EXIM -275 chữ ký, SCB cần
+        # actiontype 2, OCEAN 429, VCB lỗi extra_info) — tạm dùng user dùng chung (6 bank).
+        "user_profile": {"shared_user": True},
         "pre_condition": "1 account Zalopay có >3 bank liên kết (OUTAPP_TICKET_TEST_USER_ID có "
                           "6 bank, xem 'Thông tin liên kết') — theo rule PCPOP-119250 phải hiện "
                           "tối thiểu 3 khung upload ảnh bank.",
     },
     "TC-14": {
+        "reuse_user": True,  # Xác minh chính chủ: tạo user 1 lần theo hồ sơ rồi tái dùng (outapp_fixture.get_or_create_user)
+        "ui_expect": {"bank_frames": 1, "device_field": True, "id_and_selfie": True},
         # PCPOP-119250 — nhánh còn lại của rule (<=3 bank -> tối thiểu 1 khung). CHƯA có account
         # test nào xác nhận có <=3 bank liên kết (OUTAPP_TICKET_TEST_USER_ID hiện có 6) — cần 1
         # account riêng để verify nhánh này, KHÔNG đoán mù.
         "request_type_label": "Xác minh chính chủ",
-        "request_type_enum": "IDENTITY_VERIFICATION",
+        "request_type_enum": "VERIFY_IDENTITY",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",
         "bank_binding_evidence_choice": "Có",
         "extra_fields": {"Nhập thông tin thiết bị (VD: Iphone 17, ...)": "iPhone 15 Pro Max (test)"},
         "expected_final_status": "Hoàn thành",
+        "user_profile": {"bank_count": 2},  # <=3 bank → tối thiểu 1 khung ảnh bank (PCPOP-119250)
         "pre_condition": "1 account Zalopay có <=3 bank liên kết (CHƯA có account test nào xác "
                           "nhận điều kiện này — OUTAPP_TICKET_TEST_USER_ID hiện có 6 bank) — theo "
                           "rule PCPOP-119250 phải hiện tối thiểu 1 khung upload ảnh bank.",
     },
     "TC-15": {
+        "reuse_user": True,  # Xác minh chính chủ: tạo user 1 lần theo hồ sơ rồi tái dùng (outapp_fixture.get_or_create_user)
+        "ui_expect": {"bank_frames": 0, "device_field": False, "id_and_selfie": True},
         # Rule Low balance (ví + MMF < 200.000đ) cho "Xác minh chính chủ" — mô tả từ người vận
         # hành, CHƯA thấy ghi trong Confluence. Verify thật 2026-09-11 (ticket 8501789119990184,
         # UserID 260911000000012): form "Submit chứng từ" đúng là BỎ HẲN màn "Xác minh nguồn gốc
@@ -1557,10 +1802,13 @@ OUTAPP_TC_CONFIG = {
         # bị..." gắn với điều kiện eKYC (chưa eKYC → có field), không phải Low balance/
         # PCPOP-119250 thuần tuý.
         "request_type_label": "Xác minh chính chủ",
-        "request_type_enum": "IDENTITY_VERIFICATION",
+        "request_type_enum": "VERIFY_IDENTITY",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ nguyên mặc định — dự kiến sẽ tự bỏ qua (không tìm thấy) với user low-balance
         "bank_binding_evidence_choice": "Có",  # không ảnh hưởng nếu câu hỏi này không xuất hiện (dự kiến)
         "expected_final_status": "Hoàn thành",
+        # Từ 2026-10-12 ① tự tạo user mới đúng điều kiện này (outapp_fixture): đã eKYC, chưa link
+        # bank, ví 2.000đ (<200.000, chưa có MMF) — không cần đổi OUTAPP_TICKET_TEST_USER_ID nữa.
+        "user_profile": {"ekyc": True, "bank_count": 0, "amount": 2000},
         # Chuẩn bị account THẬT qua trang /data-test (2026-09-11) — repo này CÓ automation thật
         # (gRPC UserLifeCycle/UserEkycNfc + HTTP bookkeeping-proxy, xem
         # service_grpc_user_life_cycle.py/service_grpc_user_ekyc_nfc.py/
@@ -1583,6 +1831,13 @@ OUTAPP_TC_CONFIG = {
                           "bấm ①②③ chạy TC này, rồi đổi lại giá trị cũ sau khi xong.",
     },
     "TC-16": {
+        "reuse_user": True,  # Xác minh chính chủ: tạo user 1 lần theo hồ sơ rồi tái dùng (outapp_fixture.get_or_create_user)
+        "ui_expect": {"bank_frames": 0, "device_field": True, "id_and_selfie": True},
+        # ③ của TC-16: Xử lý → "Chờ khách hàng" → "Tạo link cập nhật" (Nhóm thông tin ngẫu nhiên),
+        # verify Lịch sử có "Link update: ..." — xem browser_outapp.wait_customer_and_create_update_link().
+        "final_action": "wait_customer_update_link",
+        "update_group": "Hình chân dung rõ mặt",  # chỉ chọn nhóm Hình chân dung (1 ảnh); lý do vẫn ngẫu nhiên
+        "update_slots": 1,
         # Biến thể của rule Low balance (TC-15) — mô tả từ người vận hành, CHƯA thấy ghi trong
         # Confluence. Verify thật 2026-09-11 (ticket 8211789120938417, UserID 260911000000013 —
         # Low balance, CHƯA eKYC): giống TC-15 ở phần chỉ 1 giai đoạn "Cung cấp đầy đủ hình ảnh"
@@ -1596,11 +1851,13 @@ OUTAPP_TC_CONFIG = {
         # KHÔNG xuất hiện ở đó — kết luận: field "Thiết bị..." gắn với điều kiện eKYC (chưa eKYC
         # → có field), không phải Low balance/PCPOP-119250 thuần tuý.
         "request_type_label": "Xác minh chính chủ",
-        "request_type_enum": "IDENTITY_VERIFICATION",
+        "request_type_enum": "VERIFY_IDENTITY",
         "bank_source_label": "Lịch sử giao dịch ngân hàng",  # giữ mặc định — tự bỏ qua (không tìm thấy), xác nhận thật 2026-09-11
         "bank_binding_evidence_choice": "Có",  # không ảnh hưởng — câu hỏi này không xuất hiện (xác nhận thật 2026-09-11)
         "extra_fields": {"Nhập thông tin thiết bị (VD: Iphone 17, ...)": "Iphone 18"},  # field CÓ xuất hiện, điền thành công (xác nhận thật 2026-09-11)
         "expected_final_status": "Hoàn thành",
+        # Từ 2026-10-12 ① tự tạo user mới đúng điều kiện này: CHƯA eKYC, ví 2.000đ, không bank.
+        "user_profile": {"ekyc": False, "bank_count": 0, "amount": 2000},
         "pre_condition": "UserID 260911000000013 (SĐT 84900100382) — đã tạo + nạp ví 2.000đ THẬT "
                           "qua /data-test (2026-09-11), KHÔNG Set KYC/Set NFC (chưa eKYC), đủ "
                           "điều kiện Low balance. outapp-ticket chưa có cơ chế override UserID "
@@ -1787,9 +2044,21 @@ USER_QUERY_TC_OVERRIDE_FIELDS = {
 # docs/superpowers/specs/2026-09-10-generalize-test-data-override-design.md). "info_type" ("Loại
 # thông tin") is deliberately NOT overridable here — it's fixed per TC by design (it's what makes
 # TC-02 test TransID search vs TC-05 testing Phone number search), not operator-editable data.
+def _tpe_date_fields(tc_id):
+    """Biến "Từ ngày"/"Đến ngày" (dd/mm/yyyy) cho TC có ô Thời gian — mặc định theo TPE_TC_CONFIG
+    (hoặc TPE_EXPORT_DATE_RANGE cho TC xuất file), xem TPE_DEFAULT_DATE_FROM."""
+    def default(key):
+        return lambda: (TPE_TC_CONFIG.get(tc_id) or TPE_EXPORT_DATE_RANGE)[key]
+    return [
+        {"key": "date_from", "label": "Từ ngày (dd/mm/yyyy)", "default": default("date_from")},
+        {"key": "date_to", "label": "Đến ngày (dd/mm/yyyy)", "default": default("date_to")},
+    ]
+
+
 TPE_TC_OVERRIDE_FIELDS = {
     "TC-01": [
         {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        *_tpe_date_fields("TC-01"),
     ],
     "TC-02": [
         {"key": "search_value", "label": "TransID",
@@ -1798,6 +2067,7 @@ TPE_TC_OVERRIDE_FIELDS = {
     "TC-03": [
         {"key": "search_value", "label": "AppUser",
          "default": lambda: TPE_TC_CONFIG["TC-03"]["search_value"]},
+        *_tpe_date_fields("TC-03"),
     ],
     "TC-04": [
         {"key": "search_value", "label": "AppTransID",
@@ -1806,6 +2076,7 @@ TPE_TC_OVERRIDE_FIELDS = {
     "TC-05": [
         {"key": "search_value", "label": "Phone number",
          "default": lambda: TPE_TC_CONFIG["TC-05"]["search_value"]},
+        *_tpe_date_fields("TC-05"),
     ],
     "TC-06": [
         {"key": "search_value", "label": "RefTransID",
@@ -1819,12 +2090,15 @@ TPE_TC_OVERRIDE_FIELDS = {
     "TC-09": [
         {"key": "search_value", "label": "Description",
          "default": lambda: TPE_TC_CONFIG["TC-09"]["search_value"]},
+        *_tpe_date_fields("TC-09"),
     ],
     "TC-10": [
         {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        *_tpe_date_fields("TC-10"),
     ],
     "TC-11": [
         {"key": "user_id", "label": "UserId", "default": lambda: _require_test_user_id()},
+        *_tpe_date_fields("TC-11"),
     ],
 }
 
@@ -1860,19 +2134,30 @@ def _resolve_override_values(slug: str, tc_id: str) -> dict:
 #     này KHÔNG có RefTransID hợp lệ là SAI, đã xác nhận lại CÓ, giá trị thật "260907000000662")
 # TC-07/08 (Phone (Cổng)/Email (Cổng)) đã bỏ (2026-09-10, không cần dùng — không khớp cột nào có
 # trong bảng kết quả, chưa có hướng dẫn tìm giá trị).
+# Khoảng "Thời gian" mặc định cho các TC có ô Thời gian (2026-10-06, người vận hành chọn): trang
+# TPE mặc định chỉ lọc 1 tháng gần nhất và data test hiện có nằm ở 07/2026 — verify sống cùng
+# ngày: với khoảng mặc định TC-01/03/05/09 ra 0 dòng (Fail), với 01/07–31/07/2026 ra 20 dòng.
+# TransID / AppTransID (TC-02/04) không có ô Thời gian; TC-06 giữ ngày riêng của giao dịch.
+# Sửa được từng TC qua biến "Từ ngày"/"Đến ngày" (TPE_TC_OVERRIDE_FIELDS).
+TPE_DEFAULT_DATE_FROM = "01/07/2026"
+TPE_DEFAULT_DATE_TO = "31/07/2026"
+_TPE_JULY = {"date_from": TPE_DEFAULT_DATE_FROM, "date_to": TPE_DEFAULT_DATE_TO}
+
 TPE_TC_CONFIG = {
-    "TC-01": {"info_type": "UserID", "search_value": None},
+    "TC-01": {"info_type": "UserID", "search_value": None, **_TPE_JULY},
     "TC-02": {"info_type": "TransID", "search_value": "260730000001405"},
-    "TC-03": {"info_type": "AppUser", "search_value": "demo"},
+    "TC-03": {"info_type": "AppUser", "search_value": "demo", **_TPE_JULY},
     "TC-04": {"info_type": "AppTransID", "search_value": "260818_123020_1787025705980"},
-    "TC-05": {"info_type": "Phone number", "search_value": "0332154460"},
+    "TC-05": {"info_type": "Phone number", "search_value": "0332154460", **_TPE_JULY},
     # date_from/date_to (2026-09-11, người vận hành xác nhận): giao dịch RefTransID này thực
     # hiện đúng ngày 07/09/2026 — filter thời gian mặc định của trang KHÔNG phủ đúng ngày này,
     # search sẽ ra "không tìm thấy giao dịch" nếu bỏ qua bước chọn ngày (xem
     # search_transactions()'s date_from/date_to trong browser_tpe.py).
     "TC-06": {"info_type": "RefTransID", "search_value": "260907000000662",
               "date_from": "2026-09-07", "date_to": "2026-09-07", "verify_ref_detail": True},
-    "TC-09": {"info_type": "Description", "search_value": "Rút sổ kỳ hạn"},
+    # "Rút sổ kỳ hạn" không còn giao dịch nào trong 07/2026 (verify 2026-10-06) — dùng "Ghi chú"
+    # thật của giao dịch 07/2026 của user test (20 dòng).
+    "TC-09": {"info_type": "Description", "search_value": "Nhận tiền tự động vào Số dư sinh lời", **_TPE_JULY},
 }
 
 # TC-10 (Xuất PDF) / TC-11 (Xuất Excel) — 2 TC test tính năng xuất file, verify data khớp giữa
@@ -1882,6 +2167,8 @@ TPE_TC_CONFIG = {
 # search_value — cùng lý do freeze-balance/money-recovery tách FREEZE_BULK_TC_CONFIG/
 # MONEY_RECOVERY_BULK_TC_CONFIG riêng khỏi *_TC_CONFIG.
 TPE_EXPORT_TC_CONFIG = {"TC-10": "pdf", "TC-11": "excel"}
+# Xuất file cũng tra theo UserID (có ô Thời gian) → cùng khoảng mặc định 07/2026.
+TPE_EXPORT_DATE_RANGE = dict(_TPE_JULY)
 
 # Field schema for freeze-balance's TC-01/TC-02 (single-create cases only — TC-03/04/05 are
 # bulk/unfreeze/filter branches with no per-TC config dict, out of scope for override, see
@@ -2402,6 +2689,18 @@ TEST_DATA_GUIDE = {
 def _outapp_scaffold_test_data(cfg):
     """test_data cho TC-05/06/08/09/10/11 — CHƯA verify thật (khác TC-01, xem REGRESSION_CASES
     bên dưới)."""
+    if "liquidate_bank" in cfg:  # TC-05: Thanh lý về ngân hàng, đã verify sống 2026-10-12
+        return [
+            {"label": "UserId", "value": "Tạo 1 lần rồi tái dùng (đã eKYC, 1 bank liên kết, ví 300.000đ); mỗi lần chạy sau chỉ nạp thêm 300.000đ vào Ví", "key": "user_id"},
+            {"label": "Loại yêu cầu", "value": cfg["request_type_label"]},
+            {"label": "Nguồn yêu cầu", "value": "Call"},
+            {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
+            {"label": "Ảnh chứng từ", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
+            {"label": "Phương án thanh lý", "value": cfg["liquidate_option"]},
+            {"label": "Ngân hàng", "value": cfg["liquidate_bank"]},
+            {"label": "Tên chủ tài khoản", "value": cfg["liquidate_full_name"]},
+            {"label": "Số tài khoản", "value": cfg["liquidate_account_no"]},
+        ]
     data = [
         {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
         {"label": "Loại yêu cầu", "value": cfg["request_type_label"]},
@@ -2465,6 +2764,54 @@ def _outapp_scaffold_test_steps(cfg):
     Step vẫn gắn "key" đúng chuẩn create/submit/approve để 3 nút ①②③ tự điền actual/status khi
     chạy live, giống cơ chế của TC-01 (xem recomputeStatus() trong feature_detail.html)."""
     label = cfg["request_type_label"]
+    if "liquidate_bank" in cfg:  # TC-05: luồng thật đã verify sống 2026-10-12
+        return [
+            {
+                "step": "Tạo/tái dùng user (KYC + NFC + 1 bank), nạp Ví → đăng nhập CS Tool → 'Tạo "
+                        "Link' → điền modal (UserId, Loại yêu cầu = Thanh lý số dư, Nguồn, SĐT ZNS) → 'Tạo'",
+                "expected": "Ticket sinh ra đúng status 'Tạo mới', mở hash link ở tab mới",
+                "status": "pending",
+                "key": "create",
+            },
+            {
+                "step": f"Mở hash link → nộp chứng từ (Có → ảnh Bank + Thiết bị → ảnh giấy tờ) → chọn "
+                        f"'{cfg['liquidate_option']}' → chọn ngân hàng '{cfg['liquidate_bank']}', Số tài "
+                        f"khoản {cfg['liquidate_account_no']}, Tên chủ tài khoản {cfg['liquidate_full_name']} "
+                        "→ 'Tiếp tục'",
+                "expected": "Mọi ảnh upload SUCCESS, hiện màn 'Bổ sung thông tin thành công', ticket "
+                            "chuyển 'Chờ xử lý'",
+                "status": "pending",
+                "key": "submit",
+            },
+            {
+                "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
+                "expected": "Xử lý thành công, không báo lỗi",
+                "status": "pending",
+                "key": "verify",
+            },
+            {
+                "step": "Đợi 10 giây rồi tải lại chi tiết ticket, lấy lại Trạng thái",
+                "expected": "Thanh lý về ngân hàng thành công: ticket 'Hoàn thành'",
+                "status": "pending",
+                "key": "final",
+            },
+        ]
+    if cfg.get("recovery_approve"):  # TC-08: Thanh lý về Ví mới, verify sống 2026-10-13
+        return [
+            {"step": "Tạo/tái dùng user (KYC + NFC + 1 bank), nạp Ví 1.000đ → CS Tool 'Tạo Link' → Loại yêu cầu = Thanh lý số dư → 'Tạo'",
+             "expected": "Ticket sinh ra đúng status 'Tạo mới', mở hash link ở tab mới", "status": "pending", "key": "create"},
+            {"step": f"Mở hash link → nộp chứng từ → chọn '{cfg['liquidate_option']}', Số điện thoại {cfg['liquidate_phone']} → 'Tiếp tục'",
+             "expected": "Mọi ảnh upload SUCCESS, hiện màn 'Bổ sung thông tin thành công', ticket 'Chờ xử lý'",
+             "status": "pending", "key": "submit"},
+            {"step": "Vào CS Tool, bấm 'Xử lý' → 'Chấp thuận' → 'Đồng ý'", "expected": "Xử lý thành công, không báo lỗi",
+             "status": "pending", "key": "verify"},
+            {"step": "Lấy lại Trạng thái ticket Thanh lý", "expected": "'Chờ thanh lý số dư', có link Ticket thu hồi",
+             "status": "pending", "key": "approve"},
+            {"step": "Click link Ticket thu hồi, Approve qua các cấp phê duyệt (Ghi chú 'Oke')",
+             "expected": "Ticket Thu hồi chuyển 'Thu hồi tiền thành công'", "status": "pending", "key": "recovery"},
+            {"step": "Chờ rồi tải lại ticket Thanh lý, lấy lại Trạng thái", "expected": "Ticket 'Hoàn thành'",
+             "status": "pending", "key": "final"},
+        ]
     return [
         {
             "step": "Đăng nhập CS Tool (SSO Microsoft — lần đầu/hết hạn session cần tự xác thực "
@@ -2582,14 +2929,14 @@ REGRESSION_CASES = {
     "outapp-ticket": [
         {
             "id": "TC-01",
-            "summary": "Hoàn thành flow Xác minh chính chủ ngẫu nhiên với 1 user",
-            "highlight": "Xác minh chính chủ",
+            "summary": "Hoàn thành flow Xác minh chính chủ với Chấp thuận yêu cầu",
+            "highlight": "Chấp thuận yêu cầu",
             "pre_condition": "1 account Zalopay đã có sẵn, cần xác minh là tài khoản chính chủ (theo yêu cầu Risk)",
             # Khớp đúng 4 field bắt buộc của modal "Tạo yêu cầu cung cấp chứng từ" (đã verify —
             # xem browser_outapp.py). UserId/SĐT lấy từ .env, Loại yêu cầu/Nguồn yêu cầu hardcode
             # trong create_ticket() vì TC-01 chỉ test đúng 1 luồng Xác minh chính chủ.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId", "value": "Tạo 1 lần rồi tái dùng ở các lần chạy sau (đã eKYC, 4 bank liên kết, ví 300.000đ); hiện user thật sau khi chạy ①", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -2696,7 +3043,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-02",
-            "summary": "Hoàn thành flow Reset PIN ngẫu nhiên với 1 user",
+            "summary": "Hoàn thành flow Reset PIN",
             "highlight": "Reset PIN",
             "pre_condition": "1 account Zalopay đã có sẵn, cần Reset PIN",
             # Verify thật 2026-07-30 (ticket 9271785399614924) — cùng modal/luồng với TC-01, chỉ
@@ -2704,7 +3051,7 @@ REGRESSION_CASES = {
             # submit chứng từ là màn hình CHUNG cho mọi request type, KHÔNG riêng gì Xác minh
             # chính chủ như suy đoán ban đầu khi viết OUTAPP_TC_CONFIG — xem browser_outapp.py.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId", "value": "Tự tạo mới ở bước ① (đã eKYC, 1 bank liên kết, ví 300.000đ); đặt OUTAPP_FRESH_USER=0 để dùng OUTAPP_TICKET_TEST_USER_ID", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Reset PIN"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -2796,7 +3143,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-03",
-            "summary": "Hoàn thành flow Tái sử dụng số điện thoại ngẫu nhiên với 1 user",
+            "summary": "Hoàn thành flow Tái sử dụng số điện thoại",
             "highlight": "Tái sử dụng số điện thoại",
             "pre_condition": "1 account Zalopay đã có sẵn, cần tái sử dụng số điện thoại đã đổi",
             # Verify thật 2026-07-30 (ticket 2731785401142720). Khác TC-01/02: KHÔNG có bước
@@ -2806,7 +3153,7 @@ REGRESSION_CASES = {
             # bộ giấy tờ/field khác nhau thật, đúng lý do submit_documents() được thiết kế tự dò
             # DOM thay vì hard-code.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId", "value": "Tự tạo mới ở bước ① (đã eKYC, 1 bank liên kết, ví 300.000đ); đặt OUTAPP_FRESH_USER=0 để dùng OUTAPP_TICKET_TEST_USER_ID", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Tái sử dụng số điện thoại"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -2894,7 +3241,7 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-04",
-            "summary": "Hoàn thành flow Mở khóa tài khoản ngẫu nhiên với 1 user",
+            "summary": "Hoàn thành flow Mở khóa tài khoản",
             "highlight": "Mở khóa tài khoản",
             "pre_condition": "1 account Zalopay ĐANG BỊ KHOÁ — từ 2026-08-11, bước ① tự động tạo "
                               "yêu cầu 'Khóa tài khoản' qua trang Thông tin tài khoản NGAY TRƯỚC khi "
@@ -2916,7 +3263,7 @@ REGRESSION_CASES = {
             # toàn bộ flow khoá → tạo ticket → submit → duyệt → mở khoá chạy đúng trong lần chạy
             # LIVE này (không chỉ verify ở mức module như trước).
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env) — cần đang bị khoá để ③ pass thật", "key": "user_id"},
+                {"label": "UserId", "value": "Tự tạo mới ở bước ① (đã eKYC, 1 bank liên kết, ví 300.000đ), tự khoá trước khi tạo ticket để ③ pass thật", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Mở khóa tài khoản"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -2987,10 +3334,9 @@ REGRESSION_CASES = {
                 "id": tc_id,
                 "summary": (
                     f"Hoàn thành flow {OUTAPP_TC_CONFIG[tc_id]['request_type_label']} "
-                    f"({OUTAPP_TC_CONFIG[tc_id]['liquidate_option']}) ngẫu nhiên với 1 user"
+                    f"({OUTAPP_TC_CONFIG[tc_id]['liquidate_option']})"
                     if "liquidate_option" in OUTAPP_TC_CONFIG[tc_id] else
-                    f"Hoàn thành flow {OUTAPP_TC_CONFIG[tc_id]['request_type_label']} ngẫu "
-                    f"nhiên với 1 user"
+                    f"Hoàn thành flow {OUTAPP_TC_CONFIG[tc_id]['request_type_label']}"
                 ),
                 "highlight": (
                     f"{OUTAPP_TC_CONFIG[tc_id]['request_type_label']} "
@@ -3007,7 +3353,7 @@ REGRESSION_CASES = {
         ],
         {
             "id": "TC-07",
-            "summary": "Hoàn thành flow Trust Thẻ (OCR thẻ ngân hàng, 2 bước) ngẫu nhiên với 1 user",
+            "summary": "Hoàn thành flow Trust Thẻ (OCR thẻ ngân hàng, 2 bước)",
             "highlight": "Trust Thẻ",
             "pre_condition": "1 account Zalopay đã có sẵn. LƯU Ý QUAN TRỌNG KHÁC MỌI LOẠI KHÁC: "
                               "form Cung cấp chứng từ có THÊM section \"Hình ảnh thẻ/tài khoản "
@@ -3016,7 +3362,7 @@ REGRESSION_CASES = {
                               "phải điền đủ 5 ô rồi bấm 1 lần như các loại khác. Xem "
                               "browser_outapp.py::_run_trust_card_document_flow().",
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env)", "key": "user_id"},
+                {"label": "UserId", "value": "Tự tạo mới ở bước ① (đã eKYC, 1 bank liên kết, ví 300.000đ); đặt OUTAPP_FRESH_USER=0 để dùng OUTAPP_TICKET_TEST_USER_ID", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Trust Thẻ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE", "key": "zns_phone"},
@@ -3056,7 +3402,7 @@ REGRESSION_CASES = {
                     "key": "submit",
                 },
                 {
-                    "step": "Bấm '③ Kiểm tra & Duyệt' → verify Loại yêu cầu/Trạng thái/Chứng từ → "
+                    "step": "Bấm '③ Duyệt' → verify Loại yêu cầu/Trạng thái/Chứng từ → "
                             "bấm 'Chấp thuận' → 'Đồng ý'",
                     "expected": "Status chuyển 'Hoàn thành'",
                     "actual": "Status 'Hoàn thành' — pass trọn vẹn end-to-end",
@@ -3068,8 +3414,8 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-12",
-            "summary": "Hoàn thành flow Xác minh chính chủ với 1 user ĐÃ CÓ bank liên kết",
-            "highlight": "ĐÃ CÓ bank liên kết",
+            "summary": "Hoàn thành flow Xác minh chính chủ với Từ chối yêu cầu",
+            "highlight": "Từ chối yêu cầu",
             "pre_condition": "1 account Zalopay ĐÃ CÓ bank liên kết (KYC Condition 'Đang liên "
                               "kết ngân hàng' = Có) — Confluence không ghi rõ điều kiện KYC/bank "
                               "cho 'Xác minh chính chủ' (xem TEST_DATA_GUIDE), nên tách TC riêng "
@@ -3085,7 +3431,7 @@ REGRESSION_CASES = {
             # chỉ để minh hoạ lại đúng flow TC-01 đã pass) — test_steps để "pending" cho tới khi
             # cần 1 lần chạy riêng, xem TC-01 để có evidence đầy đủ của cùng flow.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env) — đã xác nhận có bank liên kết (KYC Condition)", "key": "user_id"},
+                {"label": "UserId", "value": "Tạo 1 lần rồi tái dùng ở các lần chạy sau (đã eKYC, 4 bank liên kết, ví 300.000đ); hiện user thật sau khi chạy ①", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -3104,19 +3450,23 @@ REGRESSION_CASES = {
                             "sử giao dịch ngân hàng' (nguồn NÀY cần account có bank liên kết thật "
                             "— đã xác nhận qua KYC Condition) → upload 2 ảnh → 'Tiếp tục' → "
                             "'Cung cấp đầy đủ hình ảnh' (2 CCCD + 1 chân dung) → 'Tiếp tục' (submit cuối)",
-                    "expected": "Cả 5 ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
+                    "expected": "UI hiển thị 3 khung upload ảnh Bank kèm ô 'Thiết bị từng giao dịch "
+                                "hoặc đăng nhập', tiếp đến là hình chụp 2 mặt giấy tờ tùy thân và "
+                                "hình chân dung; mọi ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
                     "status": "pending",
                     "key": "submit",
                 },
                 {
-                    "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
-                    "expected": "Xử lý thành công, không báo lỗi",
+                    "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Từ chối' → chọn lý do 'cung cấp sai "
+                            "thông tin CMND/CCCD/Hộ chiếu của chủ tài khoản' → bấm 'Đồng ý'",
+                    "expected": "Ticket chuyển trạng thái 'Từ chối', lý do được ghi nhận",
                     "status": "pending",
                     "key": "verify",
                 },
                 {
-                    "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
-                    "expected": "Status 'Hoàn thành'",
+                    "step": "Tìm lại ticket của user trong danh sách (Trạng thái 'Tất cả')",
+                    "expected": "Có ĐÚNG 1 ticket mới ở trạng thái 'Tạo mới' với thông tin giống "
+                                "ticket cũ vừa bị từ chối (cùng user, loại yêu cầu, nguồn, SĐT ZNS)",
                     "status": "pending",
                     "key": "final",
                 },
@@ -3125,8 +3475,8 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-13",
-            "summary": "PCPOP-119250: user có >3 bank liên kết → tối thiểu 3 khung upload ảnh bank + field Thiết bị",
-            "highlight": "PCPOP-119250",
+            "summary": "Xác minh chính chủ user có >3 bank liên kết",
+            "highlight": ">3 bank liên kết",
             "pre_condition": "1 account Zalopay có >3 bank liên kết. OUTAPP_TICKET_TEST_USER_ID "
                               "có 6 bank (xem mục 'Thông tin liên kết' qua Thông tin tài khoản) — "
                               "thoả nhánh >3 của rule.",
@@ -3185,24 +3535,49 @@ REGRESSION_CASES = {
         },
         {
             "id": "TC-14",
-            "summary": "PCPOP-119250: user có <=3 bank liên kết → tối thiểu 1 khung upload ảnh bank",
-            "highlight": "PCPOP-119250",
-            "pre_condition": "1 account Zalopay có <=3 bank liên kết — CHƯA có account test nào "
-                              "xác nhận điều kiện này (OUTAPP_TICKET_TEST_USER_ID hiện có 6 bank, "
-                              "xem TC-13), cần account riêng để verify nhánh này của rule.",
+            "summary": "Xác minh chính chủ user có <=3 bank liên kết",
+            "highlight": "<=3 bank liên kết",
+            "pre_condition": "1 account Zalopay có <=3 bank liên kết — từ 2026-10-12 bước ① tự tạo "
+                              "user mới (đã eKYC, 2 bank VIETIN/MB, ví 300.000đ) theo "
+                              "OUTAPP_TC_CONFIG['TC-14']['user_profile'], không dùng "
+                              "OUTAPP_TICKET_TEST_USER_ID (6 bank).",
             "test_data": [
-                {"label": "UserId", "value": "CẦN account có <=3 bank liên kết — chưa xác định"},
+                {"label": "UserId", "value": "Tạo 1 lần rồi tái dùng ở các lần chạy sau (đã eKYC, 2 bank liên kết, ví 300.000đ)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
+                {"label": "Nguồn yêu cầu", "value": "Call"},
+                {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
                 {"label": "Câu hỏi Có/Không (mới)", "value": "Chọn 'Có' — cung cấp được ảnh thẻ ngân hàng"},
+                {"label": "Ảnh chứng từ", "value": "~/Downloads/bank_64.jpg (OUTAPP_TICKET_TEST_IMAGE_PATH)", "key": "image_path"},
             ],
             "test_steps": [
                 {
-                    "step": "Tạo ticket 'Xác minh chính chủ' với account <=3 bank liên kết → mở "
-                            "hash link → câu hỏi Có/Không mới → chọn 'Có'",
-                    "expected": "Chuyển sang màn 'Cung cấp đầy đủ hình ảnh' với ĐÚNG 1 khung "
-                                "'Chọn hình' bank (rule <=3 bank → tối thiểu 1 khung)",
+                    "step": "Tạo user mới (2 bank) → đăng nhập CS Tool → 'Tạo Link' → điền modal "
+                            "(UserId của user mới, Loại yêu cầu = Xác minh chính chủ, Nguồn yêu cầu, "
+                            "SĐT nhận ZNS) → bấm 'Tạo'",
+                    "expected": "Ticket sinh ra đúng status 'Tạo mới'",
+                    "status": "pending",
+                    "key": "create",
+                },
+                {
+                    "step": "Mở hash link → câu hỏi Có/Không mới → chọn 'Có' → các màn tải ảnh",
+                    "expected": "UI hiển thị ĐÚNG 1 khung upload ảnh Bank (rule <=3 bank → tối "
+                                "thiểu 1 khung) kèm ô 'Thiết bị từng giao dịch hoặc đăng nhập', "
+                                "tiếp đến là hình chụp 2 mặt giấy tờ tùy thân và hình chân dung; "
+                                "mọi ảnh upload SUCCESS, ticket chuyển 'Chờ xử lý'",
                     "status": "pending",
                     "key": "submit",
+                },
+                {
+                    "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
+                    "expected": "Xử lý thành công, không báo lỗi",
+                    "status": "pending",
+                    "key": "verify",
+                },
+                {
+                    "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
+                    "expected": "Status 'Hoàn thành'",
+                    "status": "pending",
+                    "key": "final",
                 },
             ],
             "automated": True,
@@ -3242,7 +3617,7 @@ REGRESSION_CASES = {
             # _run_document_stages() tự đếm đúng số khung form thật hiển thị (1 giai đoạn, 3 ô)
             # thay vì giả định cố định — chạy đúng ngay không cần chỉnh gì.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000012 để chạy TC này, xem pre_condition)", "key": "user_id"},
+                {"label": "UserId", "value": "Tạo 1 lần rồi tái dùng ở các lần chạy sau (đã eKYC, 0 bank, ví 2.000đ — số dư thấp)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -3323,7 +3698,7 @@ REGRESSION_CASES = {
             # field có mặt ở đó, nó đã bị bỏ trống mà vẫn submit được (field không bắt buộc), cần
             # xem lại riêng nếu muốn xác nhận chắc chắn.
             "test_data": [
-                {"label": "UserId", "value": "OUTAPP_TICKET_TEST_USER_ID (cấu hình trong .env — cần TẠM đổi sang 260911000000013 để chạy TC này, xem pre_condition)", "key": "user_id"},
+                {"label": "UserId", "value": "Tạo 1 lần rồi tái dùng ở các lần chạy sau (chưa eKYC, 0 bank, ví 2.000đ — số dư thấp)", "key": "user_id"},
                 {"label": "Loại yêu cầu", "value": "Xác minh chính chủ"},
                 {"label": "Nguồn yêu cầu", "value": "Call"},
                 {"label": "SĐT nhận ZNS", "value": "OUTAPP_TICKET_TEST_ZNS_PHONE (mặc định 84388838362 nếu chưa set trong .env)", "key": "zns_phone"},
@@ -3358,19 +3733,26 @@ REGRESSION_CASES = {
                     "key": "submit",
                 },
                 {
-                    "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chấp thuận' → xác nhận 'Đồng ý'",
-                    "expected": "Xử lý thành công, không báo lỗi",
-                    "actual": "Loại yêu cầu: Xác minh chính chủ, Trạng thái trước duyệt: Chờ xử "
-                              "lý, có chứng từ: True, bình luận đã lưu: True",
-                    "status": "pass",
+                    "step": "Vào CS Tool, bấm 'Xử lý' → bấm 'Chờ khách hàng'",
+                    "expected": "Ticket chuyển sang trạng thái 'Chờ khách hàng'",
+                    "status": "pending",
                     "key": "verify",
                 },
                 {
-                    "step": "Kiểm tra ticket chuyển sang status 'Hoàn thành'",
-                    "expected": "Status 'Hoàn thành'",
-                    "actual": "Status 'Hoàn thành'",
-                    "status": "pass",
+                    "step": "Bấm 'Tạo link cập nhật' → chọn Nhóm thông tin 'Hình chân dung rõ mặt "
+                            "(cầm giấy tờ tuỳ thân)' → chọn 1 Lý do ngẫu nhiên → bấm 'Tạo link'",
+                    "expected": "Tạo link cập nhật thành công: bảng Lịch sử thao tác hiển thị dòng "
+                                "'Link update: ...' (chứa link vừa tạo)",
+                    "status": "pending",
                     "key": "final",
+                },
+                {
+                    "step": "Mở link cập nhật vừa tạo (Lịch sử: 'Link update: ...') → nộp 1 ảnh "
+                            "chân dung",
+                    "expected": "Nộp thành công: form chỉ có 1 ô ảnh, ảnh upload SUCCESS và hiện màn 'Bổ sung thông tin "
+                                "thành công' (Zalopay đã nhận được thông tin, phản hồi trong 24-72 giờ)",
+                    "status": "pending",
+                    "key": "update",
                 },
             ],
             "automated": True,
@@ -5577,7 +5959,8 @@ REGRESSION_CASES = {
         },
     ],
     # Inapp (submit-ticket/chatbot/livechat) — CHƯA có automation thật (chưa setup Appium/mobile
-    # driver), nên các TC dưới đây CHỈ là placeholder giữ đúng format hiển thị của CSTool
+    # driver), TRỪ chatbot TC-01 chạy thật trên Zalopay web QC qua browser_chatbot.py — các TC còn
+    # lại dưới đây CHỈ là placeholder giữ đúng format hiển thị của CSTool
     # (test_data/test_steps dạng dict, bảng step riêng từng dòng) để dễ chuyển sang automation
     # thật sau — KHÔNG có key "automated" nên nút "▶ Run" chỉ gọi runTestCase() mô phỏng
     # Math.random() (giả lập từng dòng step), không tạo execution evidence thật. Nội dung step
@@ -5586,28 +5969,30 @@ REGRESSION_CASES = {
     "submit-ticket": [
         {
             "id": "TC-01",
-            "summary": "Tạo ticket hỗ trợ cơ bản từ app — verify status NEW và mirror Freshdesk",
-            "highlight": "mirror Freshdesk",
-            "pre_condition": "1 account Zalopay đã đăng nhập trong app, có 1 giao dịch/transID "
-                              "dùng để gắn vào ticket hỗ trợ",
+            "summary": "Vào Hỗ trợ, tạo ticket từ bài Thanh toán > Thương mại điện tử (Lazada huỷ đơn chưa hoàn tiền) và gửi thông tin thành công",
+            "highlight": "Gửi thông tin thành công",
+            "verified": "2026-10-13",
+            "pre_condition": "1 user Zalopay QC đã đăng nhập Zalo trên Zalopay web (phiên Chatbot), còn lượt tạo ticket. "
+                              "Mỗi lần chạy tạo 1 ticket thật trên QC.",
             "test_data": [
-                {"label": "Loại vấn đề", "value": "1 issue bất kỳ trong /support/issues"},
-                {"label": "TransID", "value": "1 giao dịch thật của user test"},
+                {"label": "Chủ đề", "value": "Thanh toán > Thương mại điện tử"},
+                {"label": "Bài hỗ trợ", "value": "Đơn hàng của tôi ở Lazada đã bị huỷ nhưng Zalopay chưa hoàn tiền (dòng đầu tiên)"},
+                {"label": "Ảnh đính kèm", "value": "Không đính kèm"},
             ],
             "test_steps": [
-                {
-                    "step": "Từ app, chọn loại vấn đề + transID liên quan, gửi tạo ticket "
-                            "(create-support-ticket)",
-                    "expected": "Ticket được tạo với status NEW(0)",
-                    "status": "pending",
-                },
-                {
-                    "step": "Kiểm tra ticket vừa tạo đã mirror sang Freshdesk",
-                    "expected": "Ticket xuất hiện đúng trên Freshdesk, đồng bộ userID/transID/"
-                                "description",
-                    "status": "pending",
-                },
+                {"step": "Vào Tài khoản > Hỗ trợ", "expected": "Trang Hỗ trợ hiện danh sách chủ đề",
+                 "status": "pending", "key": "open_support"},
+                {"step": "Vào chủ đề Thanh toán > chọn Thương mại điện tử",
+                 "expected": "Danh sách bài hiện, dòng đầu là \"Đơn hàng của tôi ở Lazada đã bị huỷ nhưng Zalopay chưa hoàn tiền\"",
+                 "status": "pending", "key": "topic"},
+                {"step": "Chọn dòng đầu tiên, bấm Gửi yêu cầu hỗ trợ",
+                 "expected": "Mở form có ô Mô tả và Đính kèm màn hình", "status": "pending", "key": "issue"},
+                {"step": "Nhập mô tả (không chọn hình)", "expected": "Mô tả được nhập",
+                 "status": "pending", "key": "fill"},
+                {"step": "Bấm Gửi thông tin", "expected": "Gửi thông tin thành công: trang cảm ơn \"Yêu cầu hỗ trợ của Quý khách đã được Zalopay tiếp nhận\" kèm mã ticket",
+                 "status": "pending", "key": "submit"},
             ],
+            "automated": "single",
         },
         {
             "id": "TC-02",
@@ -5652,86 +6037,300 @@ REGRESSION_CASES = {
     ],
     "chatbot": [
         {
+            # Chạy thật trên Zalopay web QC (browser_chatbot.py) — verify sống 2026-10-07: pass
+            # cả 5 bước khi chưa đính kèm ảnh (#5792/#5793); thêm 2 ảnh thì bước 5 FAIL vì ảnh không
+            # lưu được (#5795/#5796, images=["null","null"]) — nghi lỗi. Mỗi lần Run tạo 1 ticket QC.
             "id": "TC-01",
-            "summary": "User chọn 1 key có sẵn — verify trả đúng response đã cấu hình",
-            "highlight": "key có sẵn",
-            "pre_condition": "Đã có sẵn ít nhất 1 key/response được publish trên CXM Tool",
+            "summary": "Chatbot: Lịch sử yêu cầu → chọn giao dịch → Submit ticket → Xem chi tiết",
+            "highlight": "Submit ticket",
+            "pre_condition": "Đã đăng nhập Zalo trên Zalopay web QC (socialdev.zalopay.vn/spa/v2/) "
+                              "bằng tài khoản 0388838362 — phiên lưu 7 ngày, hết hạn thì cửa sổ "
+                              "Chromium hiện mã QR để quét bằng app Zalo; tài khoản có ≥1 giao dịch "
+                              "trong lịch sử và còn lượt tạo ticket",
             "test_data": [
-                {"label": "Key", "value": "1 key đã publish sẵn"},
+                {"label": "Tài khoản", "value": "0388838362 (userId 250505000000976), đăng nhập Zalo qua QR"},
+                {"label": "Trang", "value": "https://socialdev.zalopay.vn/spa/v2/ (Zalopay web QC, khung mobile)"},
+                {"label": "Nội dung ticket", "value": "[Auto] CE Agent chatbot regression <ngày giờ chạy> (bỏ qua) — điền vào mọi ô chữ của form"},
+                {"label": "Ảnh đính kèm", "value": "2 ảnh ~/Downloads/bank_test.jpg (CHATBOT_TEST_IMAGE_PATH, mặc định theo OUTAPP_TICKET_TEST_IMAGE_PATH), chọn lần lượt vào ô 'Image (0/4)'"},
             ],
             "test_steps": [
                 {
-                    "step": "Từ chatbot trong app, chọn 1 key có sẵn",
-                    "expected": "Trả đúng response đã cấu hình (đúng loại, đúng nội dung, đúng "
-                                "thứ tự order)",
+                    "step": "Trang chủ → Tài khoản → Hỗ trợ → Trò chuyện ngay",
+                    "expected": "Vào màn chat, bot gửi lời chào, có quick button 'Lịch sử yêu cầu' và "
+                                "'Form Submit Ticket'",
                     "status": "pending",
+                    "key": "open_chat",
+                },
+                {
+                    "step": "Bấm quick button 'Lịch sử yêu cầu'",
+                    "expected": "Bot trả danh sách giao dịch (TRANSACTION_LIST) của user, có nút "
+                                "'Xem tất cả'",
+                    "status": "pending",
+                    "key": "history",
+                },
+                {
+                    "step": "Bấm giao dịch đầu tiên trong danh sách",
+                    "expected": "Hiện thẻ giao dịch đúng số tiền của dòng đã bấm, bot phản hồi các "
+                                "câu hỏi gợi ý cho giao dịch",
+                    "status": "pending",
+                    "key": "transaction",
+                },
+                {
+                    "step": "Bấm 'Form Submit Ticket', điền đầy đủ các ô, chọn 2 ảnh vào ô Image, bấm "
+                            "'Gửi thông tin'",
+                    "expected": "Ô ảnh hiện 'Image (2/4)'; gửi ticket thành công, chat hiện thẻ "
+                                "'#<mã ticket> Xem chi tiết'",
+                    "status": "pending",
+                    "key": "submit",
+                },
+                {
+                    "step": "Bấm 'Xem chi tiết' trên thẻ ticket vừa tạo",
+                    "expected": "Mở trang chi tiết '#<mã> - Form Submit Ticket', trạng thái 'Đã tiếp "
+                                "nhận', nội dung đúng như đã điền, 'Đính kèm ảnh (2/4)' hiển thị "
+                                "được cả 2 ảnh",
+                    "status": "pending",
+                    "key": "detail",
                 },
             ],
+            "automated": "single",
+            "verified": "2026-10-07",
+        },
+        {
+            # Chạy thật trên Zalopay web QC (browser_chatbot.py, run_inapp_flow) — mỗi lần Run tạo 1
+            # ticket QC. Verify sống 2026-10-08 (#5798): gửi thành công, nhưng server không lưu ô
+            # "test multi choices" và cắt giá trị tại "-" — bước cuối FAIL vì ô multi choices (nghi lỗi).
+            "id": "TC-04",
+            "summary": "Chatbot: nhập 'Honda Citi' → Submit in-app → điền form → gửi → Xem chi tiết",
+            "highlight": "Submit in-app",
+            "pre_condition": "Đã đăng nhập Zalo trên Zalopay web QC (socialdev.zalopay.vn/spa/v2/) "
+                              "bằng tài khoản 0388838362 — phiên lưu 7 ngày, hết hạn thì cửa sổ "
+                              "Chromium hiện mã QR để quét bằng app Zalo; tài khoản còn lượt tạo ticket; "
+                              "key chatbot 'Honda Citi' đang có nút 'Submit in-app' (form "
+                              "'Đánh giá nội dung hỗ trợ')",
+            "test_data": [
+                {"label": "Tài khoản", "value": "0388838362 (userId 250505000000976), đăng nhập Zalo qua QR"},
+                {"label": "Key chatbot", "value": "Honda Citi (gõ chậm rồi chọn gợi ý — bấm Enter sẽ đi đường Toro search, không ra key)"},
+                {"label": "Form", "value": "Đánh giá nội dung hỗ trợ (danh-gia-noi-dung-ho-tro-89cb5e)"},
+                {"label": "Dữ liệu điền", "value": "test text = '[Auto] CE Agent Honda Citi submit in app <ngày giờ chạy>'; test dropdown = 'test 2'; test single choice = 'option 1'; test multi choices = 'option 2'; không đính kèm ảnh/tệp"},
+            ],
+            "test_steps": [
+                {
+                    "step": "Trang chủ → Tài khoản → Hỗ trợ → Trò chuyện ngay",
+                    "expected": "Vào màn chat, bot gửi lời chào, có quick button 'Lịch sử yêu cầu' và "
+                                "'Form Submit Ticket'",
+                    "status": "pending",
+                    "key": "open_chat",
+                },
+                {
+                    "step": "Gõ 'Honda Citi' vào ô chat và chọn gợi ý 'Honda Citi'",
+                    "expected": "Bot phản hồi (config/message returnCode=1) và chat hiện nút 'Submit in-app'",
+                    "status": "pending",
+                    "key": "ask_key",
+                },
+                {
+                    "step": "Bấm 'Submit in-app'",
+                    "expected": "Mở form 'Đánh giá nội dung hỗ trợ' với nút 'Gửi thông tin' "
+                                "(can_create=true, redirect-link có hashKey)",
+                    "status": "pending",
+                    "key": "open_form",
+                },
+                {
+                    "step": "Điền test text, chọn test dropdown, single choice, multi choices rồi bấm "
+                            "'Gửi thông tin'",
+                    "expected": "Gửi ticket thành công (return_code=1), chat hiện thẻ "
+                                "'#<mã ticket> Xem chi tiết'",
+                    "status": "pending",
+                    "key": "submit_form",
+                },
+                {
+                    "step": "Bấm 'Xem chi tiết' trên thẻ ticket vừa tạo",
+                    "expected": "Mở '#<mã> - Honda Citi', trạng thái 'Đã tiếp nhận', cả 4 ô đã điền "
+                                "(test text, dropdown, single choice, multi choices) được lưu đúng",
+                    "status": "pending",
+                    "key": "detail",
+                },
+            ],
+            "automated": "single",
+            "verified": "2026-10-08",
         },
         {
             "id": "TC-02",
-            "summary": "AI Assistant Toro trả lời đúng ngữ cảnh cho câu hỏi tự nhiên (semantic search)",
-            "highlight": "semantic search",
-            "pre_condition": "Không cần điều kiện đặc biệt — hỏi 1 câu tự nhiên không khớp key cứng",
+            "summary": "Thực hiện chatbot với nhiều key khác nhau",
+            "highlight": "nhiều key khác nhau",
+            "pre_condition": "Tài khoản Zalo test đã đăng nhập Zalopay web QC (QR, phiên 7 ngày) và phiên CS Tool "
+                              "còn hiệu lực (đọc kịch bản ở menu CE CONFIG TOOL > Chatbot Config). Kịch bản của "
+                              "từng key đọc trực tiếp từ CS Tool lúc chạy, không chép vào code. Cửa sổ 'Đánh giá chất "
+                              "lượng trò chuyện' hiện sau ~30 giây không nhắn tin nên lần chạy dài hơn (~2 phút).",
             "test_data": [
-                {"label": "Câu hỏi", "value": "1 câu hỏi tự nhiên, không khớp key/response có sẵn"},
+                {"label": "Key chat", "value": "Hỗ trợ tài khoản · Vấn đề thường gặp khác · Đặt vé máy bay · "
+                                                                 "Đặt vé tàu hỏa · Đặt vé tham quan"},
+                {"label": "Nguồn kịch bản", "value": "CS Tool > CE CONFIG TOOL > Chatbot Config > Danh sách Key "
+                                                    "(response đang bật: MESSAGE, IMAGE, SUGGESTION, ANSWER_LINK, "
+                                                    "TRANSACTION_LIST)"},
+                {"label": "Đánh giá chất lượng trò chuyện", "value": "5 sao, tick 2 lựa chọn đầu, Gửi đánh giá"},
             ],
             "test_steps": [
                 {
-                    "step": "Khởi tạo conversation với Toro, gửi câu hỏi tự nhiên",
-                    "expected": "AI trả lời đúng ngữ cảnh (qua search-keys-by-query), không chỉ "
-                                "khớp từ khóa chính xác",
+                    "step": "Mở CS Tool > Chatbot Config, lấy kịch bản (các response đang bật) của các key",
+                    "expected": "Mọi key đều có trong Chatbot Config",
                     "status": "pending",
+                    "key": "scenarios",
                 },
                 {
-                    "step": "Rate câu trả lời (like/dislike)",
-                    "expected": "Ghi đúng vào bảng ratings (riêng, không lẫn với rating "
-                                "key/response MESSAGE)",
+                    "step": "Vào chat qua Tài khoản → Hỗ trợ → Trò chuyện ngay",
+                    "expected": "Mở màn chat, bot chào kèm quick button 'Lịch sử yêu cầu', 'Form Submit Ticket'",
                     "status": "pending",
+                    "key": "open_chat",
+                },
+                {
+                    "step": "Chat key 'Hỗ trợ tài khoản'",
+                    "expected": "Bot trả đúng kịch bản (1 MESSAGE); câu trả lời không có mục bấm được",
+                    "status": "pending",
+                    "key": "support_account",
+                },
+                {
+                    "step": "Chat key 'Vấn đề thường gặp khác' rồi bấm 1 giao dịch trong danh sách",
+                    "expected": "Bot trả danh sách giao dịch (TRANSACTION_LIST) đúng kịch bản; bấm giao dịch đầu tiên → hiện chi tiết giao dịch và bot phản hồi tiếp",
+                    "status": "pending",
+                    "key": "other_issues",
+                },
+                {
+                    "step": "Chat key 'Đặt vé máy bay' rồi bấm 1 gợi ý",
+                    "expected": "Bot trả MESSAGE + 6 gợi ý đúng kịch bản (lật sang trang 2 của danh sách gợi ý để thấy đủ); bấm gợi ý đầu tiên → bot trả đúng kịch bản của gợi ý đó",
+                    "status": "pending",
+                    "key": "flight",
+                },
+                {
+                    "step": "Chờ cửa sổ 'Đánh giá chất lượng trò chuyện' (hiện sau ~30s không nhắn), chọn 5 sao, tick 2 lựa chọn đầu, bấm 'Gửi đánh giá'",
+                    "expected": "Gửi đánh giá thành công (customer/surveys/submit return_code 1), cửa sổ đóng và có thể tiếp tục trò chuyện",
+                    "status": "pending",
+                    "key": "rating",
+                },
+                {
+                    "step": "Tiếp tục trò chuyện: chat key 'Đặt vé tàu hỏa'",
+                    "expected": "Bot trả đúng kịch bản (2 MESSAGE)",
+                    "status": "pending",
+                    "key": "train",
+                },
+                {
+                    "step": "Chat key 'Đặt vé tham quan'",
+                    "expected": "Bot trả đúng kịch bản (2 MESSAGE)",
+                    "status": "pending",
+                    "key": "tour",
                 },
             ],
+            "automated": "single",
         },
         {
             "id": "TC-03",
-            "summary": "OCR ảnh giao dịch (Toro Vision) — verify rate limit 3 req/60s/user",
-            "highlight": "rate limit 3 req/60s",
-            "pre_condition": "1 ảnh giao dịch (screenshot) hợp lệ dùng làm input cho extract-trans",
+            "summary": "OCR ảnh giao dịch VietQR",
+            "highlight": "VietQR",
+            "pre_condition": "Tài khoản Zalo test đã đăng nhập Zalopay web QC (QR, phiên 7 ngày) và phiên CS Tool còn "
+                              "hiệu lực (đọc kịch bản key ở CS Tool > Chatbot Config). Ảnh VietQR "
+                              "~/Downloads/testVietQR.jpg (biên lai VCB Digibank 424,000 VND, 09:59 09/06/2026, tài khoản "
+                              "nhận 99ZP26159O45403870).",
             "test_data": [
-                {"label": "Ảnh", "value": "1 screenshot giao dịch hợp lệ"},
-                {"label": "Số request liên tiếp", "value": "4 request trong 60 giây, cùng 1 user"},
+                {"label": "Key chat", "value": "AM - Vietqr (response UPLOAD_MESSAGE: 'Hãy chọn hình ảnh VietQR', nút "
+                                              "'Upload hình ảnh giao dịch nha', type OCR_VIETQR)"},
+                {"label": "Ảnh gửi", "value": "~/Downloads/testVietQR.jpg (CHATBOT_VIETQR_IMAGE_PATH)"},
+                {"label": "Kết quả OCR mong đợi", "value": "Tài khoản nhận 99ZP26159O45403870 · Số tiền 424.000 · loại vietqr"},
             ],
             "test_steps": [
                 {
-                    "step": "Gửi liên tiếp 4 request extract-trans trong vòng 60 giây, cùng 1 user",
-                    "expected": "3 request đầu xử lý bình thường, request thứ 4 bị chặn "
-                                "(429 hoặc tương đương)",
+                    "step": "Vào chat qua Tài khoản → Hỗ trợ → Trò chuyện ngay",
+                    "expected": "Mở màn chat, bot chào kèm quick button 'Lịch sử yêu cầu', 'Form Submit Ticket'",
                     "status": "pending",
+                    "key": "open_chat",
+                },
+                {
+                    "step": "Chat với chatbot key 'AM - Vietqr'",
+                    "expected": "Bot trả đúng kịch bản trong Chatbot Config: tin 'Hãy chọn hình ảnh VietQR' và nút "
+                                "'Upload hình ảnh giao dịch nha'",
+                    "status": "pending",
+                    "key": "ask_key",
+                },
+                {
+                    "step": "Bấm nút 'Upload hình ảnh giao dịch nha', chọn ảnh ~/Downloads/testVietQR.jpg",
+                    "expected": "Gửi ảnh thành công: API extract-trans trả returnCode 1, đọc đúng tài khoản nhận "
+                                "99ZP26159O45403870, số tiền 424,000, loại vietqr",
+                    "status": "pending",
+                    "key": "upload",
+                },
+                {
+                    "step": "Xem phản hồi của bot sau khi gửi ảnh",
+                    "expected": "Chat hiện 'Giao dịch bạn muốn kiểm tra là: Tài khoản nhận: 99ZP26159O45403870, Số tiền: "
+                                "424.000VND' kèm nút 'Xác nhận' và 'Sai thông tin'",
+                    "status": "pending",
+                    "key": "result",
+                },
+                {
+                    "step": "Kiểm tra thông tin OCR: nếu ĐÚNG với ảnh thì bấm 'Xác nhận'; nếu SAI thì bấm 'Sai thông tin'",
+                    "expected": "Đúng → bấm 'Xác nhận': bot trả 'STK người nhận: 99ZP26159O45403870 … Số tiền: 424,000' kèm kết quả tra "
+                                "cứu giao dịch. Sai → bấm 'Sai thông tin': mở khung 'Cập nhật thông tin' (Thông tin giao dịch "
+                                "VietQR, ô 'Tài khoản nhận', nút 'Cập nhật')",
+                    "status": "pending",
+                    "key": "confirm",
                 },
             ],
+            "automated": "single",
         },
     ],
     "livechat": [
         {
             "id": "TC-01",
-            "summary": "Vào hàng đợi đúng thứ tự FIFO, chuyển sang Ongoing đúng user đầu hàng",
-            "highlight": "hàng đợi",
-            "pre_condition": "Có ít nhất 2 user cùng vào hàng đợi Livechat để verify thứ tự FIFO",
+            "summary": "Vào Trung tâm hỗ trợ, chat bot key Honda citi, chọn GO CHAT, vào hàng đợi hoặc gặp nhân viên",
+            "highlight": "GO CHAT",
+            "verified": "2026-10-13",
+            "pre_condition": "1 user Zalopay QC đã đăng nhập Zalo trên Zalopay web (phiên Chatbot); key chatbot Honda citi có nút GO CHAT. "
+                              "Mỗi lần chạy vào hàng đợi Livechat thật trên QC.",
             "test_data": [
-                {"label": "Số user vào hàng đợi", "value": "2 user liên tiếp"},
+                {"label": "Key chatbot", "value": "Honda citi"},
             ],
             "test_steps": [
                 {
-                    "step": "2 user liên tiếp vào hàng đợi Livechat",
-                    "expected": "Thứ tự hàng đợi đúng FIFO theo idx/startReq",
+                    "step": "Vào Trung tâm hỗ trợ (Tài khoản → Hỗ trợ → Trò chuyện ngay)",
+                    "expected": "Mở màn chat, bot chào và có quick button",
                     "status": "pending",
+                    "key": "open_chat",
                 },
                 {
-                    "step": "Agent tiếp nhận — kiểm tra user được chuyển sang Ongoing",
-                    "expected": "User đầu hàng đợi được phân phối đúng, conversation mới liên "
-                                "kết đúng fc_conversation_id từ FreshChat",
+                    "step": "Nhập Key Honda citi, chọn gợi ý",
+                    "expected": "Bot trả lời key Honda citi kèm nút GO CHAT",
                     "status": "pending",
+                    "key": "ask_key",
+                },
+                {
+                    "step": "Chọn GO CHAT",
+                    "expected": "Chat hiện \"Cuộc hội thoại với nhân viên hỗ trợ đã mở\" (chat tiếp với nhân viên) HOẶC user vào hàng đợi (dừng ở đây, không fail)",
+                    "status": "pending",
+                    "key": "go_chat",
+                },
+                {
+                    "step": "Xác nhận trạng thái user. Nếu đang ở hàng chờ: bấm Thoát khỏi hàng chờ → Xác nhận, case PASS và dừng; nếu đã gặp nhân viên: chat tiếp các bước sau",
+                    "expected": "User đang ở hàng chờ (đã thoát khỏi hàng chờ, các bước chat bỏ qua) hoặc đã vào gặp nhân viên hỗ trợ",
+                    "status": "pending",
+                    "key": "queue",
+                },
+                {
+                    "step": "Trong chat với nhân viên, chọn \"Giao dịch gần đây\" → chọn 1 giao dịch bị trừ tiền",
+                    "expected": "Giao dịch được gửi vào hội thoại (API gửi tin returnCode=1)",
+                    "status": "pending",
+                    "key": "pick_txn",
+                },
+                {
+                    "step": "Chat hỏi: Tại sao giao dịch bị trừ tiền, cần hỗ trợ (QE test)",
+                    "expected": "Tin nhắn gửi thành công và hiện trong khung chat",
+                    "status": "pending",
+                    "key": "send_msg",
+                },
+                {
+                    "step": "Sau 10 giây, bấm Kết thúc hội thoại → Xác nhận",
+                    "expected": "Chat hiện \"Cuộc hội thoại với nhân viên hỗ trợ đã đóng\"",
+                    "status": "pending",
+                    "key": "end_chat",
                 },
             ],
+            "automated": "single",
         },
         {
             "id": "TC-02",
@@ -5868,13 +6467,226 @@ def _check_staleness(slug, doc_path, sources_md):
 # trí THẬT của hành động trên CS Tool, không phải theo tên gọi: TC-08 (đánh dấu gian lận) và
 # TC-09 (khoá MMF) thao tác ngay trên card "Thông tin khách hàng"/"Thông tin dịch vụ tài chính",
 # KHÔNG qua menu "Yêu cầu" — nên xếp vào nhóm "Thông tin", không phải "Yêu cầu".
+# ── Thông tin tài khoản > nhóm "Yêu cầu": trang Yêu cầu KYC (CS Tool > Yêu cầu từ người dùng > Yêu cầu
+# định danh > Yêu cầu KYC) — TC-21..TC-30, chỉ ĐỌC (tìm, lọc, xem chi tiết, xuất Excel); không duyệt/từ
+# chối hồ sơ. Automation ở browser_ekyc_request.py (khảo sát sống 2026-10-06, xem docstring module).
+_EKYC_RANGE_NOTE = "khoảng có data trên QC: 1213 hồ sơ"
+
+
+def _ekyc_case(tc_id, summary, steps, test_data, pre_condition=None):
+    return {
+        "id": tc_id, "summary": summary, "highlight": "Yêu cầu KYC",
+        "pre_condition": pre_condition or ("Đăng nhập CS Tool QC bằng tài khoản CS có quyền xem Yêu cầu định "
+                                           "danh. Chỉ đọc: không bấm duyệt/từ chối hồ sơ."),
+        "test_data": test_data,
+        "test_steps": [{"step": s, "expected": e, "status": "pending", "key": k} for k, s, e in steps],
+        "automated": "single",
+    }
+
+
+def _ekyc_range_data(default=None):
+    lo, hi = default or bekycsvc.DEFAULT_RANGE
+    return [{"label": "Từ ngày (Ngày tạo)", "value": lo, "key": "date_from"},
+            {"label": "Đến ngày (Ngày tạo)", "value": hi, "key": "date_to"}]
+
+
+_EKYC_OPEN = "Vào Yêu cầu từ người dùng > Yêu cầu định danh > Yêu cầu KYC"
+EKYC_REGRESSION_CASES = [
+    _ekyc_case("TC-21", "Mở trang Yêu cầu KYC qua menu, kiểm tra bố cục và bộ lọc mặc định", [
+        ("menu", _EKYC_OPEN, "Mở trang 'Quản lý yêu cầu định danh', breadcrumb Yêu cầu từ người dùng / Yêu cầu định danh / Yêu cầu KYC"),
+        ("tables", "Xem phần kết quả", "Có 2 bảng 'Yêu cầu định danh' và 'Cập nhật định danh'"),
+        ("defaults", "Xem bộ lọc mặc định", "Thông tin = Tất cả, Trạng thái = PROCESSING, Ngày tạo kết thúc ở hôm nay"),
+    ], [{"label": "Dữ liệu", "value": "Không cần — chỉ mở trang"}]),
+    _ekyc_case("TC-22", "Danh sách lựa chọn của bộ lọc Thông tin, Trạng thái, Kyc Source", [
+        ("info_types", f"{_EKYC_OPEN} → mở ô Thông tin", "Đủ 4 loại: Tất cả, UserID, Số giấy tờ, Số điện thoại"),
+        ("statuses", "Mở ô Trạng thái", "Đủ 10 giá trị: ALL, MANUAL_APPROVE, MANUAL_REJECT, PROCESSING, POSTPONE_REJECT, AUTO_APPROVE, APPROVED, AUTO_REJECT, REJECTED, AUTO_PROCESSING"),
+        ("kyc_sources", "Mở ô Kyc Source", "Có danh sách nguồn định danh, gồm '0 - Không xác định.'"),
+    ], [{"label": "Dữ liệu", "value": "Không cần — chỉ đọc danh sách lựa chọn"}]),
+    _ekyc_case("TC-23", "Tìm Trạng thái ALL trong khoảng Ngày tạo có data", [
+        ("search", f"{_EKYC_OPEN} → Trạng thái ALL, Ngày tạo = Từ ngày – Đến ngày → Tìm kiếm", "Có kết quả, bảng hiện 10 dòng/trang (hoặc ít hơn nếu tổng < 10)"),
+        ("dates", "Đối chiếu cột Ngày tạo", "Mọi dòng có Ngày tạo nằm trong khoảng đã chọn"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-24", "Lọc theo Trạng thái trả đúng hồ sơ", [
+        ("search", f"{_EKYC_OPEN} → chọn Trạng thái, Ngày tạo = Từ ngày – Đến ngày → Tìm kiếm", "Có kết quả"),
+        ("verify", "Đối chiếu cột Trạng thái định danh", "Mọi dòng đúng trạng thái đã lọc (AUTO_APPROVE hiển thị AUTO_APPROVED)"),
+    ], [{"label": "Trạng thái", "value": "AUTO_APPROVE", "key": "status"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-25", "Lọc theo Kyc Source trả đúng hồ sơ", [
+        ("search", f"{_EKYC_OPEN} → Trạng thái ALL, chọn Kyc Source, Ngày tạo = Từ ngày – Đến ngày → Tìm kiếm", "Có kết quả"),
+        ("verify", "Đối chiếu cột Nguồn yêu cầu", "Mọi dòng đúng nguồn đã lọc"),
+    ], [{"label": "Kyc Source (mã đầu, vd '6 - ')", "value": "6 - ", "key": "kyc_source"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-26", "Tìm theo UserID, Số điện thoại, Số giấy tờ của 1 hồ sơ có thật", [
+        ("userid", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → lấy hồ sơ đầu tiên; chọn Thông tin = UserID, nhập UserID của hồ sơ → Tìm kiếm", "Kết quả có đúng hồ sơ đó"),
+        ("phone", "Chọn Thông tin = Số điện thoại, nhập SĐT của hồ sơ → Tìm kiếm", "Kết quả có đúng hồ sơ đó"),
+        ("identity", "Chọn Thông tin = Số giấy tờ, nhập Số giấy tờ của hồ sơ → Tìm kiếm", "Kết quả có đúng hồ sơ đó"),
+    ], [{"label": "Hồ sơ tra cứu", "value": "Hồ sơ đầu tiên của kết quả Trạng thái ALL trong khoảng ngày (lấy tự động khi chạy)"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-27", "Khoảng Ngày tạo quá 60 ngày bị chặn", [
+        ("blocked", f"{_EKYC_OPEN} → Trạng thái ALL, Ngày tạo dài hơn 60 ngày → Tìm kiếm", "API trả returnCode -109 'Thời gian tìm kiếm không thể vượt quá 60 ngày', không trả dữ liệu"),
+        ("message", "Xem thông báo trên trang", "Thông báo 'Thời gian tìm kiếm không thể vượt quá 60 ngày' hiện cho cả 2 bảng"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data(bekycsvc.OVER_60_RANGE)]),
+    _ekyc_case("TC-28", "Bộ lọc không có hồ sơ nào hiện 'Không tìm thấy dữ liệu phù hợp'", [
+        ("empty", f"{_EKYC_OPEN} → chọn Trạng thái không có hồ sơ trong khoảng ngày → Tìm kiếm", "API trả 0 hồ sơ, bảng hiện 'Không tìm thấy dữ liệu phù hợp'"),
+    ], [{"label": "Trạng thái (0 hồ sơ trong khoảng mặc định)", "value": "POSTPONE_REJECT", "key": "status"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-29", "Xem chi tiết 1 hồ sơ", [
+        ("open", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → Tìm kiếm → bấm Xem ở dòng đầu", "Mở modal 'Chi tiết yêu cầu định danh - <Mã yêu cầu của dòng>'"),
+        ("match", "Đối chiếu modal với dòng đã chọn", "Modal có đúng Họ và tên, Số giấy tờ của dòng đó"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-30", "Xuất EXCEL và Xuất EXCEL (cập nhật)", [
+        ("export", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → Tìm kiếm → bấm Xuất EXCEL", "Tải được file Excel không rỗng, hoặc API exportupgradelevellog trả returnCode 1 (nhận yêu cầu xuất — file gửi bất đồng bộ, cần PO xác nhận nơi nhận)"),
+        ("export_update", "Bấm Xuất EXCEL (cập nhật)", "Tải được file Excel không rỗng, hoặc API exportadjustekyclog trả returnCode 1"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+]
+REGRESSION_CASES["user-query"].extend(EKYC_REGRESSION_CASES)
+
+
+def _ekyc_date_fields(default=None):
+    lo, hi = default or bekycsvc.DEFAULT_RANGE
+    return [{"key": "date_from", "label": "Từ ngày (dd/mm/yyyy)", "default": lambda: lo},
+            {"key": "date_to", "label": "Đến ngày (dd/mm/yyyy)", "default": lambda: hi}]
+
+
+USER_QUERY_TC_OVERRIDE_FIELDS.update({
+    "TC-23": _ekyc_date_fields(),
+    "TC-24": [{"key": "status", "label": "Trạng thái", "default": lambda: "AUTO_APPROVE"}, *_ekyc_date_fields()],
+    "TC-25": [{"key": "kyc_source", "label": "Kyc Source (mã đầu, vd '6 - ')", "default": lambda: "6 - "}, *_ekyc_date_fields()],
+    "TC-26": _ekyc_date_fields(),
+    "TC-27": _ekyc_date_fields(bekycsvc.OVER_60_RANGE),
+    "TC-28": [{"key": "status", "label": "Trạng thái", "default": lambda: "POSTPONE_REJECT"}, *_ekyc_date_fields()],
+    "TC-29": _ekyc_date_fields(),
+    "TC-30": _ekyc_date_fields(),
+})
+
+EKYC_TC_RUNNERS = {
+    "TC-21": lambda v: bekycsvc.tc21_open_page(),
+    "TC-22": lambda v: bekycsvc.tc22_filter_options(),
+    "TC-23": lambda v: bekycsvc.tc23_search_all(v["date_from"], v["date_to"]),
+    "TC-24": lambda v: bekycsvc.tc24_filter_status(v["date_from"], v["date_to"], v["status"]),
+    "TC-25": lambda v: bekycsvc.tc25_filter_kyc_source(v["date_from"], v["date_to"], v["kyc_source"]),
+    "TC-26": lambda v: bekycsvc.tc26_search_by_info(v["date_from"], v["date_to"]),
+    "TC-27": lambda v: bekycsvc.tc27_range_over_60_days(v["date_from"], v["date_to"]),
+    "TC-28": lambda v: bekycsvc.tc28_empty_result(v["date_from"], v["date_to"], v["status"]),
+    "TC-29": lambda v: bekycsvc.tc29_view_detail(v["date_from"], v["date_to"]),
+    "TC-30": lambda v: bekycsvc.tc30_export(v["date_from"], v["date_to"]),
+}
+
+
+async def _run_ekyc_case(tc_id):
+    values = _resolve_override_values("user-query", tc_id)
+    try:
+        result = await EKYC_TC_RUNNERS[tc_id](values)
+    except bekycsvc.BrowserEkycError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    steps = {c["key"]: {"status": c["status"], "actual": c["actual"]} for c in result["checks"]}
+    return {"passed": all(s["status"] == "pass" for s in steps.values()), "steps": steps}
+
+
+# Từ TC Request Queue (2026-10-13): 3 case tra cứu đọc thuần — số dư Ví khớp Sao kê (user-query TC-31) và
+# 2 bộ lọc danh sách Quản lý chứng từ (outapp-ticket TC-17/TC-18). Verify sống 2026-10-13 trên QC.
+WALLET_STATEMENT_USER_ID = "250505000000976"
+OUTAPP_LIST_USER_ID = "250505000000976"
+OUTAPP_LIST_DATE_FROM, OUTAPP_LIST_DATE_TO = "05/10/2026", "12/10/2026"
+OUTAPP_LIST_EXPECTED_TICKETS = ["8281791613818105"]
+OUTAPP_SEARCH_BY_ID_TICKET = "8371790047539257"
+
+USER_QUERY_TC_OVERRIDE_FIELDS["TC-31"] = [
+    {"key": "user_id", "label": "UserId", "default": lambda: WALLET_STATEMENT_USER_ID},
+]
+REGRESSION_CASES["user-query"].append({
+    "id": "TC-31",
+    "summary": "Số dư Ví trên Thông tin tài khoản khớp số dư cuối của Sao kê tài khoản",
+    "highlight": "Sao kê tài khoản",
+    "pre_condition": "User có giao dịch trong 1 tháng gần nhất (khoảng ngày mặc định của Sao kê). Chỉ đọc, không có side effect.",
+    "test_data": [{"label": "UserId", "value": WALLET_STATEMENT_USER_ID, "key": "user_id"}],
+    "test_steps": [
+        {"step": "Tra cứu user theo UserID, bấm vào số dư Ví", "key": "open", "status": "pending",
+         "expected": "Mở tab Sao kê tài khoản của đúng user (account-statement?value=<UserID>)"},
+        {"step": "Sang trang cuối của Sao kê, xem giao dịch có ngày gần nhất", "key": "balance", "status": "pending",
+         "expected": "Số dư của giao dịch cuối bằng đúng Số dư Ví của user"},
+        {"step": "Đối chiếu số dư cuối của Sao kê", "key": "closing", "status": "pending",
+         "expected": "closing_balance của API sao kê và dòng cuối trên bảng đều bằng Số dư Ví"},
+    ],
+    "automated": "single",
+    "verified": "2026-10-13",
+})
+
+OUTAPP_LIST_TC_GROUP = "Danh sách ticket"
+REGRESSION_CASES["outapp-ticket"].extend([
+    {
+        "id": "TC-17",
+        "summary": "Lọc danh sách theo User ID, Ngày tạo, Trạng thái Tất cả",
+        "highlight": "Lọc danh sách",
+        "pre_condition": "User đã có nhiều ticket trong khoảng ngày lọc. Chỉ đọc, không tạo/duyệt ticket.",
+        "test_data": [
+            {"label": "User ID", "value": OUTAPP_LIST_USER_ID},
+            {"label": "Ngày tạo", "value": f"{OUTAPP_LIST_DATE_FROM} – {OUTAPP_LIST_DATE_TO}"},
+            {"label": "Trạng thái", "value": "Tất cả"},
+            {"label": "Ticket phải có trong kết quả", "value": ", ".join(OUTAPP_LIST_EXPECTED_TICKETS)},
+        ],
+        "test_steps": [
+            {"step": "Vào Quản lý chứng từ, nhập User ID, chọn Ngày tạo Từ–Đến, Trạng thái Tất cả, bấm Tìm kiếm",
+             "key": "request", "status": "pending",
+             "expected": "Request pageable-search gửi đúng user_id, begin_date, end_date, status null (Tất cả)"},
+            {"step": "Đối chiếu mọi dòng của kết quả (duyệt hết các trang)", "key": "rows", "status": "pending",
+             "expected": "Mọi dòng có Mã định danh = User ID và Ngày tạo nằm trong khoảng; không có dòng của user/ngày khác"},
+            {"step": "Tìm ticket mong đợi trong kết quả", "key": "tickets", "status": "pending",
+             "expected": f"Có ticket {', '.join(OUTAPP_LIST_EXPECTED_TICKETS)}"},
+        ],
+        "automated": "single",
+        "verified": "2026-10-13",
+    },
+    {
+        "id": "TC-18",
+        "summary": "Tìm theo Ticket Id bỏ qua các điều kiện lọc khác",
+        "highlight": "Ticket Id",
+        "pre_condition": "Ticket đã ở trạng thái Hoàn thành. Chỉ đọc.",
+        "test_data": [
+            {"label": "Ticket Id", "value": OUTAPP_SEARCH_BY_ID_TICKET},
+            {"label": "Điều kiện khác", "value": "Bấm Đặt lại: không khoảng ngày, Trạng thái Tất cả"},
+        ],
+        "test_steps": [
+            {"step": "Bấm Đặt lại, chỉ nhập Ticket Id, bấm Tìm kiếm", "key": "request", "status": "pending",
+             "expected": "Request chỉ có id; begin_date, end_date, status = null"},
+            {"step": "Xem bảng kết quả", "key": "rows", "status": "pending",
+             "expected": "Đúng 1 dòng, Mã ticket = Ticket Id đã nhập"},
+            {"step": "Xem Trạng thái của dòng", "key": "status", "status": "pending", "expected": "Trạng thái \"Hoàn thành\""},
+            {"step": "Xem cột Tác vụ", "key": "action", "status": "pending", "expected": "Hiện nút \"Xem\" (không có \"Xử lý\")"},
+        ],
+        "automated": "single",
+        "verified": "2026-10-13",
+    },
+])
+OUTAPP_LIST_TC_RUNNERS = {
+    "TC-17": lambda: bosvc.filter_tickets_by_user_and_dates(
+        OUTAPP_LIST_USER_ID, OUTAPP_LIST_DATE_FROM, OUTAPP_LIST_DATE_TO, OUTAPP_LIST_EXPECTED_TICKETS),
+    "TC-18": lambda: bosvc.search_ticket_by_id(OUTAPP_SEARCH_BY_ID_TICKET, "Hoàn thành"),
+}
+
+
+def _checks_to_result(result):
+    steps = {c["key"]: {"status": c["status"], "actual": c["actual"]} for c in result["checks"]}
+    return {"passed": all(v["status"] == "pass" for v in steps.values()), "steps": steps}
+
+
+@app.post("/features/outapp-ticket/regression/{tc_id}/run")
+async def outapp_list_regression_run(tc_id: str, user: str = Depends(require_login)):
+    if tc_id not in OUTAPP_LIST_TC_RUNNERS:
+        raise HTTPException(status_code=404, detail=f"{tc_id} không có chế độ Run đơn lẻ")
+
+    async def _impl():
+        try:
+            return _checks_to_result(await OUTAPP_LIST_TC_RUNNERS[tc_id]())
+        except bosvc.BrowserOutAppError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    return await _recorded_run("outapp-ticket", tc_id, user, _impl)
+
+
 USER_QUERY_TC_GROUPS = {
     "TC-01": "Thông tin", "TC-02": "Thông tin", "TC-03": "Thông tin", "TC-04": "Thông tin",
     "TC-05": "Thông tin", "TC-06": "Thông tin", "TC-08": "Thông tin", "TC-09": "Thông tin",
-    "TC-10": "Thông tin", "TC-20": "Thông tin",
+    "TC-10": "Thông tin", "TC-20": "Thông tin", "TC-31": "Thông tin",
     "TC-07": "Yêu cầu", "TC-11": "Yêu cầu", "TC-12": "Yêu cầu", "TC-13": "Yêu cầu",
     "TC-17": "Yêu cầu", "TC-18": "Yêu cầu", "TC-19": "Yêu cầu",
     "TC-14": "Hậu kiểm", "TC-15": "Hậu kiểm", "TC-16": "Hậu kiểm",
+    **{tc["id"]: "Yêu cầu" for tc in EKYC_REGRESSION_CASES},
 }
 USER_QUERY_GROUP_ORDER = ["Thông tin", "Yêu cầu", "Hậu kiểm"]
 # Key ascii-safe cho DOM id/onclick (tên nhóm thật có dấu + khoảng trắng, không dùng trực tiếp
@@ -5894,7 +6706,7 @@ USER_QUERY_HIDDEN_TCS = {"TC-18", "TC-19"}
 # mới (khác với USER_QUERY_TC_GROUPS ở trên, vốn không có sẵn field tương đương để tái dùng).
 OUTAPP_TICKET_GROUP_ORDER = [
     "Xác minh chính chủ", "Reset PIN", "Tái sử dụng số điện thoại", "Mở khóa tài khoản",
-    "Thanh lý số dư", "Đóng tài khoản", "Trust Thẻ",
+    "Thanh lý số dư", "Đóng tài khoản", "Trust Thẻ", "Danh sách ticket",
 ]
 OUTAPP_TICKET_GROUP_KEYS = {
     "Xác minh chính chủ": "xac-minh-chinh-chu",
@@ -5904,6 +6716,7 @@ OUTAPP_TICKET_GROUP_KEYS = {
     "Thanh lý số dư": "thanh-ly-so-du",
     "Đóng tài khoản": "dong-tai-khoan",
     "Trust Thẻ": "trust-the",
+    "Danh sách ticket": "danh-sach-ticket",
 }
 
 
@@ -5932,7 +6745,7 @@ def _with_current_test_data(slug: str, tc: dict, overrides: dict) -> dict:
     return {**tc, "test_data": new_test_data}
 
 
-def _with_real_test_data_values(tc: dict, resolvers: dict) -> dict:
+def _with_real_test_data_values(tc: dict, resolvers: dict, skip_keys=()) -> dict:
     """Returns a NEW tc dict whose test_data entries show the REAL current value (from an
     os.getenv()-backed constant or *_TC_CONFIG literal) instead of symbolic ".env variable name"
     text, for every entry whose "key" matches `resolvers` — never mutates the original
@@ -5946,7 +6759,7 @@ def _with_real_test_data_values(tc: dict, resolvers: dict) -> dict:
             continue
         entry = dict(entry)
         resolver = resolvers.get(entry.get("key"))
-        if resolver is not None:
+        if resolver is not None and entry.get("key") not in skip_keys:
             try:
                 entry["value"] = str(resolver())
             except Exception:
@@ -5955,28 +6768,186 @@ def _with_real_test_data_values(tc: dict, resolvers: dict) -> dict:
     return {**tc, "test_data": new_test_data}
 
 
+# TC cũ của Phong toả (viết tay trong REGRESSION_CASES) → các TC-FB thay thế (cột "Đã có" của
+# file test design). TC cũ chỉ còn hiển thị khi CHƯA mọi TC-FB thay thế vừa có handler vừa đang
+# "Đã duyệt" trong file test design (bỏ duyệt / thiếu file → TC cũ hiện lại, không mất case nào),
+# để không mất automation đang chạy được trong lúc chuyển dần qua 4 đợt.
+FREEZE_LEGACY_REPLACED_BY = {
+    "TC-01": ["TC-FB-001", "TC-FB-028"],
+    "TC-02": ["TC-FB-006"],
+    "TC-03": ["TC-FB-056", "TC-FB-065"],
+    "TC-04": ["TC-FB-037"],
+    "TC-05": ["TC-FB-070", "TC-FB-079"],
+}
+FREEZE_LEGACY_GROUP = "Regression cũ (chờ chuyển sang TC-FB)"
+
+# TC cũ của Thu hồi tiền → các TC-MR thay thế (cột "Đã có" của file test design). TC-02 và TC-17
+# không có trong bảng: case thay thế (TC-MR-006, 051, 056) đang "Chờ dev" nên TC cũ ở lại.
+RECOVERY_LEGACY_REPLACED_BY = {
+    "TC-01": ["TC-MR-001"],
+    "TC-03": ["TC-MR-069"],
+    "TC-04": ["TC-MR-102", "TC-MR-114"],
+    "TC-16": ["TC-MR-005"],
+    "TC-18": ["TC-MR-007"],
+    "TC-19": ["TC-MR-008"],
+    "TC-20": ["TC-MR-009"],
+    "TC-21": ["TC-MR-010", "TC-MR-023", "TC-MR-060"],
+    "TC-22": ["TC-MR-011"],
+    "TC-23": ["TC-MR-012"],
+    "TC-24": ["TC-MR-013"],
+    "TC-25": ["TC-MR-014"],
+}
+RECOVERY_LEGACY_GROUP = "Regression cũ (chờ chuyển sang TC-MR)"
+
+# Feature có tab Automation Test dựng từ file test design: module chứa HANDLERS/run_case, bảng
+# TC cũ → TC mới, tên nhóm hiển thị TC cũ còn lại.
+TEST_DESIGN_REGRESSION = {
+    "freeze-balance": {"module": rfsvc, "legacy": FREEZE_LEGACY_REPLACED_BY,
+                       "legacy_group": FREEZE_LEGACY_GROUP},
+    "money-recovery": {"module": rrsvc, "legacy": RECOVERY_LEGACY_REPLACED_BY,
+                       "legacy_group": RECOVERY_LEGACY_GROUP},
+}
+
+
+def _format_last_run(run):
+    if not run:
+        return None
+    when = datetime.fromisoformat(run["started_at"]).strftime("%d/%m/%Y %H:%M")
+    return f"{when} · {run['status'].upper()} · {run['duration_s']}s"
+
+
+def _test_design_regression_cases(slug):
+    """Case TC-FB/TC-MR của tab Regression, dựng từ các dòng "Đã duyệt" trong file test design
+    (nguồn duy nhất của nội dung case) + kết quả lần chạy gần nhất trong service_regression_runs."""
+    path = _test_design_file(slug)
+    if path is None:
+        return []
+    try:
+        last = runsvc.latest(slug)
+    except Exception:
+        # Lỗi đọc SQLite lịch sử không được làm hỏng cả trang tính năng — case vẫn hiện, chỉ
+        # thiếu "Lần chạy gần nhất".
+        logger.exception("Không đọc được lịch sử chạy regression %s", slug)
+        last = {}
+    cases = []
+    for r in tdsvc.approved_testcases(path):
+        run = last.get(r["id"])
+        cases.append({
+            "id": r["id"],
+            "summary": r["title"],
+            "test_data": [
+                {"label": "Dữ liệu & tiền điều kiện", "value": r["data"]},
+                {"label": "Ưu tiên", "value": r["priority"]},
+            ],
+            "test_steps": [{
+                "step": r["steps"], "expected": r["expected"], "key": "run",
+                "actual": run["summary"] if run else "",
+                "status": run["status"] if run else "pending",
+            }],
+            "automated": "single" if r["id"] in TEST_DESIGN_REGRESSION[slug]["module"].HANDLERS else "pending",
+            "group": " · ".join(x for x in (r["scenario"], r["scenario_name"]) if x),
+            "group_key": re.sub(r"[^a-z0-9]+", "-", r["scenario"].lower()).strip("-"),
+            "last_run": _format_last_run(run),
+            "staleness": None,
+            # Kết quả/lần chạy gần nhất lấy từ SQLite (service_regression_runs) — template không
+            # đè bằng localStorage của riêng trình duyệt này khi tải trang.
+            "history": True,
+        })
+    return cases
+
+
+def _outapp_fresh_user_skip_keys(slug, tc_id):
+    """Case Quản lý chứng từ tự tạo user mới ở ① thì dòng UserId giữ mô tả tĩnh (điều kiện đầu),
+    không bị thay bằng OUTAPP_TICKET_TEST_USER_ID dùng chung; sau mỗi lần chạy JS ghi user thật."""
+    if slug != "outapp-ticket" or not outapp_fixture.enabled():
+        return ()
+    if (OUTAPP_TC_CONFIG.get(tc_id, {}).get("user_profile") or {}).get("shared_user"):
+        return ()
+    return ("user_id",)
+
+
+def _outapp_apply_pool_user(slug, tc):
+    """Case Xác minh chính chủ tái dùng user theo hồ sơ (cờ reuse_user): dòng UserId hiện đúng
+    user đang được dùng (đọc từ pool) kèm điều kiện đầu, thay vì mô tả chung chung."""
+    if slug != "outapp-ticket" or not outapp_fixture.enabled():
+        return tc
+    cfg = OUTAPP_TC_CONFIG.get(tc["id"]) or {}
+    if not cfg.get("reuse_user"):
+        return tc
+    entry = outapp_fixture.peek_user(cfg.get("user_profile"))
+    if not entry:
+        return tc
+    new_data = []
+    for item in tc.get("test_data", []):
+        if isinstance(item, dict) and item.get("key") == "user_id":
+            desc = entry["description"].split(": ", 1)[-1] if ": " in entry["description"] else entry["description"]
+            item = {**item, "value": f"{entry['user_id']} — {desc} (tạo 1 lần, tái dùng ở các lần chạy sau)"}
+        new_data.append(item)
+    return {**tc, "test_data": new_data}
+
+
+def _resolved_flat_cases(slug, cases):
+    resolvers = _TESTDATA_RESOLVERS_BY_SLUG.get(slug)
+    if resolvers:
+        cases = [_outapp_apply_pool_user(slug, _with_real_test_data_values(
+                     tc, resolvers, _outapp_fresh_user_skip_keys(slug, tc["id"]))) for tc in cases]
+    if slug in TC_OVERRIDE_FIELDS_BY_SLUG:
+        # Resolvers run first, overrides second — overrides only ever touch keys that
+        # slug's TC_OVERRIDE_FIELDS_BY_SLUG entry owns (e.g. tpe-transaction's TC-01
+        # "user_id"), so running them after resolvers lets an override win for its own
+        # key without clobbering resolver-only display keys like TC-01's "info_type" or
+        # TC-02's informational "user_id" (see docstring note at _with_current_test_data
+        # call sites above for why the reverse order would silently discard overrides).
+        overrides = tdovsvc.list_overrides(slug)
+        cases = [_with_current_test_data(slug, tc, overrides) for tc in cases]
+    return cases
+
+
+def _split_regression_checklist(md: str):
+    """Tách heading đầu "## Checklist regression — <tên>" của mục "# Regression test" ra làm nhãn
+    khối thu gọn trên tab Automation Test (mặc định đóng — người vận hành thấy phần này rườm rà,
+    2026-10-05); phần còn lại render bên trong khối. Không có heading thì dùng nhãn mặc định."""
+    lines = (md or "").strip().splitlines()
+    if lines and lines[0].startswith("#"):
+        return lines[0].lstrip("#").strip(), "\n".join(lines[1:]).strip()
+    return "Checklist regression", "\n".join(lines).strip()
+
+
 def _grouped_regression_cases(slug: str) -> list:
     cases = REGRESSION_CASES.get(slug, [])
+    if slug in TEST_DESIGN_REGRESSION:
+        cfg = TEST_DESIGN_REGRESSION[slug]
+        try:
+            td_cases = _test_design_regression_cases(slug)
+        except Exception:
+            # File test design hỏng/không đọc được: vẫn mở được trang, hiện TC cũ như trước.
+            logger.exception("Không dựng được case từ file test design %s", slug)
+            td_cases = []
+        # Chỉ case vừa "Đã duyệt" vừa có handler mới thay được TC cũ (= HANDLERS ∩ đã duyệt).
+        handled = {c["id"] for c in td_cases if c["automated"] == "single"}
+        legacy = [tc for tc in cases
+                  if not set(cfg["legacy"].get(tc["id"], [tc["id"]])) <= handled]
+        legacy = [{**tc, "group": cfg["legacy_group"], "group_key": "legacy",
+                   "staleness": _regression_case_staleness(tc)}
+                  for tc in _resolved_flat_cases(slug, legacy)]
+        return td_cases + legacy
+    # "Lần chạy gần nhất" của case kiểu cũ lấy từ lịch sử chạy (ghi bởi _recorded_run).
+    try:
+        last_runs = runsvc.latest(slug)
+    except Exception:
+        logger.exception("Không đọc được lịch sử chạy regression %s", slug)
+        last_runs = {}
     if slug == "user-query":
         cases = [tc for tc in cases if tc["id"] not in USER_QUERY_HIDDEN_TCS]
         tc_groups, group_order, group_keys = USER_QUERY_TC_GROUPS, USER_QUERY_GROUP_ORDER, USER_QUERY_GROUP_KEYS
     elif slug == "outapp-ticket":
         tc_groups = {tc_id: cfg["request_type_label"] for tc_id, cfg in OUTAPP_TC_CONFIG.items()}
+        tc_groups.update({tc_id: OUTAPP_LIST_TC_GROUP for tc_id in OUTAPP_LIST_TC_RUNNERS})
         group_order, group_keys = OUTAPP_TICKET_GROUP_ORDER, OUTAPP_TICKET_GROUP_KEYS
     else:
-        resolvers = _TESTDATA_RESOLVERS_BY_SLUG.get(slug)
-        if resolvers:
-            cases = [_with_real_test_data_values(tc, resolvers) for tc in cases]
-        if slug in TC_OVERRIDE_FIELDS_BY_SLUG:
-            # Resolvers run first, overrides second — overrides only ever touch keys that
-            # slug's TC_OVERRIDE_FIELDS_BY_SLUG entry owns (e.g. tpe-transaction's TC-01
-            # "user_id"), so running them after resolvers lets an override win for its own
-            # key without clobbering resolver-only display keys like TC-01's "info_type" or
-            # TC-02's informational "user_id" (see docstring note at _with_current_test_data
-            # call sites above for why the reverse order would silently discard overrides).
-            overrides = tdovsvc.list_overrides(slug)
-            cases = [_with_current_test_data(slug, tc, overrides) for tc in cases]
-        return [{**tc, "staleness": _regression_case_staleness(tc)} for tc in cases]
+        cases = _resolved_flat_cases(slug, cases)
+        return [{**tc, "staleness": _regression_case_staleness(tc),
+                 "last_run": _format_last_run(last_runs.get(tc["id"]))} for tc in cases]
 
     def _sort_key(indexed_tc):
         original_index, tc = indexed_tc
@@ -5991,11 +6962,13 @@ def _grouped_regression_cases(slug: str) -> list:
         if slug == "user-query":
             tc = _with_current_test_data(slug, tc, overrides)
         elif slug in _TESTDATA_RESOLVERS_BY_SLUG:
-            tc = _with_real_test_data_values(tc, _TESTDATA_RESOLVERS_BY_SLUG[slug])
+            tc = _outapp_apply_pool_user(slug, _with_real_test_data_values(
+                tc, _TESTDATA_RESOLVERS_BY_SLUG[slug], _outapp_fresh_user_skip_keys(slug, tc["id"])))
         group = tc_groups.get(tc["id"])
         result.append({
             **tc, "group": group, "group_key": group_keys.get(group),
             "staleness": _regression_case_staleness(tc),
+            "last_run": _format_last_run(last_runs.get(tc["id"])),
         })
     return result
 
@@ -6075,7 +7048,13 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         if selected_pack_id and test_data_factory else None
     )
     initial_tab = request.query_params.get("tab", "regression")
-    if initial_tab not in {"knowledge", "test", "datatest", "regression"}:
+    if initial_tab not in {"knowledge", "test", "datatest", "testdesign", "regression"}:
+        initial_tab = "regression"
+    # "Update Data" đã gộp vào tab Automation Test (khối "⚙️ Dữ liệu test" thu gọn, 2026-10-05) —
+    # link cũ ?tab=datatest (vd redirect sau khi tạo data pack) mở tab Automation Test với khối đó
+    # mở sẵn.
+    open_test_data = initial_tab == "datatest" or bool(selected_pack_id)
+    if initial_tab == "datatest":
         initial_tab = "regression"
 
     doc_path = feature.get("doc_path")
@@ -6083,9 +7062,16 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
         doc_sections = docsvc.load_curated_doc(doc_path)
         knowledge_html = markdown.markdown(doc_sections.get("Knowledge", ""), extensions=MD_EXTENSIONS)
         test_html = markdown.markdown(doc_sections.get("Test", ""), extensions=MD_EXTENSIONS)
-        regression_html = markdown.markdown(doc_sections.get("Regression test", ""), extensions=MD_EXTENSIONS)
+        regression_checklist_title, regression_md = _split_regression_checklist(
+            doc_sections.get("Regression test", ""))
+        regression_html = markdown.markdown(regression_md, extensions=MD_EXTENSIONS)
         sources_md = doc_sections.get("Nguồn tài liệu", "")
         sources_html = markdown.markdown(sources_md, extensions=MD_EXTENSIONS)
+        test_design_md = docsvc.load_test_design(doc_path)
+        test_design_html = (
+            markdown.markdown(test_design_md, extensions=MD_EXTENSIONS) if test_design_md else None
+        )
+        test_design_stats = _test_design_stats(slug)
         staleness = _check_staleness(slug, doc_path, sources_md)
         # "Tôi hiểu rồi" chỉ ẩn banner cho session hiện tại (request.session, cookie ký riêng
         # từng trình duyệt) — KHÔNG sửa kết quả _check_staleness()/cache dùng chung, nên session
@@ -6095,9 +7081,14 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
             staleness = None
         grouped_regression_cases = _grouped_regression_cases(slug)
         test_data_override_rows = _build_test_data_override_rows(slug)
+        if initial_tab == "testdesign" and not test_design_html:
+            initial_tab = "regression"  # tab Test Design bị ẩn khi feature chưa có test design
         return render(request, "feature_detail.html", section="kb", slug=slug, feature=feature,
                       curated=True, knowledge_html=knowledge_html, test_html=test_html,
-                      regression_html=regression_html, sources_html=sources_html,
+                      regression_html=regression_html,
+                      regression_checklist_title=regression_checklist_title,
+                      sources_html=sources_html,
+                      test_design_html=test_design_html,
                       regression_cases=grouped_regression_cases,
                       regression_groups=_distinct_regression_groups(grouped_regression_cases),
                       test_data_guide=test_data_guide,
@@ -6109,8 +7100,11 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                           request.session.get("user_query_grpc_user_id") if slug == "user-query" else None
                       ),
                       selected_test_data_pack=selected_test_data_pack,
-                      initial_tab=initial_tab,
-                      staleness=staleness)
+                      initial_tab=initial_tab, open_test_data=open_test_data,
+                      staleness=staleness,
+                      test_design_stats=test_design_stats,
+                      regression_bugs=_safe(lambda: rbsvc.bugs_for(slug), f"regression bugs {slug}") or {},
+                      jira_url=jsvc.JIRA_URL, regression_bug_story=REGRESSION_BUG_STORY)
 
     keywords = " ".join(csvc.extract_keywords(feature["query"])) or feature["query"]
     try:
@@ -6134,7 +7128,63 @@ async def feature_detail(request: Request, slug: str, user: str = Depends(requir
                   test_data_packs=test_data_packs,
                   selected_test_data_pack=selected_test_data_pack,
                   tc_override_slugs=set(TC_OVERRIDE_FIELDS_BY_SLUG),
-                  initial_tab=initial_tab)
+                  initial_tab=initial_tab, open_test_data=open_test_data)
+
+
+def _test_design_file(slug):
+    feature = MAIN_FEATURES.get(slug)
+    if not feature or not feature.get("doc_path"):
+        return None
+    path = docsvc.test_design_path(feature["doc_path"])
+    return path if path.exists() else None
+
+
+def _test_design_stats(slug):
+    """Số liệu đầu tab Test Design (service_test_design.design_stats) + số case "Đã duyệt" đã có
+    handler chạy thật cho feature dựng regression từ test design. None nếu chưa có file / lỗi đọc."""
+    path = _test_design_file(slug)
+    if path is None:
+        return None
+    stats = _safe(lambda: tdsvc.design_stats(path), f"test design stats {slug}")
+    if stats is None:
+        return None
+    stats["automated"] = None
+    if slug in TEST_DESIGN_REGRESSION:
+        approved = {c["id"] for c in tdsvc.approved_testcases(path)}
+        stats["automated"] = len(approved & set(TEST_DESIGN_REGRESSION[slug]["module"].HANDLERS))
+    return stats
+
+
+@app.get("/features/{slug}/test-design.json")
+async def test_design_json(request: Request, slug: str, user: str = Depends(require_login)):
+    """Nội dung tab Test Design dạng block (heading/prose/table) + hash phiên bản, cho chế độ
+    chỉnh sửa trực tiếp trên bảng — xem service_test_design.py."""
+    path = _test_design_file(slug)
+    if not path:
+        return JSONResponse({"error": "Tính năng này chưa có file test design."}, status_code=404)
+    return JSONResponse(tdsvc.load(path))
+
+
+@app.post("/features/{slug}/test-design/save")
+async def test_design_save(request: Request, slug: str, user: str = Depends(require_login)):
+    """Lưu nội dung đã sửa ở tab Test Design về file trong repo (file là nguồn chính, Claude Doc
+    chỉ dùng để duyệt). 409 nếu file đã bị sửa ở nơi khác, 400 nếu dữ liệu đổi cấu trúc file."""
+    path = _test_design_file(slug)
+    if not path:
+        return JSONResponse({"error": "Tính năng này chưa có file test design."}, status_code=404)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Dữ liệu gửi lên không phải JSON hợp lệ."}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "Dữ liệu gửi lên không hợp lệ."}, status_code=400)
+    try:
+        new_hash = tdsvc.save(path, body.get("blocks"), body.get("hash"), user)
+    except tdsvc.ConflictError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+    except tdsvc.InvalidEdit as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return JSONResponse({"ok": True, "hash": new_hash})
 
 
 @app.post("/features/{slug}/dismiss-staleness")
@@ -6234,17 +7284,45 @@ async def data_test_page(
     )
 
 
+# Giá trị mặc định điền sẵn trên trang Data Test (yêu cầu người vận hành 2026-10-05): mỗi lần mở
+# trang có sẵn 1 SĐT + 1 số giấy tờ ngẫu nhiên đúng định dạng và PIN 111111 — người dùng sửa nếu
+# muốn, không thì bấm luôn. SĐT dạng 84 + đầu số di động VN + 7 số; số giấy tờ theo cấu trúc CCCD
+# 12 số: mã tỉnh 001–096, 1 số thế kỷ/giới tính (0/1 = sinh 1900s, 2/3 = sinh 2000s), 2 số năm
+# sinh (1960–1999 hoặc 2000–2006 để đủ 18 tuổi), 6 số ngẫu nhiên. Ngẫu nhiên nên có thể (hiếm) trùng
+# SĐT đã có trên QC — RegisterByPhone sẽ báo ALREADY_EXISTS, tải lại trang để lấy số khác.
+DATA_TEST_DEFAULT_PIN = "111111"
+VN_MOBILE_PREFIXES = (
+    "32", "33", "34", "35", "36", "37", "38", "39", "56", "58", "59", "70", "76", "77", "78", "79",
+    "81", "82", "83", "84", "85", "86", "88", "89", "90", "91", "92", "93", "94", "96", "97", "98", "99",
+)
+
+
+def _random_test_phone() -> str:
+    return "84" + random.choice(VN_MOBILE_PREFIXES) + "".join(random.choices("0123456789", k=7))
+
+
+def _random_identity_number() -> str:
+    province = f"{random.randint(1, 96):03d}"
+    century = random.choice("0123")
+    year = random.randint(60, 99) if century in "01" else random.randint(0, 6)
+    return f"{province}{century}{year:02d}" + "".join(random.choices("0123456789", k=6))
+
+
 def _render_data_test_page(request: Request, **extra):
     """Helper dùng chung giữa data_test_page() (GET) và các POST route render lại trang này.
     `grpc_phone_number`/`grpc_identity_number` (cùng `grpc_created_user_id`) lưu theo session để
     form "Link Bank" phía dưới tự điền sẵn từ đúng giá trị đã dùng lúc "Tạo user"/"Set KYC" — luồng
-    làm từ trên xuống dưới không cần gõ lại (yêu cầu người vận hành 2026-08-28)."""
+    làm từ trên xuống dưới không cần gõ lại (yêu cầu người vận hành 2026-08-28). `default_*` là giá
+    trị điền sẵn (sửa được) cho các form tạo user / set KYC — xem _random_test_phone()."""
     return render(
         request, "data_test.html", section="data-test",
         grpc_created_user_id=request.session.get("user_query_grpc_user_id"),
         grpc_phone_number=request.session.get("user_query_grpc_phone_number"),
         grpc_identity_number=request.session.get("user_query_grpc_identity_number"),
         bookkeeping_configured=bool(bkksvc.BOOKKEEPING_HASH_KEY),
+        default_phone=_random_test_phone(),
+        default_identity=_random_identity_number(),
+        default_pin=DATA_TEST_DEFAULT_PIN,
         **extra,
     )
 
@@ -6530,13 +7608,16 @@ async def data_test_confirm_mmf_deposit(request: Request, user: str = Depends(re
         flash(request, "Cần điền Zalopay ID và Số tiền để nạp MMF.", "error")
         return RedirectResponse(url="/data-test", status_code=303)
     try:
+        # Bước ngầm: ConfirmOrderDeposit chỉ nạp được cho user ĐÃ có MMF (chưa có → sub_code 1065
+        # "user not existed"), nên tạo MMF trước. Lỗi/"đã có sẵn" không chặn việc nạp.
+        created, create_note = await asyncio.to_thread(mmfaccsvc.ensure_mmf_account, zalopay_id)
         result = await asyncio.to_thread(
             mmfsvc.confirm_order_deposit, zalopay_id, amount, deposit_flow, payment_method,
         )
         if result["code"] == 0:
             flash(
                 request,
-                f"Đã nạp MMF cho Zalopay ID {zalopay_id}, số tiền {amount}: "
+                f"{'Đã tạo MMF và n' if created else 'N'}ạp MMF cho Zalopay ID {zalopay_id}, số tiền {amount}: "
                 f"{result['message']} (product_code={result['data']['product_code']}, "
                 f"app_trans_id={result['data']['app_trans_id']}).",
             )
@@ -6544,7 +7625,8 @@ async def data_test_confirm_mmf_deposit(request: Request, user: str = Depends(re
             flash(
                 request,
                 f"ConfirmOrderDeposit trả về lỗi business: code={result['code']} "
-                f"sub_code={result['sub_code']} — {result['message']}",
+                f"sub_code={result['sub_code']} — {result['message']}"
+                + ("" if created else f" (bước tạo MMF: {create_note})"),
                 "error",
             )
     except mmfsvc.MmfDepositError as exc:
@@ -6675,6 +7757,33 @@ def _require_test_user_id():
     return test_user_id
 
 
+# ticket_id -> user_id của user MỚI do outapp_fixture tạo ở bước ① — ② Submit chứng từ và ③ Duyệt
+# chỉ nhận ticket_id từ trình duyệt nên tra ngược user từ đây; không có (server restart giữa
+# chừng, ticket tạo tay) thì rơi về OUTAPP_TICKET_TEST_USER_ID dùng chung như trước.
+_OUTAPP_TICKET_USERS_FILE = Path(__file__).resolve().parent / ".data" / "outapp_ticket_users.json"
+
+
+def _outapp_remember_ticket_user(ticket_id, user_id):
+    """Ghi ra file (không chỉ trong bộ nhớ) để ② ③ vẫn tìm đúng user sau khi restart server."""
+    try:
+        data = json.loads(_OUTAPP_TICKET_USERS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data[str(ticket_id)] = str(user_id)
+    _OUTAPP_TICKET_USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _OUTAPP_TICKET_USERS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, _OUTAPP_TICKET_USERS_FILE)
+
+
+def _outapp_user_for(ticket_id):
+    try:
+        found = json.loads(_OUTAPP_TICKET_USERS_FILE.read_text(encoding="utf-8")).get(str(ticket_id))
+    except (OSError, ValueError):
+        found = None
+    return found or _require_test_user_id()
+
+
 def _require_outapp_tc_config(tc_id):
     cfg = OUTAPP_TC_CONFIG.get(tc_id)
     if cfg is None:
@@ -6715,8 +7824,26 @@ def _outapp_create_steps(tc_id, result, lock_note=None):
 
 @app.post("/features/outapp-ticket/regression/{tc_id}/create")
 async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user: str = Depends(require_login)):
+    return await _recorded_run("outapp-ticket", tc_id, user, lambda: _outapp_regression_create_impl(tc_id, mode, user),
+                               step_label="① Tạo ticket:", final=False)
+
+
+async def _outapp_regression_create_impl(tc_id: str, mode: str, user: str):
     cfg = _require_outapp_tc_config(tc_id)
-    test_user_id = _require_test_user_id()
+    fresh_user = None
+    if outapp_fixture.enabled() and not (cfg.get("user_profile") or {}).get("shared_user"):
+        # User MỚI với điều kiện đầu (KYC 3 + NFC + nhiều bank + số dư > 200.000) cho mỗi lần
+        # chạy ① — không dùng account dùng chung. Lỗi chuẩn bị báo rõ bước và user_id đã tạo.
+        try:
+            make_user = outapp_fixture.get_or_create_user if cfg.get("reuse_user") else outapp_fixture.create_user
+            fresh_user = await asyncio.to_thread(
+                functools.partial(make_user, cfg.get("user_profile"), topup=cfg.get("topup_on_reuse", 0))
+                if cfg.get("reuse_user") else functools.partial(make_user, cfg.get("user_profile")))
+        except tfx.FixtureError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        test_user_id = fresh_user["user_id"]
+    else:
+        test_user_id = _require_test_user_id()
     if mode == "api":
         try:
             result = await asyncio.to_thread(
@@ -6725,11 +7852,14 @@ async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user
         except osvc.OutAppTicketError as e:
             raise HTTPException(status_code=400, detail=str(e))
         api_ticket_id = result.get("ticketId") or result.get("id")
+        if fresh_user and api_ticket_id:
+            _outapp_remember_ticket_user(api_ticket_id, test_user_id)
         return {
             "ticket_id": api_ticket_id,
             "hash_link": result.get("hashLink") or result.get("link"),
             "detail_url": f"{bosvc.OUTAPP_TICKET_CS_URL}/{api_ticket_id}" if api_ticket_id else None,
             "status": result.get("status"),
+            "user_id": test_user_id,
         }
     lock_note = None
     if cfg.get("lock_before_create"):
@@ -6752,7 +7882,12 @@ async def outapp_regression_create(tc_id: str, mode: str = Form("browser"), user
         result = await bosvc.create_ticket(test_user_id, request_type=cfg["request_type_label"])
     except bosvc.BrowserOutAppError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if fresh_user and result.get("ticket_id"):
+        _outapp_remember_ticket_user(result["ticket_id"], test_user_id)
+    result["user_id"] = test_user_id
     result["steps"] = _outapp_create_steps(tc_id, result, lock_note=lock_note)
+    if fresh_user:
+        result["fresh_user"] = fresh_user["description"]
     return result
 
 
@@ -6778,7 +7913,70 @@ def _outapp_stage_ok(stage):
 _OUTAPP_SUBMIT_EXPECTED_STAGES = {"TC-01": 2, "TC-02": 2, "TC-03": 1}
 
 
+def _outapp_liquidation_cfg(cfg):
+    """Thông tin màn cuối "Thanh lý số dư" (phương án + ngân hàng + tài khoản) của TC, hoặc None."""
+    if "liquidate_option" not in cfg:
+        return None
+    return {"option": cfg["liquidate_option"], "bank": cfg.get("liquidate_bank"),
+            "full_name": cfg.get("liquidate_full_name"), "account_no": cfg.get("liquidate_account_no"),
+            "name_differs": cfg.get("liquidate_name_differs", False), "phone": cfg.get("liquidate_phone")}
+
+
+def _outapp_ui_expect_checks(tc_id, stages):
+    """Đối chiếu UI màn upload với kỳ vọng theo điều kiện user của TC (OUTAPP_TC_CONFIG[tc]
+    ["ui_expect"]): bank_frames (số khung ảnh bank; 0 = không có section bank), device_field
+    (True/False/None=không kiểm), id_and_selfie (True = có ô 2 mặt giấy tờ + ảnh chân dung).
+    Trả list (tên, mong đợi, thực tế, ok)."""
+    expect = (OUTAPP_TC_CONFIG.get(tc_id) or {}).get("ui_expect")
+    if not expect:
+        return []
+    uis = [(st, st.get("ui") or {}) for st in stages]
+    checks = []
+    if "bank_frames" in expect:
+        want = expect["bank_frames"]
+        bank = next((st for st, ui in uis if ui.get("bank_section")), None)
+        got = bank["slots_found"] if bank else 0
+        checks.append(("Số khung upload ảnh Bank", str(want), str(got), got == want))
+    if expect.get("device_field") is not None:
+        want = expect["device_field"]
+        got = any(ui.get("device_field") for _, ui in uis)
+        checks.append(("Ô Thiết bị từng giao dịch hoặc đăng nhập", "có" if want else "không có",
+                       "có" if got else "không có", got == want))
+    if expect.get("id_and_selfie"):
+        got = any(ui.get("id_section") and ui.get("selfie_section") for _, ui in uis)
+        checks.append(("Ô hình chụp 2 mặt giấy tờ tùy thân và hình chân dung", "có",
+                       "có" if got else "không có", got))
+    return checks
+
+
 def _outapp_submit_steps(tc_id, result):
+    steps = _outapp_submit_steps_core(tc_id, result)
+    liq = result.get("liquidation")
+    if liq:
+        ok = bool(liq.get("success_screen"))
+        key = "submit_final" if "submit_final" in steps else next(iter(steps))
+        steps[key] = {
+            "status": "pass" if steps[key]["status"] == "pass" and ok else "fail",
+            "actual": (f"{steps[key]['actual']} | Thanh lý: {liq.get('option')} → {liq.get('bank')}, "
+                       f"STK {liq.get('account_no')}, chủ TK {liq.get('full_name')} "
+                       + ("→ ✅ Bổ sung thông tin thành công" if ok else "→ ❌ không thấy màn thành công")),
+        }
+    checks = _outapp_ui_expect_checks(tc_id, result.get("stages") or [])
+    if checks:
+        text = " | ".join(
+            f"{'✅' if ok else '❌'} {name}: {got}" + ("" if ok else f" (mong đợi: {want})")
+            for name, want, got, ok in checks)
+        all_ok = all(ok for *_, ok in checks)
+        last = "submit_final" if "submit_final" in steps else next(iter(steps))
+        steps[last] = {
+            "status": "pass" if steps[last]["status"] == "pass" and all_ok else "fail",
+            "actual": f"{steps[last]['actual']} | UI: {text}",
+        }
+        result["ui_checks"] = [{"check": n, "expected": w, "actual": g, "ok": ok} for n, w, g, ok in checks]
+    return steps
+
+
+def _outapp_submit_steps_core(tc_id, result):
     stages = result.get("stages") or []
     final_status = result.get("final_status")
     search_error = result.get("search_error")
@@ -6815,21 +8013,83 @@ def _outapp_submit_steps(tc_id, result):
 @app.post("/features/outapp-ticket/regression/{tc_id}/submit-documents")
 async def outapp_regression_submit_documents(tc_id: str, ticket_id: str = Form(...), mode: str = Form("browser"),
                                               user: str = Depends(require_login)):
+    return await _recorded_run("outapp-ticket", tc_id, user, lambda: _outapp_regression_submit_documents_impl(tc_id, ticket_id, mode, user),
+                               step_label="② Submit chứng từ:", final=False)
+
+
+async def _outapp_regression_submit_documents_impl(tc_id: str, ticket_id: str, mode: str,
+                                              user: str):
     cfg = _require_outapp_tc_config(tc_id)
     if mode == "api":
         raise HTTPException(status_code=400,
                              detail="Chưa hỗ trợ tự động submit chứng từ ở mode Gọi API — chỉ "
                                     "browser mode có tab thật để thao tác upload ảnh.")
-    test_user_id = _require_test_user_id()
+    test_user_id = _outapp_user_for(ticket_id)
     try:
         result = await bosvc.submit_documents(ticket_id, user_id=test_user_id,
                                                bank_source_label=cfg["bank_source_label"],
                                                extra_fields=cfg.get("extra_fields"),
-                                               bank_binding_evidence_choice=cfg.get("bank_binding_evidence_choice", "Có"))
+                                               bank_binding_evidence_choice=cfg.get("bank_binding_evidence_choice", "Có"),
+                                               liquidation=_outapp_liquidation_cfg(cfg))
     except bosvc.BrowserOutAppError as e:
         raise HTTPException(status_code=400, detail=str(e))
     result["steps"] = _outapp_submit_steps(tc_id, result)
     return result
+
+
+def _outapp_reject_steps(result):
+    old, new = result.get("old_ticket") or {}, result.get("new_ticket")
+    verify_ok = bool(result.get("rejected"))
+    verify_actual = (f"Lý do: {result.get('reason')} | Trạng thái ticket cũ {old.get('id')} sau khi từ chối: "
+                     f"{result.get('status')}")
+    if new is None:
+        final_ok, final_actual = False, "Không thấy ticket mới nào ở trạng thái 'Tạo mới' của user sau khi từ chối"
+    else:
+        diffs = result.get("diffs") or []
+        count = result.get("new_ticket_count")
+        final_ok = not diffs and count == 1
+        final_actual = (f"Ticket mới {new.get('id')} trạng thái Tạo mới (hash_link {new.get('hash_link')}); "
+                        + ("thông tin giống ticket cũ " + ", ".join(OUTAPP_REJECT_FIELDS) if not diffs else
+                           "KHÁC ticket cũ: " + "; ".join(f"{d['field']}: {d['old']} → {d['new']}" for d in diffs))
+                        + ("" if count == 1 else f" | có {count} ticket mới (kỳ vọng đúng 1)"))
+    return {"verify": {"status": "pass" if verify_ok else "fail", "actual": verify_actual},
+            "final": {"status": "pass" if final_ok else "fail", "actual": final_actual}}
+
+
+OUTAPP_REJECT_FIELDS = bosvc.REJECT_COMPARE_FIELDS
+
+
+def _outapp_update_link_steps(result):
+    verify_ok = bool(result.get("waiting_customer"))
+    rows = result.get("link_update_rows") or []
+    final_ok = bool(result.get("link_update_created"))
+    up = result.get("update_submit")
+    if up is None:
+        update_step = {"status": "fail", "actual": "Không mở được link cập nhật để nộp ảnh (không đọc được URL từ Lịch sử)"}
+    else:
+        stage_text = "; ".join(
+            f"{st.get('stage')}: {st.get('slots_set')}/{st.get('slots_found')} ảnh"
+            + (" — " + ", ".join(f"{'✅' if u.get('ok') else '❌'} {u.get('label')}" for u in st.get("uploads", []))
+               if st.get("uploads") else " (chỉ điền thông tin)")
+            for st in up.get("stages", [])) or "không có giai đoạn nào"
+        screen = (f"✅ {up.get('success_text')}" if up.get("success_screen")
+                  else "❌ không thấy màn 'Bổ sung thông tin thành công'")
+        want = result.get("expected_update_slots")
+        got = sum(st.get("slots_found") or 0 for st in up.get("stages", []))
+        slots_ok = want is None or got == want
+        slots_text = "" if want is None else f" | Số ảnh cần nộp: {got} ({'✅' if slots_ok else '❌ mong đợi ' + str(want)})"
+        update_step = {"status": "pass" if up.get("submitted_ok") and slots_ok else "fail",
+                       "actual": f"{up.get('url')} | {stage_text}{slots_text} | {screen}"}
+    return {
+        "update": update_step,
+        "verify": {"status": "pass" if verify_ok else "fail",
+                   "actual": f"Trạng thái ticket sau khi bấm 'Chờ khách hàng': {result.get('status')}"},
+        "final": {"status": "pass" if final_ok else "fail",
+                  "actual": (f"Nhóm thông tin đã chọn: {result.get('chosen_group')} | "
+                             f"Lý do đã chọn (ngẫu nhiên): {result.get('chosen_reason') or '(không có lý do)'} | "
+                             + (f"Lịch sử có: {rows[0][:200]}" if rows else
+                                "Lịch sử KHÔNG có dòng 'Link update'"))},
+    }
 
 
 def _outapp_approve_steps(tc_id, result):
@@ -6858,6 +8118,12 @@ def _outapp_approve_steps(tc_id, result):
 @app.post("/features/outapp-ticket/regression/{tc_id}/check-and-approve")
 async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(...), mode: str = Form("browser"),
                                                user: str = Depends(require_login)):
+    return await _recorded_run("outapp-ticket", tc_id, user, lambda: _outapp_regression_check_and_approve_impl(tc_id, ticket_id, mode, user),
+                               step_label="③ Duyệt:", final=True)
+
+
+async def _outapp_regression_check_and_approve_impl(tc_id: str, ticket_id: str, mode: str,
+                                               user: str):
     cfg = _require_outapp_tc_config(tc_id)
     if mode == "api":
         try:
@@ -6882,11 +8148,35 @@ async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(
         passed = final_status == OUTAPP_STATUS_DONE
         return {"passed": passed, "status": final_status, "detail": f"Trạng thái cuối: {final_status}"}
 
-    test_user_id = _require_test_user_id()
+    test_user_id = _outapp_user_for(ticket_id)
+    if cfg.get("final_action") == "wait_customer_update_link":
+        try:
+            result = await bosvc.wait_customer_and_create_update_link(
+                ticket_id, user_id=test_user_id, expected_request_type=cfg["request_type_label"],
+                update_group=cfg.get("update_group"))
+        except bosvc.BrowserOutAppError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        result["expected_update_slots"] = cfg.get("update_slots")
+        result["steps"] = _outapp_update_link_steps(result)
+        up = result.get("update_submit") or {}
+        result["passed"] = bool(result["waiting_customer"] and result["link_update_created"]
+                                and result["steps"]["update"]["status"] == "pass")
+        return result
+    if cfg.get("final_action") == "reject":
+        try:
+            result = await bosvc.reject_ticket(ticket_id, user_id=test_user_id,
+                                               reason=cfg["reject_reason"],
+                                               expected_request_type=cfg["request_type_label"])
+        except bosvc.BrowserOutAppError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        result["steps"] = _outapp_reject_steps(result)
+        result["passed"] = bool(result["rejected"] and result["same_info"] and result["new_ticket_count"] == 1)
+        return result
     try:
         result = await bosvc.approve_ticket(ticket_id, user_id=test_user_id,
                                              expected_request_type=cfg["request_type_label"],
-                                             expected_final_status=cfg["expected_final_status"])
+                                             expected_final_status=cfg["expected_final_status"],
+                                             settle_seconds=cfg.get("approve_settle_seconds", 0))
         approve_error = None
     except bosvc.BrowserOutAppError as e:
         result = None
@@ -6914,6 +8204,16 @@ async def outapp_regression_check_and_approve(tc_id: str, ticket_id: str = Form(
     if unlock_warning:
         result["restore_warning"] = unlock_warning
     result["steps"] = _outapp_approve_steps(tc_id, result)
+    if cfg.get("recovery_approve") and result.get("passed"):
+        try:
+            rec = await bosvc.approve_liquidation_recovery(ticket_id)
+        except bosvc.BrowserOutAppError as e:
+            raise HTTPException(status_code=400, detail=f"Duyệt ticket Thu hồi nối tiếp thất bại: {e}")
+        result["recovery"] = {k: rec[k] for k in ("recovery_id", "approvals", "recovery_status", "final_status")}
+        result["steps"]["approve"] = result["steps"].pop("final")  # "Chờ thanh lý số dư" sau Chấp thuận
+        result["steps"].update({c["key"]: {"status": c["status"], "actual": c["actual"]} for c in rec["checks"]})
+        result["passed"] = all(v["status"] == "pass" for v in result["steps"].values())
+        result["status"] = rec["final_status"] or result.get("status")
     return result
 
 
@@ -6931,11 +8231,29 @@ async def browser_close_now(user: str = Depends(require_login)):
     return {"closed": True}
 
 
+async def _run_test_design_case(slug, tc_id, user):
+    module = TEST_DESIGN_REGRESSION[slug]["module"]
+    path = _test_design_file(slug)
+    approved = {r["id"] for r in tdsvc.approved_testcases(path)} if path else set()
+    if tc_id not in approved or tc_id not in module.HANDLERS:
+        raise HTTPException(status_code=404, detail=f"{tc_id} chưa được duyệt hoặc chưa tự động hoá")
+    result = await module.run_case(tc_id)
+    await asyncio.to_thread(
+        runsvc.record, slug, tc_id, result["started_at"], result["duration_s"],
+        result["status"], result["actual"], user,
+    )
+    return {"checks": result["checks"], "duration_s": result["duration_s"],
+            "steps": {"run": {"status": result["status"], "actual": result["actual"]}}}
+
+
 # ── Freeze Balance (Phong tỏa số dư) — luồng 1 tác nhân (CS tự điền form), chỉ 1 hành động
-# chính nên dùng route "run" chung thay vì tách ①②③ như Out-App Ticket. Dùng chung
-# OUTAPP_TICKET_TEST_USER_ID (test user đã dùng cho Out-App Ticket) theo yêu cầu người vận hành.
+# chính nên dùng route "run" chung thay vì tách ①②③ như Out-App Ticket. TC cũ (TC-01..05) dùng
+# chung OUTAPP_TICKET_TEST_USER_ID (test user đã dùng cho Out-App Ticket) theo yêu cầu người vận
+# hành; case TC-FB-xxx thì KHÔNG — chúng dùng user test do freeze_fixture.py tự tạo mỗi lần chạy.
 @app.post("/features/freeze-balance/regression/{tc_id}/run")
 async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_login)):
+    if tc_id.startswith("TC-FB-"):
+        return await _run_test_design_case("freeze-balance", tc_id, user)
     test_user_id = _require_test_user_id()
 
     if tc_id in FREEZE_BULK_TC_CONFIG:
@@ -7078,8 +8396,12 @@ async def freeze_balance_regression_run(tc_id: str, user: str = Depends(require_
 
 # ── Thu hồi tiền (Money Recovery) — cùng pattern "run" 1 hành động như Freeze Balance. Chỉ tạo
 # yêu cầu (status INIT), KHÔNG tự động hoá phê duyệt đa cấp (cần nhiều role khác nhau).
+# Case TC-MR-xxx (sinh từ file test design) dùng user test do regression_recovery tự tạo, không
+# dùng OUTAPP_TICKET_TEST_USER_ID.
 @app.post("/features/money-recovery/regression/{tc_id}/run")
 async def money_recovery_regression_run(tc_id: str, user: str = Depends(require_login)):
+    if tc_id.startswith("TC-MR-"):
+        return await _run_test_design_case("money-recovery", tc_id, user)
     test_user_id = _require_test_user_id()
 
     if tc_id in MONEY_RECOVERY_BULK_TC_CONFIG:
@@ -7336,8 +8658,63 @@ def _user_query_lookup_steps(tc_id: str, result: dict) -> dict | None:
     return steps
 
 
+# ── Lịch sử chạy cho case kiểu cũ (Thông tin tài khoản, Thông tin giao dịch) ──────────────────
+# Trước 2026-10-06 các route Run này chỉ trả kết quả về trang, không ghi lại → trang Tổng quan hiện
+# "— chưa ghi lịch sử chạy". Giờ mỗi lần Run ghi vào service_regression_runs giống TC-FB/TC-MR.
+def _legacy_run_summary(result):
+    """(status, summary) từ response route Run: "passed" nếu có, không thì mọi step phải pass."""
+    steps = result.get("steps") if isinstance(result, dict) else None
+    steps = steps if isinstance(steps, dict) else {}
+    if isinstance(result, dict) and isinstance(result.get("passed"), bool):
+        ok = result["passed"]
+    else:
+        ok = all(s.get("status") == "pass" for s in steps.values() if isinstance(s, dict))
+    lines = [f"{'✅' if s.get('status') == 'pass' else '❌'} {s.get('actual', '')}".rstrip()
+             for s in steps.values() if isinstance(s, dict)]
+    if not lines and isinstance(result, dict) and result.get("detail"):
+        lines = [f"{'✅' if ok else '❌'} {result['detail']}"]
+    return ("pass" if ok else "fail"), ("\n".join(lines) or ("Chạy xong, không lỗi" if ok else "FAIL"))
+
+
+async def _recorded_run(slug, tc_id, user, run, step_label="", final=True):
+    """Ghi lịch sử 1 lần Run. Luồng nhiều bước (Quản lý chứng từ ①②③): bước giữa (final=False) chỉ
+    ghi khi FAIL — kèm tên bước — để lượt chạy dở dang không hiện PASS; bước cuối luôn ghi."""
+    started, t0 = datetime.now(), time.monotonic()
+    prefix = f"{step_label} " if step_label else ""
+
+    async def save(status, summary):
+        try:
+            await asyncio.to_thread(runsvc.record, slug, tc_id, started.isoformat(timespec="seconds"),
+                                    round(time.monotonic() - t0, 1), status, summary, user)
+        except Exception:
+            logger.exception("Không ghi được lịch sử chạy %s %s", slug, tc_id)
+
+    try:
+        result = await run()
+    except HTTPException as e:
+        if e.status_code == 400:  # lỗi automation/dữ liệu khi chạy thật — 404 (TC không tồn tại) không ghi
+            await save("fail", f"Lỗi: {prefix}{e.detail}")
+        raise
+    status, summary = _legacy_run_summary(result)
+    if final or status == "fail":
+        await save(status, f"{prefix}{summary}")
+    return result
+
+
 @app.post("/features/user-query/regression/{tc_id}/run")
 async def user_query_regression_run(request: Request, tc_id: str, user: str = Depends(require_login)):
+    return await _recorded_run("user-query", tc_id, user, lambda: _user_query_run_impl(request, tc_id, user))
+
+
+async def _user_query_run_impl(request: Request, tc_id: str, user: str):
+    if tc_id in EKYC_TC_RUNNERS:  # trang Yêu cầu KYC — không cần user test cố định
+        return await _run_ekyc_case(tc_id)
+    if tc_id == "TC-31":
+        try:
+            return _checks_to_result(await buqsvc.verify_wallet_balance_vs_statement(
+                _resolve_override_values("user-query", "TC-31")["user_id"]))
+        except buqsvc.BrowserUserQueryError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     test_user_id = _require_test_user_id()
 
     if tc_id == "TC-07":
@@ -7685,7 +9062,51 @@ def _tpe_find_cell(headers, first_row, needle):
     return None
 
 
-def _tpe_lookup_steps(result, include_login):
+# Cột trong bảng kết quả TPE chứa giá trị đã tra cứu, theo từng "Loại thông tin" — tên cột thật
+# đọc từ DOM sống (_debug_tpe.html, docs/features/tpe_transaction.md): tra TransID ra cột "Mã giao
+# dịch", AppTransID ra cột "Mã đơn hàng", Description ra cột "Ghi chú" (so "chứa" vì ghi chú có thể
+# dài hơn chuỗi đã tra). "Phone number" cố ý KHÔNG có ở đây — bảng kết quả không có cột SĐT nào để
+# đối chiếu, xem _tpe_match_check().
+_TPE_MATCH_COLUMN = {
+    "UserID": ("userid", "equals"),
+    "TransID": ("mã giao dịch", "equals"),
+    "AppTransID": ("mã đơn hàng", "equals"),
+    "AppUser": ("app user", "equals"),
+    "Description": ("ghi chú", "contains"),
+    "RefTransID": ("reftransid", "equals"),
+}
+
+
+def _tpe_match_check(result):
+    """So giá trị đã tra cứu với cột tương ứng ở dòng đầu kết quả — trước đây verify_row chỉ kiểm
+    tra "có ít nhất 1 dòng", nên tra ra SAI giao dịch vẫn Pass. Trả về (ok, actual_text)."""
+    if (result.get("total_rows") or 0) <= 0:
+        return False, "Không có dòng kết quả nào để đối chiếu"
+    headers = result.get("headers") or []
+    first_row = result.get("first_row") or []
+    search_value = str(result.get("search_value") or "").strip()
+    rule = _TPE_MATCH_COLUMN.get(result.get("info_type"))
+    if rule is None:
+        trans_id = (_tpe_find_cell(headers, first_row, "mã giao dịch") or "").strip()
+        return bool(trans_id), (
+            f"Bảng kết quả không có cột SĐT để đối chiếu với {search_value!r} — chỉ kiểm tra dòng "
+            f"đầu có Mã giao dịch hợp lệ: {trans_id or '(trống)'}"
+        )
+    column, mode = rule
+    cell = _tpe_find_cell(headers, first_row, column)
+    cell_text = (cell or "").strip()
+    if mode == "contains":
+        ok = bool(search_value) and search_value.casefold() in cell_text.casefold()
+    else:
+        ok = bool(search_value) and cell_text.casefold() == search_value.casefold()
+    if cell is None:
+        return False, f"Không tìm thấy cột '{column}' trong bảng kết quả để đối chiếu"
+    verb = "chứa" if mode == "contains" else "bằng"
+    return ok, (f"Dòng đầu — cột '{column}': {cell_text!r}, kỳ vọng {verb} giá trị đã tra "
+                f"{search_value!r} → {'khớp' if ok else 'KHÔNG khớp'}")
+
+
+def _tpe_lookup_steps(result, include_login, expected_user_id=None):
     steps = {}
     if include_login:
         steps["login"] = {
@@ -7697,15 +9118,25 @@ def _tpe_lookup_steps(result, include_login):
         "status": "pass" if total_rows > 0 else "fail",
         "actual": f"Trả về {total_rows} dòng giao dịch",
     }
-    headers = result.get("headers") or []
-    first_row = result.get("first_row") or []
-    userid_val = _tpe_find_cell(headers, first_row, "userid")
-    status_val = _tpe_find_cell(headers, first_row, "trạng thái")
-    steps["verify_row"] = {
-        "status": "pass" if total_rows > 0 else "fail",
-        "actual": f"Dòng đầu — UserID: {userid_val}, Trạng thái: {status_val}",
-    }
+    ok, actual = _tpe_match_check(result)
+    if expected_user_id is not None:
+        userid_val = (_tpe_find_cell(result.get("headers") or [], result.get("first_row") or [],
+                                     "userid") or "").strip()
+        userid_ok = userid_val == str(expected_user_id).strip()
+        ok = ok and userid_ok
+        actual += (f"; cột userID: {userid_val!r}, kỳ vọng {str(expected_user_id)!r} → "
+                   f"{'khớp' if userid_ok else 'KHÔNG khớp'}")
+    steps["verify_row"] = {"status": "pass" if ok else "fail", "actual": actual}
     return steps
+
+
+def _tpe_single_run_step(result):
+    """TC-03/04/09 chỉ có 1 dòng step "run" — gộp tra cứu + đối chiếu cột vào chung dòng đó. Trước
+    đây 3 TC này không trả "steps", nên UI rơi vào nhánh mặc định đánh Pass cho mọi response."""
+    total_rows = result.get("total_rows") or 0
+    ok, actual = _tpe_match_check(result)
+    return {"run": {"status": "pass" if ok else "fail",
+                    "actual": f"Trả về {total_rows} dòng giao dịch. {actual}"}}
 
 
 def _tpe_reftransid_detail_steps(result):
@@ -7714,6 +9145,17 @@ def _tpe_reftransid_detail_steps(result):
     'TransID' trong modal, đối chiếu với chính RefTransID đã search (search_value) — xác nhận
     2026-09-11 là 2 giá trị này phải khớp nhau."""
     steps = _tpe_lookup_steps(result, include_login=False)
+    # Cột RefTransId của bảng chỉ hiện link "Detail" (không có giá trị — verify sống 2026-10-06),
+    # nên không đối chiếu ở verify_row được: dòng đầu chỉ cần có Mã giao dịch, còn RefTransID được
+    # đối chiếu thật ở bước detail_verify (mở modal Detail) bên dưới.
+    trans_id = (_tpe_find_cell(result.get("headers") or [], result.get("first_row") or [],
+                               "mã giao dịch") or "").strip()
+    row_ok = (result.get("total_rows") or 0) > 0 and bool(trans_id)
+    steps["verify_row"] = {
+        "status": "pass" if row_ok else "fail",
+        "actual": (f"Dòng đầu có Mã giao dịch: {trans_id or '(trống)'} — cột RefTransId chỉ hiện link "
+                   "'Detail', RefTransID được đối chiếu qua modal Detail ở bước dưới"),
+    }
     search_value = result.get("search_value")
     detail_trans_id = result.get("detail_trans_id")
     detail_match = detail_trans_id is not None and str(detail_trans_id) == str(search_value)
@@ -7748,18 +9190,63 @@ def _tpe_pdf_export_steps(result):
 
 
 # ── TPE - Thông tin giao dịch — cùng pattern "run" 1 hành động, hành động ĐỌC thuần như User Query.
+@app.post("/features/submit-ticket/regression/{tc_id}/run")
+async def submit_ticket_regression_run(tc_id: str, user: str = Depends(require_login)):
+    async def _impl():
+        if tc_id != "TC-01":
+            raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+        try:
+            return await bchatsvc.run_submit_ticket_flow()
+        except bchatsvc.BrowserChatbotError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    return await _recorded_run("submit-ticket", tc_id, user, _impl)
+
+
+@app.post("/features/livechat/regression/{tc_id}/run")
+async def livechat_regression_run(tc_id: str, user: str = Depends(require_login)):
+    async def _impl():
+        if tc_id != "TC-01":
+            raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+        try:
+            return await bchatsvc.run_livechat_flow()
+        except bchatsvc.BrowserChatbotError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    return await _recorded_run("livechat", tc_id, user, _impl)
+
+
+@app.post("/features/chatbot/regression/{tc_id}/run")
+async def chatbot_regression_run(tc_id: str, user: str = Depends(require_login)):
+    return await _recorded_run("chatbot", tc_id, user, lambda: _chatbot_run_impl(tc_id))
+
+
+async def _chatbot_run_impl(tc_id: str):
+    runners = {"TC-01": bchatsvc.run_ticket_flow, "TC-04": bchatsvc.run_inapp_flow,
+               "TC-02": bchatsvc.run_keys_flow, "TC-03": bchatsvc.run_vietqr_flow}
+    if tc_id not in runners:
+        raise HTTPException(status_code=404, detail=f"Không có cấu hình automation cho {tc_id}")
+    try:
+        return await runners[tc_id]()
+    except bchatsvc.BrowserChatbotError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.post("/features/tpe-transaction/regression/{tc_id}/run")
 async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require_login)):
+    return await _recorded_run("tpe-transaction", tc_id, user, lambda: _tpe_run_impl(tc_id, user))
+
+
+async def _tpe_run_impl(tc_id: str, user: str):
     if tc_id in TPE_EXPORT_TC_CONFIG:
         export_values = _resolve_override_values("tpe-transaction", tc_id)
         export_user_id = export_values.get("user_id") or _require_test_user_id()
         export_format = TPE_EXPORT_TC_CONFIG[tc_id]
+        export_dates = {k: export_values.get(k, TPE_EXPORT_DATE_RANGE[k]) for k in ("date_from", "date_to")}
         try:
             if export_format == "pdf":
-                result = await btpesvc.search_and_export_pdf(export_user_id)
+                result = await btpesvc.search_and_export_pdf(export_user_id, **export_dates)
                 result["steps"] = _tpe_pdf_export_steps(result)
             else:
-                result = await btpesvc.search_and_export_excel(export_user_id)
+                result = await btpesvc.search_and_export_excel(export_user_id, **export_dates)
                 result["steps"] = _tpe_excel_export_steps(result)
         except btpesvc.BrowserTpeError as e:
             raise HTTPException(status_code=400, detail=str(e))
@@ -7779,8 +9266,11 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
     # not a multi-day range, so 1 field drives both. Other TCs have no "date" override field, so
     # values.get("date", ...) naturally falls through to cfg.get("date_from"/"date_to") (None for
     # every TC except TC-06).
-    date_from = values.get("date", cfg.get("date_from"))
-    date_to = values.get("date", cfg.get("date_to"))
+    if "date" in values:  # TC-06: 1 ngày cụ thể cho cả Từ ngày và Đến ngày
+        date_from = date_to = values["date"]
+    else:
+        date_from = values.get("date_from", cfg.get("date_from"))
+        date_to = values.get("date_to", cfg.get("date_to"))
     try:
         result = await btpesvc.search_transactions(test_user_id, info_type=cfg["info_type"],
                                                      search_value=search_value,
@@ -7791,8 +9281,13 @@ async def tpe_transaction_regression_run(tc_id: str, user: str = Depends(require
 
     if tc_id == "TC-01":
         result["steps"] = _tpe_lookup_steps(result, include_login=True)
-    elif tc_id in ("TC-02", "TC-05"):
+    elif tc_id == "TC-02":
+        # Expected của TC-02: giao dịch tìm theo TransID phải thuộc đúng UserId đối chiếu.
+        result["steps"] = _tpe_lookup_steps(result, include_login=False, expected_user_id=test_user_id)
+    elif tc_id == "TC-05":
         result["steps"] = _tpe_lookup_steps(result, include_login=False)
     elif tc_id == "TC-06":
         result["steps"] = _tpe_reftransid_detail_steps(result)
+    else:
+        result["steps"] = _tpe_single_run_step(result)
     return result

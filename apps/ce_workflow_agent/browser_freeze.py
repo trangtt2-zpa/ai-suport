@@ -108,7 +108,8 @@ async def _ensure_logged_in(page):
             return
         except Exception:
             try:
-                await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
+                if shared_session.on_cs_host(page, CS_ROOT_URL):
+                    await page.goto(CS_ROOT_URL, wait_until="domcontentloaded", timeout=10000)
             except Exception:
                 pass
 
