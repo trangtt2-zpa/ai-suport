@@ -5,7 +5,7 @@ import {
   DEFAULT_CHROME_EXECUTABLE,
   DEFAULT_TESTLINK_URL,
   NAVIGATION_TIMEOUT,
-  BUILD_SUFFIX,
+  buildTitleFor,
   PLAN_PREFIX,
 } from "../shared/config";
 import {
@@ -62,7 +62,7 @@ async function main(): Promise<void> {
 
     const results = [];
     for (const environment of ENVIRONMENTS) {
-      const title = `${issue} ${environment} ${BUILD_SUFFIX[environment]}`;
+      const title = buildTitleFor(issue, environment);
       const status = await createOrReuseBuild(page, baseUrl, planId, title);
       results.push({ title, status });
     }

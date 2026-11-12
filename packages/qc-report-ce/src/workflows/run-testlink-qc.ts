@@ -3,7 +3,7 @@ import { fetchJiraIssue, transitionTestRunReadyForQc } from "../jira/client";
 import {
   ACTION_TIMEOUT,
   NAVIGATION_TIMEOUT,
-  BUILD_SUFFIX,
+  buildTitleFor,
   PLAN_PREFIX,
   READY_FOR_TESTING_QC,
 } from "../shared/config";
@@ -110,8 +110,8 @@ export async function runTestLinkQc(
     );
   }
   const planName = `${PLAN_PREFIX}${issue.sprint}`;
-  const buildTitle = `${ticket} ${environmentConfig.buildCode} ${BUILD_SUFFIX[environmentConfig.buildCode]}`;
-  const qcBuildTitle = `${ticket} QC ${BUILD_SUFFIX.QC}`;
+  const buildTitle = buildTitleFor(ticket, environmentConfig.buildCode);
+  const qcBuildTitle = buildTitleFor(ticket, "QC");
   if (environment === "QC" && suitePath.length === 0) {
     throw new Error(
       'QC needs --suite to place the Jira-derived test case, e.g. --suite="CXM & CSToolv4 > Thu hồi".',
