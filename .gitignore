@@ -10,5 +10,17 @@ note.txt
 questions.text
 apps/ce_workflow_agent/.playwright_outapp_state.json
 apps/ce_workflow_agent/.data/
+reference/k6-flow-studio-master/node_modules/
+reference/k6-flow-studio-master/auth_data/
+reference/k6-flow-studio-master/collections/
+reference/k6-flow-studio-master/regression_suites/
+reference/k6-flow-studio-master/data_sources/
+reference/k6-flow-studio-master/data_tmp/
+reference/k6-flow-studio-master/runs/
 apps/ce_workflow_agent/_debug_*
 .worktrees/
+.playwright_chatbot_state.json
+apps/ce_workflow_agent/.playwright_chatbot_state.json
+.data/
+apps/ce_workflow_agent/.playwright_*.bak-*
+*.bak-*
