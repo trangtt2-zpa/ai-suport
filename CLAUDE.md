@@ -11,6 +11,25 @@ A small monorepo: `apps/` for deployable applications, `packages/` for shared li
 
 The skills that drive Claude Code sessions in this repo (`ce-knowledge-base`, `jira-ce`, `testlink-ce`) live at `~/.claude/skills/<name>/` (user-level, outside this repo) — the `.skill` files in `skills-export/` are packaged zip exports, not the live source. The `testlink-ce` skill hardcodes the invocation path `python3 packages/ce_clients/testlink_api.py ...` — if `packages/ce_clients/` ever moves again, that skill file needs updating too, it won't just work via relative imports. The `ce_workflow_agent` web app's CE Knowledge assistant no longer uses a local KB file — it queries Confluence directly (see below); the `ce-knowledge-base` skill above is a separate, unrelated consumption path.
 
+## Cấu trúc thư mục `apps/ce_workflow_agent/` (từ 2026-11-12)
+
+Code Python chia thành 3 package; **tên file không đổi**, nên mọi tên module nhắc trong tài liệu này
+(`browser_outapp.py`, `service_jira.py`, `regression_core.py`, `llm.py`, ...) nằm ở package tương ứng dưới đây:
+
+| Thư mục | Chứa |
+|---|---|
+| `app.py` (gốc) | FastAPI app + route (entry point, giữ nguyên `app:app`) |
+| `app_paths.py` (gốc) | `APP_DIR`, `REPO_ROOT` — module nào cần đường dẫn đều import từ đây, **không** dùng `Path(__file__)` |
+| `services/` | `service*.py`, `assistant.py`, `llm.py` — gọi TestLink/Jira/Confluence/gRPC/SQLite, LLM |
+| `automation/` | `browser_*.py` (Playwright), `regression_*.py`, `*_fixture.py`, `*_form.py`, `test_fixture.py` (thư viện, không phải test) |
+| `tests/` | toàn bộ `test_*.py` |
+| `templates/`, `static/`, `docs/`, `proto/`, `grpc_stubs/`, `https/` | giữ nguyên chỗ cũ |
+
+Import dùng dạng `from services import service_jira as jsvc` / `from automation import browser_outapp`
+(test vẫn `import app as webapp` rồi patch qua alias). Dữ liệu chạy (`.data/`, `.playwright_*_state.json`,
+`_debug_*`) vẫn nằm ở `apps/ce_workflow_agent/` vì `APP_DIR` trỏ về thư mục chứa `app.py`.
+Lệnh chạy web app, chạy test và CI **không đổi**.
+
 ## Commands
 
 There is no frontend build step or lint config. The web app has a focused `unittest`

@@ -21,46 +21,46 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-import service as svc
-import service_jira as jsvc
-import service_confluence as csvc
-import service_docs as docsvc
-import service_test_design as tdsvc
-import regression_freeze as rfsvc
-import regression_recovery as rrsvc
-import service_regression_runs as runsvc
-import service_regression_bugs as rbsvc
-import browser_chatbot as bchatsvc
-import browser_ekyc_request as bekycsvc
-import service_outapp as osvc
-import browser_outapp as bosvc
-import browser_freeze as bfsvc
-import browser_recovery as brsvc
-import browser_userquery as buqsvc
-import browser_tpe as btpesvc
-import browser_locator_canary as canary
-import browser_shared_session
-import service_quality_time_machine as qtmsvc
-import service_gitlab as gitsvc
-import service_test_data_factory as tdfsvc
-import service_grpc_mmf_deposit as mmfsvc
-import service_mmf_account as mmfaccsvc
-import service_grpc_user_ekyc_nfc as nfcsvc
-import service_grpc_user_life_cycle as ulcsvc
-import service_grpc_user_profile as upsvc
-import service_http_bookkeeping as bkksvc
-import service_grpc_session as sessvc
-import service_http_bank_binding as bankbindsvc
-import outapp_fixture
-import test_fixture as tfx
-import service_notes as notesvc
-import service_tc_requests as tcreqsvc
-import service_test_data_override as tdovsvc
-import service_test_plan as testplansvc
-import service_qc_report as qcreportsvc
-import service_overview as ovsvc
-import assistant
-import llm
+from services import service as svc
+from services import service_jira as jsvc
+from services import service_confluence as csvc
+from services import service_docs as docsvc
+from services import service_test_design as tdsvc
+from automation import regression_freeze as rfsvc
+from automation import regression_recovery as rrsvc
+from services import service_regression_runs as runsvc
+from services import service_regression_bugs as rbsvc
+from automation import browser_chatbot as bchatsvc
+from automation import browser_ekyc_request as bekycsvc
+from services import service_outapp as osvc
+from automation import browser_outapp as bosvc
+from automation import browser_freeze as bfsvc
+from automation import browser_recovery as brsvc
+from automation import browser_userquery as buqsvc
+from automation import browser_tpe as btpesvc
+from automation import browser_locator_canary as canary
+from automation import browser_shared_session
+from services import service_quality_time_machine as qtmsvc
+from services import service_gitlab as gitsvc
+from services import service_test_data_factory as tdfsvc
+from services import service_grpc_mmf_deposit as mmfsvc
+from services import service_mmf_account as mmfaccsvc
+from services import service_grpc_user_ekyc_nfc as nfcsvc
+from services import service_grpc_user_life_cycle as ulcsvc
+from services import service_grpc_user_profile as upsvc
+from services import service_http_bookkeeping as bkksvc
+from services import service_grpc_session as sessvc
+from services import service_http_bank_binding as bankbindsvc
+from automation import outapp_fixture
+from automation import test_fixture as tfx
+from services import service_notes as notesvc
+from services import service_tc_requests as tcreqsvc
+from services import service_test_data_override as tdovsvc
+from services import service_test_plan as testplansvc
+from services import service_qc_report as qcreportsvc
+from services import service_overview as ovsvc
+from services import assistant
+from services import llm
 
 logger = logging.getLogger("app")
 BASE_DIR = Path(__file__).resolve().parent

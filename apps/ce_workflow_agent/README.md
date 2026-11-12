@@ -13,20 +13,20 @@ Luồng chất lượng được khuyến nghị:
 | File/thư mục | Trách nhiệm |
 |---|---|
 | `app.py` | FastAPI app, login/session, route và cấu hình Main Features/regression cases |
-| `assistant.py` | Tìm context CE trực tiếp từ Confluence |
-| `llm.py` | Gọi `claude -p` cho CE Knowledge, Test Design và release pre-mortem |
-| `service.py` | Service TestLink XML-RPC |
-| `service_jira.py` | Jira REST adapter |
-| `service_confluence.py` | Confluence search/page adapter, có cache TTL |
-| `service_test_plan.py` | Thu thập scope, chuẩn hóa JSON, preview và dựng Confluence Test Plan draft |
-| `service_quality_time_machine.py` | Evidence collection, risk report, versioning, sync và learning |
-| `service_gitlab.py` | Đọc và chuẩn hóa GitLab MR metadata/changed files/diff |
-| `service_docs.py` | Parse tài liệu Markdown của Main Features |
-| `service_outapp.py` | Direct API support cho Out-App Ticket |
-| `browser_*.py` | Browser automation thật cho các luồng CSTool |
+| `services/assistant.py` | Tìm context CE trực tiếp từ Confluence |
+| `services/llm.py` | Gọi `claude -p` cho CE Knowledge, Test Design và release pre-mortem |
+| `services/service.py` | Service TestLink XML-RPC |
+| `services/service_jira.py` | Jira REST adapter |
+| `services/service_confluence.py` | Confluence search/page adapter, có cache TTL |
+| `services/service_test_plan.py` | Thu thập scope, chuẩn hóa JSON, preview và dựng Confluence Test Plan draft |
+| `services/service_quality_time_machine.py` | Evidence collection, risk report, versioning, sync và learning |
+| `services/service_gitlab.py` | Đọc và chuẩn hóa GitLab MR metadata/changed files/diff |
+| `services/service_docs.py` | Parse tài liệu Markdown của Main Features |
+| `services/service_outapp.py` | Direct API support cho Out-App Ticket |
+| `automation/browser_*.py` | Browser automation thật cho các luồng CSTool |
 | `docs/features/` | Knowledge/Test/Nguồn tài liệu của từng Main Feature |
 | `templates/`, `static/` | Jinja2 UI, loading bot, CSS và favicon |
-| `test_*.py` | Unit/contract test cho QTM và loading UI |
+| `tests/test_*.py` | Unit/contract test cho QTM và loading UI |
 
 CE Knowledge trên web không dùng KB local. App truy vấn trực tiếp Confluence để tránh nội dung
 local và nguồn thật bị lệch. Skill export `ce-knowledge-base` ở repository root vẫn giữ KB local
