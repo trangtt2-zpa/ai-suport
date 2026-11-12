@@ -1,4 +1,0 @@
-interface:
-  display_name: "Quality Time Machine"
-  short_description: "Predict release risks from historical failures"
-  default_prompt: "Use $quality-time-machine to run a release pre-mortem and propose evidence-backed regression tests."
