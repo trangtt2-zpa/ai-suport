@@ -130,11 +130,17 @@ async def _open_wallet_internal(ctx):
     await rf.select_text(ctx.page, "type", type_name(INTERNAL))
 
 
+def _same_text(actual, expected):
+    norm = lambda t: "".join((t or "").lower().split())
+    return norm(actual) == norm(expected)
+
+
 def _check_no_create_call(ctx, result):
     calls = rf.create_calls(result)
     ctx.check("Không gửi requests:create", "0 lần gọi", f"{len(calls)} lần gọi", ok=not calls)
 
 
+USER_FROM_POSITIVE_INT_MSG = "User ID cần thu hồi phải là số nguyên dương"
 USER_FROM_REQUIRED_MSG = "User ID cần thu hồi không được để trống"
 ERROR_DESC_WITH_TRANS = "Zalopay xử lý giao dịch lỗi từ giao dịch"
 
@@ -682,12 +688,18 @@ async def tc_024(ctx):
 
 @handler("TC-MR-025")
 async def tc_025(ctx):
+    """Nhập chữ vào User ID cần thu hồi → báo cần là số nguyên dương (mong đợi do người vận hành
+    chốt 2026-11-13); so khớp không phân biệt hoa/thường và khoảng trắng ("Userid" = "User ID")."""
     page = ctx.page
     await _open_wallet_internal(ctx)
     await rf.fill(page, "userFrom", "abc")
+    on_blur = await rf.field_error(page, "userFrom")
+    result = await rf.submit(page)
     err = await rf.field_error(page, "userFrom")
-    ctx.check("Báo UserID sai định dạng khi rời ô (BUG-MR-16)", "có thông báo", err or "(không có)", ok=bool(err))
-    _check_no_create_call(ctx, await rf.submit(page))
+    ctx.check("Báo UserID phải là số nguyên dương", USER_FROM_POSITIVE_INT_MSG,
+              f"{err or '(không có)'} (khi rời ô: {on_blur or 'không báo'})",
+              ok=_same_text(err, USER_FROM_POSITIVE_INT_MSG))
+    _check_no_create_call(ctx, result)
     await rf.close_form(page)
 
 
