@@ -1,0 +1,23 @@
+{# Trước mỗi lần bấm ▶ Run, báo server cửa sổ web app đang ở đâu để đặt cửa sổ robot vào góc phải của nó. #}
+<script>
+  (() => {
+    const origFetch = window.fetch;
+    function sendGeometry() {
+      return origFetch.call(window, '/robot-window', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight }),
+      }).catch(() => {});
+    }
+    window.fetch = function (input, init) {
+      const args = arguments;
+      try {
+        const url = typeof input === 'string' ? input : input.url;
+        const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+        if (method === 'POST' && /\/regression\//.test(url) && !/report-bug/.test(url)) {
+          return sendGeometry().then(() => origFetch.apply(window, args));
+        }
+      } catch (_) {}
+      return origFetch.apply(window, args);
+    };
+  })();
+</script>

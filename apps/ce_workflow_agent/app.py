@@ -170,6 +170,7 @@ from routers.tools import (
     locator_canary_run,
 )
 from routers.features import router as features_router
+from routers.robot_window import router as robot_window_router
 from routers.data_test import router as data_test_router
 from routers.overview import router as overview_router
 from routers.qc_report import router as qc_report_router
@@ -411,6 +412,7 @@ async def auth_exception_handler(request: Request, exc: NotAuthenticated):
 
 
 app.include_router(features_router)
+app.include_router(robot_window_router)
 app.include_router(features_outapp_router)
 app.include_router(features_freeze_router)
 app.include_router(features_recovery_router)

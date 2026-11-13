@@ -47,6 +47,7 @@ Lệnh chạy web app, chạy test và CI **không đổi**.
   (không phải lỗi code). Chạy tay: `packages/ce_clients/smoke_canary.sh`; có plist launchd `vn.zalopay.ce-agent-smoke` (T2–T6 09:00, **chưa cài**).
 - **Sao lưu `.data/`** (`packages/ce_clients/backup_data.sh`): chép sqlite an toàn ra `~/Documents/ai-suport-backups/`, giữ 14 bản, bỏ qua file
   phiên đăng nhập. plist `vn.zalopay.ce-agent-backup` (hằng ngày 12:30, **chưa cài**). Khôi phục: tắt web app rồi chép lại vào `.data/`.
+- **Cửa sổ robot theo cửa sổ web app** (`automation/robot_window.py`, `routers/robot_window.py`, `templates/_robot_window.html`): trước mỗi POST `.../regression/...` trang gửi `screenX/Y, outerWidth/Height` tới `POST /robot-window`; server dùng CDP `Browser.setWindowBounds` thu nhỏ (mặc định 760x520) và đặt cửa sổ Chromium thật vào góc phải-dưới cửa sổ web app (đặt lại cả khi cửa sổ đã mở). `BROWSER_WINDOW=max` tắt; `=corner` đặt theo màn hình. Đã verify Chromium thật: vào đúng vị trí, sidebar CS Tool không thu gọn.
 - **Lint**: `ruff check .` (cấu hình `ruff.toml`, chỉ lỗi thật: tên chưa định nghĩa, import thừa, cú pháp); chạy trong CI trước unittest.
 - **Skill**: bản sao lưu ở `skills-export/` (xem README trong đó); nguồn thật vẫn là `~/.claude/skills/`.
 

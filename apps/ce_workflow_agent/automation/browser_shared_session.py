@@ -24,6 +24,8 @@ from app_paths import APP_DIR
 
 from playwright.async_api import async_playwright
 
+from automation import robot_window
+
 STATE_PATH = APP_DIR / ".playwright_outapp_state.json"
 # Tự đóng browser nếu KHÔNG module nào có action mới trong 1 khoảng thời gian — tránh treo cửa
 # sổ/tốn RAM khi người vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state
@@ -67,11 +69,11 @@ def _screen_size():
 
 
 def _window_args():
-    """Đối số cửa sổ Chromium. Mặc định (BROWSER_WINDOW=max) phóng to toàn màn hình như trước.
+    """Đối số cửa sổ Chromium. Mặc định phóng to; robot_window sau đó đặt vào góc cửa sổ webapp khi biết toạ độ (BROWSER_WINDOW=webapp, mặc định; =max luôn toàn màn hình).
     BROWSER_WINDOW=corner: thu nhỏ (BROWSER_WINDOW_SIZE=WxH, mặc định 760x560) đặt ở góc PHẢI
     trên của màn hình để vừa xem webapp vừa theo dõi robot chạy; BROWSER_WINDOW_POS=X,Y ghi đè
     vị trí. Không biết được vị trí cửa sổ trình duyệt của webapp nên lấy góc phải màn hình."""
-    if os.getenv("BROWSER_WINDOW", "max").strip().lower() != "corner":
+    if os.getenv("BROWSER_WINDOW", "webapp").strip().lower() != "corner":
         return ["--start-maximized"]
     try:
         w, h = (int(v) for v in os.getenv("BROWSER_WINDOW_SIZE", "760x560").lower().split("x"))
@@ -154,11 +156,13 @@ class _SharedBrowser:
             page = self.pages.get(name)
             try:
                 if page is not None and not page.is_closed():
+                    await robot_window.apply(page)
                     return page
             except Exception:
                 pass
             page = await self.context.new_page()
             self.pages[name] = page
+            await robot_window.apply(page)
             return page
 
     async def get_isolated_page(self, name, state_path, **context_kwargs):
@@ -170,6 +174,7 @@ class _SharedBrowser:
             page = self.isolated_pages.get(name)
             try:
                 if page is not None and not page.is_closed():
+                    await robot_window.apply(page)
                     return page
             except Exception:
                 pass
@@ -183,6 +188,7 @@ class _SharedBrowser:
             await context.tracing.start(screenshots=True, snapshots=True, sources=True)
             page = await context.new_page()
             self.isolated_pages[name] = page
+            await robot_window.apply(page)
             return page
 
     async def new_untitled_page(self):
@@ -190,7 +196,14 @@ class _SharedBrowser:
         create_ticket() mở song song với tab CS Tool chính) — vẫn trong browser dùng chung."""
         await self._ensure_ready()
         async with self._lock:
-            return await self.context.new_page()
+            page = await self.context.new_page()
+            await robot_window.apply(page)
+            return page
+
+    async def reapply_window(self):
+        """Web app vừa gửi vị trí cửa sổ mới — đặt lại mọi cửa sổ robot đang mở."""
+        pages = list(self.pages.values()) + list(self.isolated_pages.values())
+        await robot_window.apply_all(pages)
 
     async def save_state(self):
         if self.context:
