@@ -135,6 +135,7 @@ def _check_no_create_call(ctx, result):
     ctx.check("Không gửi requests:create", "0 lần gọi", f"{len(calls)} lần gọi", ok=not calls)
 
 
+USER_FROM_REQUIRED_MSG = "User ID cần thu hồi không được để trống"
 ERROR_DESC_WITH_TRANS = "Zalopay xử lý giao dịch lỗi từ giao dịch"
 
 
@@ -267,15 +268,17 @@ async def tc_017(ctx):
 
 @handler("TC-MR-019")
 async def tc_019(ctx):
+    """Chọn Ví + loại nội bộ, KHÔNG nhập User ID, bấm Tạo mới → dưới ô User ID cần thu hồi hiện
+    "User ID cần thu hồi không được để trống" và không gửi requests:create (mong đợi do người vận
+    hành chốt 2026-11-13; trước đó case xoá chữ rồi Tab ra và chờ "Please enter ...")."""
     page = ctx.page
     await _open_wallet_internal(ctx)
-    await rf.type_into(page, "userFrom", "1")
-    await rf.type_into(page, "userFrom", "")
-    await rf.blur(page)
+    result = await rf.submit(page)
     err = await rf.field_error(page, "userFrom")
-    ctx.check("Có thông báo bắt buộc dưới User ID cần thu hồi", "có thông báo", err or "(không có)", ok=bool(err))
-    ctx.check("Thông báo bằng tiếng Việt như các message khác (BUG-MR-16)", "tiếng Việt, không \"Please enter\"",
-              err or "(không có)", ok=bool(err) and not err.startswith("Please enter"))
+    ctx.check("Thông báo dưới User ID cần thu hồi", USER_FROM_REQUIRED_MSG, err or "(không có)",
+              ok=(err or "").strip() == USER_FROM_REQUIRED_MSG)
+    _check_no_create_call(ctx, result)
+    ctx.check("Modal vẫn mở", "mở", "mở" if result["modal_open"] else "đóng")
     await rf.close_form(page)
 
 
