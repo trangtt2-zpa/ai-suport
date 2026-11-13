@@ -24,6 +24,8 @@ from app_paths import APP_DIR
 
 from playwright.async_api import async_playwright
 
+from automation.live_view import live_view
+
 STATE_PATH = APP_DIR / ".playwright_outapp_state.json"
 # Tự đóng browser nếu KHÔNG module nào có action mới trong 1 khoảng thời gian — tránh treo cửa
 # sổ/tốn RAM khi người vận hành quên đóng sau khi test xong. Login vẫn giữ được nhờ storage_state
@@ -154,11 +156,13 @@ class _SharedBrowser:
             page = self.pages.get(name)
             try:
                 if page is not None and not page.is_closed():
+                    await live_view.watch(page)
                     return page
             except Exception:
                 pass
             page = await self.context.new_page()
             self.pages[name] = page
+            await live_view.watch(page)
             return page
 
     async def get_isolated_page(self, name, state_path, **context_kwargs):
@@ -170,6 +174,7 @@ class _SharedBrowser:
             page = self.isolated_pages.get(name)
             try:
                 if page is not None and not page.is_closed():
+                    await live_view.watch(page)
                     return page
             except Exception:
                 pass
@@ -183,6 +188,7 @@ class _SharedBrowser:
             await context.tracing.start(screenshots=True, snapshots=True, sources=True)
             page = await context.new_page()
             self.isolated_pages[name] = page
+            await live_view.watch(page)
             return page
 
     async def new_untitled_page(self):
@@ -190,7 +196,9 @@ class _SharedBrowser:
         create_ticket() mở song song với tab CS Tool chính) — vẫn trong browser dùng chung."""
         await self._ensure_ready()
         async with self._lock:
-            return await self.context.new_page()
+            page = await self.context.new_page()
+            await live_view.watch(page)
+            return page
 
     async def save_state(self):
         if self.context:
@@ -220,6 +228,7 @@ class _SharedBrowser:
 
     async def _do_close(self):
         async with self._lock:
+            live_view.page = live_view.cdp = None  # tab sắp đóng cùng browser
             # tracing.stop() lỗi (context đã bị đóng do user tự tắt cửa sổ trước khi idle timer
             # chạy, hoặc tracing.start() ở _ensure_ready() lỡ không chạy được nhưng self.context
             # vẫn được gán) KHÔNG được phép chặn browser.close()/playwright.stop() phía dưới —

@@ -47,6 +47,7 @@ Lệnh chạy web app, chạy test và CI **không đổi**.
   (không phải lỗi code). Chạy tay: `packages/ce_clients/smoke_canary.sh`; có plist launchd `vn.zalopay.ce-agent-smoke` (T2–T6 09:00, **chưa cài**).
 - **Sao lưu `.data/`** (`packages/ce_clients/backup_data.sh`): chép sqlite an toàn ra `~/Documents/ai-suport-backups/`, giữ 14 bản, bỏ qua file
   phiên đăng nhập. plist `vn.zalopay.ce-agent-backup` (hằng ngày 12:30, **chưa cài**). Khôi phục: tắt web app rồi chép lại vào `.data/`.
+- **Xem robot trong web app** (`automation/live_view.py`, `routers/live_view.py`, `templates/_live_view.html`): bấm ▶ Run (mọi POST `.../regression/...`) tự mở lớp phủ toàn màn hình phát hình tab robot đang hoạt động (CDP screencast → SSE `/live-view/stream`); có nút Thu nhỏ/Đóng và nút "📺 Robot" mở lại thủ công. Cửa sổ Chromium thật vẫn mở song song; chỉ để xem, lỗi stream không ảnh hưởng lần chạy. `BROWSER_WINDOW=corner` thu nhỏ cửa sổ thật ở góc màn hình.
 - **Lint**: `ruff check .` (cấu hình `ruff.toml`, chỉ lỗi thật: tên chưa định nghĩa, import thừa, cú pháp); chạy trong CI trước unittest.
 - **Skill**: bản sao lưu ở `skills-export/` (xem README trong đó); nguồn thật vẫn là `~/.claude/skills/`.
 
