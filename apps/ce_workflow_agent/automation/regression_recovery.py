@@ -757,10 +757,19 @@ async def tc_053(ctx):
             "Chuẩn bị dữ liệu thất bại: không có TransID thu hồi được của user test (response nạp "
             "tiền không có TransID) — cần TransID thật chưa thu hồi theo câu hỏi Q8 của test design")
     before = await rf.ticket_count(page, user_id)
-    await _open_wallet_internal(ctx)
+    # Phải chọn loại 2 "Xử lý giao dịch lỗi do người dùng chuyển nhầm tiền" (người vận hành chốt
+    # 2026-11-13): loại này lấy User ID cần thu hồi + Số tiền từ giao dịch của TransID (cả hai bị
+    # khoá cho tới khi tra được TransID), nên không điền User ID tay như loại nội bộ.
+    await rf.open_create_form(page)
+    await rf.select_text(page, "source", WALLET)
+    await rf.select_text(page, "type", type_name(2))
     await rf.fill_trans_id(page, trans_id)
     await rf.select_text(page, "department", "CS")
-    await rf.fill_user(page, user_id)  # tra TransID thật có thể xoá User ID cần thu hồi (browser_recovery)
+    if await rf.is_locked(page, "amount"):
+        raise tfix.FixtureError(
+            "Chuẩn bị dữ liệu thất bại: loại 2 vẫn khoá Số tiền sau khi tra TransID "
+            f"{trans_id} (TransID không phải giao dịch chuyển tiền thu hồi được, Q8) nên không sửa "
+            "được thành 11000 — cần TransID chuyển tiền P2P thật hoặc cập nhật bước 2 của case")
     await rf.fill(page, "amount", 11000)
     await rf.upload_attachment(page, await _attachment())
     result = await rf.submit(page)
