@@ -120,7 +120,7 @@ REQUIRED = ["Người tạo yêu cầu", "Ngày yêu cầu", "Nguồn tiền c�
 # Chuỗi kỳ vọng phải viết trong code — test LiteralsInTestDesignTest kiểm chúng có trong file.
 LITERALS = [SHARED_USER_LABEL, RECEIVER_LABEL, NONRECOVERABLE_TRANS, ISSUE_BY_CS, USER_REQUIRED_MSG,
             TRANS_NOT_INT_MSG, TRANS_NOT_FOUND_MSG, FORM_TITLE, "Chọn nguồn tiền cần thu hồi",
-            "Chọn loại yêu cầu", "Nhập bộ phận", "Vui lòng chọn", "Số dư MMF: 0", "Trạng thái MMF: Blocked",
+            "Chọn loại yêu cầu", "Nhập bộ phận", "Vui lòng chọn", "Số dư MMF: 0", "Trạng thái MMF: Open",
             "EF-TEST-001", "Ghi chú test thu hồi", "Thu hồi từ yêu cầu",
             FIRST_ISSUE_BY, LAST_ISSUE_BY, "01/09/2026", "2026-09-01", WALLET_BALANCE,
             FROZEN_BALANCE] + REQUIRED
