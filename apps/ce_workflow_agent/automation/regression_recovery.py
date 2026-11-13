@@ -102,6 +102,9 @@ UNKNOWN_USER = "999999999999999"
 RECEIVER = "181203000001502"
 RECEIVER_LABEL = "Qtran - 84983692452"
 NONRECOVERABLE_TRANS = "260818000001295"
+# TransID giao dịch CHUYỂN TIỀN thật trên QC do người vận hành cấp 2026-11-13 (dùng cho case cần TransID
+# chuyển tiền, vd TC-MR-059 — các loại 2, 9 chỉ nhận giao dịch chuyển tiền).
+TRANSFER_TRANS = "261102000001584"
 WALLET, MMF = "Ví", "MMF"
 INTERNAL = 4  # mã "Xử lý giao dịch lỗi do nội bộ" — loại dùng cho luồng tạo chuẩn
 CS_ACCOUNT = os.getenv("OUTAPP_TICKET_SSO_EMAIL", "trangtt2@vng.com.vn").split("@")[0]
@@ -118,7 +121,7 @@ REQUIRED = ["Người tạo yêu cầu", "Ngày yêu cầu", "Nguồn tiền c�
             "Bộ phận tạo yêu cầu", "User ID cần thu hồi", "User ID nhận tiền", "Số tiền thu hồi",
             "Chứng từ đính kèm", "Mô tả chi tiết giao dịch"]
 # Chuỗi kỳ vọng phải viết trong code — test LiteralsInTestDesignTest kiểm chúng có trong file.
-LITERALS = [SHARED_USER_LABEL, RECEIVER_LABEL, NONRECOVERABLE_TRANS, ISSUE_BY_CS, USER_REQUIRED_MSG,
+LITERALS = [SHARED_USER_LABEL, RECEIVER_LABEL, NONRECOVERABLE_TRANS, TRANSFER_TRANS, ISSUE_BY_CS, USER_REQUIRED_MSG,
             TRANS_NOT_INT_MSG, TRANS_NOT_FOUND_MSG, FORM_TITLE, "Chọn nguồn tiền cần thu hồi",
             "Chọn loại yêu cầu", "Nhập bộ phận", "Vui lòng chọn", "Số dư MMF: 0", "Trạng thái MMF: Open",
             "EF-TEST-001", "Ghi chú test thu hồi", "Thu hồi từ yêu cầu",
@@ -565,8 +568,8 @@ async def tc_059(ctx):
     await rf.select_text(page, "source", WALLET)
     for code in range(1, 11):
         await rf.select_text(page, "type", type_name(code))
-        await rf.fill_trans_id(page, NONRECOVERABLE_TRANS)
-        ctx.check(f"Loại {code} có TransID: Mô tả chi tiết", _desc_with_trans(code, NONRECOVERABLE_TRANS),
+        await rf.fill_trans_id(page, TRANSFER_TRANS)
+        ctx.check(f"Loại {code} có TransID: Mô tả chi tiết", _desc_with_trans(code, TRANSFER_TRANS),
                   await rf.value(page, "reason"))
     await rf.close_form(page)
 
