@@ -19,6 +19,8 @@ from automation import browser_recovery as brsvc
 from automation import freeze_form as ff
 from automation import recovery_form as rf
 from automation import regression_core as core
+from services import service_grpc_mmf_deposit as mmfsvc
+from services import service_mmf_account as mmfaccsvc
 from services import service_test_design as tdsvc
 from automation import test_fixture as tfix
 from automation.regression_core import CaseAbort, Ctx  # noqa: F401
@@ -151,6 +153,7 @@ def _check_no_create_call(ctx, result):
     ctx.check("Không gửi requests:create", "0 lần gọi", f"{len(calls)} lần gọi", ok=not calls)
 
 
+MMF_OPEN_DEPOSIT = 10_000
 USER_FROM_POSITIVE_INT_MSG = "User ID cần thu hồi phải là số nguyên dương"
 USER_FROM_REQUIRED_MSG = "User ID cần thu hồi không được để trống"
 ERROR_DESC_WITH_TRANS = "Zalopay xử lý giao dịch lỗi từ giao dịch"
@@ -443,10 +446,38 @@ async def tc_047(ctx):
     await rf.select_text(page, "type", type_name(11))
     ctx.check("Mô tả chi tiết", type_desc(11), await rf.value(page, "reason"))
     lines = (await rf.fill_user(page, SHARED_USER))["lines"]
-    for want in (SHARED_USER_LABEL, "Số dư MMF: 0", "Trạng thái MMF: Blocked"):
+    # Trạng thái MMF của user dùng chung không cố định (04/10 Blocked, 13/11 Unspecified) nên chỉ
+    # kiểm tên + số dư 0 ở đây; kiểm trạng thái MMF cụ thể ở phần 2 bằng user MMF Open vừa tạo.
+    for want in (SHARED_USER_LABEL, "Số dư MMF: 0"):
         ctx.check(f'Dòng "{want}" dưới User ID', want, lines, ok=want in lines)
     state = await rf.freeze_toggle_state(page)
     ctx.check(f'Không có checkbox "{rf.FREEZE_TOGGLE}"', "không có", "có" if state["present"] else "không có")
+    await rf.close_form(page)
+
+    # Phần 2 (người vận hành yêu cầu 2026-11-13): user có MMF đang Open — hiện "Trạng thái MMF:
+    # Open" và Số dư MMF đúng số vừa nạp. Nạp MMF (gRPC ConfirmOrderDeposit) có lúc bảo trì
+    # ("Service undermaintenance") — khi đó số dư mong đợi là 0 và ghi chú rõ lý do.
+    user_id = await ctx.fresh_user(0)
+    created, note = await asyncio.to_thread(mmfaccsvc.ensure_mmf_account, user_id)
+    ctx.note(f"Tạo MMF cho {user_id}: {'đã tạo' if created else note}")
+    expected_balance = 0
+    try:
+        dep = await asyncio.to_thread(mmfsvc.confirm_order_deposit, user_id, MMF_OPEN_DEPOSIT)
+        if dep.get("code") == 0:
+            expected_balance = MMF_OPEN_DEPOSIT
+        else:
+            ctx.note(f"Nạp MMF không thành công (code={dep.get('code')}, {dep.get('message')}) — mong đợi số dư 0")
+    except mmfsvc.MmfDepositError as exc:
+        ctx.note(f"Không nạp được MMF ({exc}) — mong đợi số dư 0")
+    await rf.open_create_form(page)
+    await rf.select_text(page, "source", MMF)
+    await rf.select_text(page, "type", type_name(11))
+    lines = (await rf.fill_user(page, user_id))["lines"]
+    ctx.check("User MMF Open: Trạng thái MMF", "Trạng thái MMF: Open", lines,
+              ok="Trạng thái MMF: Open" in lines)
+    balance = next((ln for ln in lines if ln.startswith("Số dư MMF")), "(không có dòng Số dư MMF)")
+    ctx.check("User MMF Open: Số dư MMF", expected_balance, balance,
+              ok=_money(balance.split(":", 1)[-1]) == expected_balance)
     await rf.close_form(page)
 
 
