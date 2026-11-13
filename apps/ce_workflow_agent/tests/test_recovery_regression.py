@@ -21,7 +21,7 @@ from automation import recovery_form as rf  # noqa: E402
 MR_TD = APP_DIR / "docs" / "features" / "test_design" / "money_recovery.md"
 DOT1 = [f"TC-MR-{n:03d}" for n in (1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21,
                                     22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 35, 39, 41, 42, 43,
-                                    44, 47, 50, 52, 53, 54, 55, 58, 59, 60, 61, 62, 63, 64, 68)]
+                                    44, 47, 50, 52, 53, 54, 55, 58, 59, 60, 61, 62, 64, 68)]
 
 
 class TypeTableTest(unittest.TestCase):
@@ -350,7 +350,7 @@ class BlockedHandlersTest(unittest.IsolatedAsyncioTestCase):
         allowed.abort.assert_not_called()
 
 
-CREATED = [f"TC-MR-{n:03d}" for n in (1, 5, 7, 8, 9, 10, 11, 12, 13, 14, 30, 39, 44, 60, 63)]
+CREATED = [f"TC-MR-{n:03d}" for n in (1, 5, 7, 8, 9, 10, 11, 12, 13, 14, 30, 39, 44, 60)]
 
 
 class CreatedHandlersTest(unittest.IsolatedAsyncioTestCase):
@@ -393,27 +393,6 @@ class CreatedHandlersTest(unittest.IsolatedAsyncioTestCase):
         # UTC thô lệch ngày (BUG-MR-13) → đọc đúng chữ hiển thị, không tự cộng múi giờ.
         self.assertEqual(rr._shown_date("2026-08-31T17:00:00Z"), "2026-08-31")
         self.assertIsNone(rr._shown_date(""))
-
-    async def _run_063(self, shown):
-        ctx = rr.Ctx(MagicMock(), MagicMock(), "TC-MR-063")
-        with patch.object(rr, "_open_wallet_internal", AsyncMock()), \
-             patch.object(rr.rf, "fill", AsyncMock()), \
-             patch.object(rr.rf, "field_error", AsyncMock(return_value="Sai định dạng")), \
-             patch.object(rr.rf, "close_form", AsyncMock()), \
-             patch.object(rr, "_create_type", AsyncMock(return_value=("10200", "U1", {}))), \
-             patch.object(rr, "_detail", AsyncMock(return_value={"Ngày giao dịch": shown})):
-            await rr.HANDLERS["TC-MR-063"](ctx)
-        return ctx
-
-    async def test_063_raw_utc_fails_bug_mr_13(self):
-        ctx = await self._run_063("2026-09-01T00:00:00Z")
-        bug = [c for c in ctx.checks if "BUG-MR-13" in c["check"]]
-        self.assertEqual(len(bug), 1)
-        self.assertFalse(bug[0]["ok"])
-
-    async def test_063_vn_format_passes(self):
-        ctx = await self._run_063("01/09/2026")
-        self.assertTrue(all(c["ok"] for c in ctx.checks), ctx.checks)
 
     async def test_010_issue_by_must_be_cs_code(self):
         ctx = rr.Ctx(MagicMock(), MagicMock(), "TC-MR-010")

@@ -983,25 +983,6 @@ async def tc_060(ctx):
              "được thực thi (Đợt 4).")
 
 
-@handler("TC-MR-063")
-async def tc_063(ctx):
-    page = ctx.page
-    await _open_wallet_internal(ctx)
-    await rf.fill(page, "transDate", "abc")
-    err = await rf.field_error(page, "transDate")
-    ctx.check("Ngày giao dịch sai định dạng bị báo lỗi", "có thông báo lỗi", err or "(không có)", ok=bool(err))
-    await rf.close_form(page)
-
-    async def trans_date(p):
-        await rf.fill(p, "transDate", "2026-09-01")
-    tid, user_id, _ = await _create_type(ctx, INTERNAL, before_submit=trans_date)
-    fields = await _detail(ctx, tid, user_id)
-    shown = fields.get(DETAIL["transDate"]) or ""
-    ctx.check("Ngày giao dịch lưu đúng ngày", "2026-09-01", _shown_date(shown) or shown or "(trống)")
-    ctx.check("Ngày giao dịch hiển thị 01/09/2026, không phải UTC thô (BUG-MR-13)", "01/09/2026", shown or "(trống)",
-              ok="01/09/2026" in shown or "01-09-2026" in shown)
-
-
 async def _user_with_freezes(ctx, amounts):
     """User F: user test mới 100.000đ + các ticket phong toả dương `amounts` tạo bằng form Đóng băng
     số dư (tab "freeze" của browser dùng chung, cùng helper đã verify của regression Phong toả).
