@@ -22,10 +22,10 @@
 ## 3. Checklist test
 ✅ PASS · ❌ FAIL · ⏸ cần kiểm tay/bị chặn · ⬜ chưa chạy
 
-| ID | Loại | Test gì → mong đợi | Kết quả | Round | Bug / ghi chú |
-|---|---|---|---|---|---|
-| F1 | Feature | | ⬜ | | |
-| R1 | Regression | | ⬜ | | |
+| ID | Loại | Test gì → mong đợi | TestLink ID | Kết quả | Round | Bug / ghi chú |
+|---|---|---|---|---|---|---|
+| F1 | Feature | | — | ⬜ | | |
+| R1 | Regression | | TEST-xxxxx | ⬜ | | |
 
 Tổng: Feature 0/0 · Regression 0/0 PASS
 
