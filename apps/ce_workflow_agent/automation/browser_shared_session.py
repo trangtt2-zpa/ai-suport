@@ -18,6 +18,7 @@ làm gãy action của B giữa chừng."""
 
 import asyncio
 import os
+import subprocess
 from pathlib import Path
 from app_paths import APP_DIR
 
@@ -51,6 +52,38 @@ LOCAL_NETWORK_ACCESS_FLAG = (
     "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessRespectPreflightResults,"
     "BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights"
 )
+
+
+def _screen_size():
+    """Kích thước màn hình chính (px) — macOS qua osascript; không đọc được thì 1440x900."""
+    try:
+        out = subprocess.run(
+            ["osascript", "-e", 'tell application "Finder" to get bounds of window of desktop'],
+            capture_output=True, text=True, timeout=3,
+        ).stdout.split(",")
+        return int(out[2]), int(out[3])
+    except Exception:
+        return 1440, 900
+
+
+def _window_args():
+    """Đối số cửa sổ Chromium. Mặc định (BROWSER_WINDOW=max) phóng to toàn màn hình như trước.
+    BROWSER_WINDOW=corner: thu nhỏ (BROWSER_WINDOW_SIZE=WxH, mặc định 760x560) đặt ở góc PHẢI
+    trên của màn hình để vừa xem webapp vừa theo dõi robot chạy; BROWSER_WINDOW_POS=X,Y ghi đè
+    vị trí. Không biết được vị trí cửa sổ trình duyệt của webapp nên lấy góc phải màn hình."""
+    if os.getenv("BROWSER_WINDOW", "max").strip().lower() != "corner":
+        return ["--start-maximized"]
+    try:
+        w, h = (int(v) for v in os.getenv("BROWSER_WINDOW_SIZE", "760x560").lower().split("x"))
+    except ValueError:
+        w, h = 760, 560
+    pos = os.getenv("BROWSER_WINDOW_POS", "").strip()
+    try:
+        x, y = (int(v) for v in pos.split(","))
+    except ValueError:
+        sw, _ = _screen_size()
+        x, y = max(0, sw - w - 8), 30
+    return [f"--window-size={w},{h}", f"--window-position={x},{y}"]
 
 
 class _SharedBrowser:
@@ -99,7 +132,7 @@ class _SharedBrowser:
             # nhanh/chậm hơn.
             slow_mo_ms = int(os.getenv("BROWSER_SLOW_MO_MS", "300"))
             self.browser = await self.playwright.chromium.launch(
-                headless=False, args=["--start-maximized", LOCAL_NETWORK_ACCESS_FLAG],
+                headless=False, args=[*_window_args(), LOCAL_NETWORK_ACCESS_FLAG],
                 slow_mo=slow_mo_ms,
             )
             storage_state = str(STATE_PATH) if STATE_PATH.exists() else None
