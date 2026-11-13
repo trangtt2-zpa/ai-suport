@@ -130,6 +130,17 @@ async def _open_wallet_internal(ctx):
     await rf.select_text(ctx.page, "type", type_name(INTERNAL))
 
 
+def _is_now(text, not_before=None, tolerance_s=180):
+    """`text` (YYYY-MM-DD HH:MM:SS) là thời điểm hiện tại (lệch tối đa `tolerance_s`) và không sớm
+    hơn `not_before` — Reset đặt lại Ngày yêu cầu về giờ hiện tại chứ không giữ giá trị lúc mở form."""
+    try:
+        got = datetime.strptime((text or "").strip(), "%Y-%m-%d %H:%M:%S")
+        floor = datetime.strptime((not_before or "").strip(), "%Y-%m-%d %H:%M:%S") if not_before else None
+    except ValueError:
+        return False
+    return abs((datetime.now() - got).total_seconds()) <= tolerance_s and (floor is None or got >= floor)
+
+
 def _same_text(actual, expected):
     norm = lambda t: "".join((t or "").lower().split())
     return norm(actual) == norm(expected)
@@ -412,7 +423,9 @@ async def tc_043(ctx):
         ctx.check(f"Sau Reset: {rf.LABELS[key]} trống", "", await rf.value(page, key))
     ctx.check("Sau Reset: Loại yêu cầu khoá lại", True, await rf.is_locked(page, "type"))
     ctx.check("Sau Reset: Người tạo giữ nguyên", creator, await rf.value(page, "creator"))
-    ctx.check("Sau Reset: Ngày yêu cầu giữ nguyên", req_date, await rf.value(page, "requestDate"))
+    after_date = await rf.value(page, "requestDate")
+    ctx.check("Sau Reset: Ngày yêu cầu đặt lại về thời điểm hiện tại", f"gần {datetime.now():%Y-%m-%d %H:%M:%S}",
+              after_date or "(trống)", ok=_is_now(after_date, not_before=req_date))
     ctx.check("Sau Reset: User ID nhận tiền giữ nguyên", RECEIVER, await rf.value(page, "receiver"),
               ok=await rf.value(page, "receiver") == receiver == RECEIVER)
     for key in ("recovered", "remaining"):
