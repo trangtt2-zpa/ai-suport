@@ -8,6 +8,7 @@
 | Sprint · QC PIC | |
 | TestLink | plan <id> · build `PCPOP-XXXXX QC F` |
 | Round hiện tại | 0 |
+| Duyệt checklist | ⏳ chờ duyệt (đổi thành ✅ khi đồng ý; ce-daily mới comment lên Jira) |
 
 ## 1. Ticket làm gì
 - **Mục tiêu:** (1–2 dòng)
