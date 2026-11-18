@@ -12,8 +12,8 @@ echo "=== $(date '+%F %T') ===" >> "$LOG"
 ALLOWED=(
   Read Write Edit Glob Grep Skill
   "Bash(python3 packages/ce_clients/*)" "Bash(.venv/bin/python*)" "Bash(curl*)" "Bash(date*)" "Bash(ls*)" "Bash(mkdir*)"
-  mcp__atlassian__jira_search mcp__atlassian__jira_get_issue mcp__atlassian__jira_get_transitions
-  mcp__atlassian__jira_transition_issue mcp__atlassian__jira_update_issue mcp__atlassian__jira_add_comment
+  mcp__atlassian__jira_search mcp__atlassian__jira_get_issue 
+  mcp__atlassian__jira_update_issue mcp__atlassian__jira_add_comment
   mcp__atlassian__jira_edit_comment mcp__atlassian__jira_create_issue mcp__atlassian__jira_create_issue_link
   mcp__atlassian__jira_get_issue_development_info mcp__atlassian__confluence_search mcp__atlassian__confluence_get_page
   mcp__testaz__get_test_case_by_number mcp__testaz__search_test_cases mcp__testaz__list_executions

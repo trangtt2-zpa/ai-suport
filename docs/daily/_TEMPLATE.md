@@ -1,6 +1,6 @@
 # Báo cáo ngày YYYY-MM-DD
 
-**Tóm tắt:** x ticket chuyển sang In Test · y ticket đã chạy round · z việc chờ bạn duyệt · w vướng mắc
+**Tóm tắt:** x ticket In Test đã xử lý · y ticket đã chạy round · z việc chờ bạn duyệt · w vướng mắc
 
 ## 1. Chờ bạn duyệt (làm trước)
 | # | Ticket | Việc cần bạn | Cách duyệt |
@@ -19,5 +19,6 @@
 |---|---|---|
 
 ## 4. Vướng mắc
+(Kèm danh sách ticket đang Ready For Testing chờ bạn tự chuyển In Test.)
 | Ticket | Vấn đề | Chờ ai |
 |---|---|---|
