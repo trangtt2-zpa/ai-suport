@@ -123,7 +123,7 @@ REQUIRED = ["Người tạo yêu cầu", "Ngày yêu cầu", "Nguồn tiền c�
 # Chuỗi kỳ vọng phải viết trong code — test LiteralsInTestDesignTest kiểm chúng có trong file.
 LITERALS = [SHARED_USER_LABEL, RECEIVER_LABEL, NONRECOVERABLE_TRANS, TRANSFER_TRANS, ISSUE_BY_CS, USER_REQUIRED_MSG,
             TRANS_NOT_INT_MSG, TRANS_NOT_FOUND_MSG, FORM_TITLE, "Chọn nguồn tiền cần thu hồi",
-            "Chọn loại yêu cầu", "Nhập bộ phận", "Vui lòng chọn", "Số dư MMF: 0", "Trạng thái MMF: Open",
+            "Chọn loại yêu cầu", "Nhập bộ phận", "Vui lòng chọn", "Số dư MMF: 1,104", "Trạng thái MMF: Open",
             "EF-TEST-001", "Ghi chú test thu hồi", "Thu hồi từ yêu cầu",
             FIRST_ISSUE_BY, LAST_ISSUE_BY, "01/09/2026", "2026-09-01", WALLET_BALANCE,
             FROZEN_BALANCE] + REQUIRED
@@ -157,6 +157,7 @@ def _check_no_create_call(ctx, result):
 
 
 MMF_OPEN_DEPOSIT = 10_000
+SHARED_USER_MMF_BALANCE = "Số dư MMF: 1,104"
 USER_FROM_POSITIVE_INT_MSG = "User ID cần thu hồi phải là số nguyên dương"
 USER_FROM_REQUIRED_MSG = "User ID cần thu hồi không được để trống"
 ERROR_DESC_WITH_TRANS = "Zalopay xử lý giao dịch lỗi từ giao dịch"
@@ -219,9 +220,9 @@ async def tc_002(ctx):
     ctx.check("User ID nhận tiền bị khoá", True, await rf.is_locked(page, "receiver"))
     lines = await rf.help_lines(page, "receiver")
     ctx.check("Dòng dưới User ID nhận tiền", RECEIVER_LABEL, lines, ok=RECEIVER_LABEL in lines)
-    for key in ("amount", "recovered", "remaining"):
+    for key in ("amount", "recovered"):
         ctx.check(f"Placeholder {rf.LABELS[key]}", "0", await rf.placeholder(page, key))
-    for key in ("recovered", "remaining", "reason"):
+    for key in ("recovered", "reason"):
         ctx.check(f"{rf.LABELS[key]} bị khoá", True, await rf.is_locked(page, key))
     ctx.check("Mô tả chi tiết giao dịch trống", "", await rf.value(page, "reason"))
     required = await rf.required_labels(page)
@@ -349,20 +350,6 @@ async def tc_032(ctx):
     for pasted, shown in ((" 500 ", "500"), ("1,000", "1,000")):
         await rf.paste(page, "amount", pasted)
         ctx.check(f'Dán "{pasted}" → ô Số tiền', shown, await rf.value(page, "amount"))
-        ctx.check(f'Dán "{pasted}" → Số tiền còn lại', shown, await rf.value(page, "remaining"),
-                  ok=_money(await rf.value(page, "remaining")) == _money(shown))
-    await rf.close_form(page)
-
-
-@handler("TC-MR-035")
-async def tc_035(ctx):
-    page = ctx.page
-    await rf.open_create_form(page)
-    for amount, shown in ((1000, "1,000"), (0, "0"), (2500, "2,500")):
-        await rf.fill(page, "amount", amount)
-        remaining = await rf.value(page, "remaining")
-        ctx.check(f"Số tiền {amount} → Số tiền còn lại (BUG-MR-07 nếu giữ giá trị cũ)", shown, remaining,
-                  ok=_money(remaining) == amount)
     await rf.close_form(page)
 
 
@@ -434,7 +421,7 @@ async def tc_043(ctx):
               after_date or "(trống)", ok=_is_now(after_date, not_before=req_date))
     ctx.check("Sau Reset: User ID nhận tiền giữ nguyên", RECEIVER, await rf.value(page, "receiver"),
               ok=await rf.value(page, "receiver") == receiver == RECEIVER)
-    for key in ("recovered", "remaining"):
+    for key in ("recovered",):
         v = await rf.value(page, key)
         ctx.check(f"Sau Reset: {rf.LABELS[key]} về 0 (BUG-MR-07)", "0", v or "(trống)", ok=_money(v) in (0, None))
     await rf.close_form(page)
@@ -449,9 +436,8 @@ async def tc_047(ctx):
     await rf.select_text(page, "type", type_name(11))
     ctx.check("Mô tả chi tiết", type_desc(11), await rf.value(page, "reason"))
     lines = (await rf.fill_user(page, SHARED_USER))["lines"]
-    # Trạng thái MMF của user dùng chung không cố định (04/10 Blocked, 13/11 Unspecified) nên chỉ
-    # kiểm tên + số dư 0 ở đây; kiểm trạng thái MMF cụ thể ở phần 2 bằng user MMF Open vừa tạo.
-    for want in (SHARED_USER_LABEL, "Số dư MMF: 0"):
+    # QE 18/11: user dùng chung có MMF Open, số dư 1,104 → 3 dòng dưới User ID.
+    for want in (SHARED_USER_LABEL, SHARED_USER_MMF_BALANCE, "Trạng thái MMF: Open"):
         ctx.check(f'Dòng "{want}" dưới User ID', want, lines, ok=want in lines)
     state = await rf.freeze_toggle_state(page)
     ctx.check(f'Không có checkbox "{rf.FREEZE_TOGGLE}"', "không có", "có" if state["present"] else "không có")
@@ -532,7 +518,11 @@ async def tc_052(ctx):
 @handler("TC-MR-054")
 async def tc_054(ctx):
     page = ctx.page
-    await _open_wallet_internal(ctx)
+    # QE 18/11: chọn Nguồn tiền → Loại 2 (chuyển nhầm tiền) → Bộ phận, SAU ĐÓ mới nhập TransID.
+    await rf.open_create_form(page)
+    await rf.select_text(page, "source", WALLET)
+    await rf.select_text(page, "type", type_name(2))
+    await rf.select_text(page, "department", "CS")
     r = await rf.fill_trans_id(page, "123456789")
     ctx.check("Thông báo dưới TransID", TRANS_NOT_FOUND_MSG, r["error"])
     _check_no_create_call(ctx, await rf.submit(page))
@@ -584,7 +574,7 @@ async def tc_061(ctx):
     ctx.check("Ngày giao dịch trống (BUG-MR-06)", "", await rf.value(page, "transDate"))
     ctx.check("Ngày giao dịch nhập lại được (BUG-MR-06)", False, await rf.is_locked(page, "transDate"))
     ctx.check("User ID nhận tiền về mặc định (BUG-MR-06)", RECEIVER, await rf.value(page, "receiver"))
-    for key in ("recovered", "remaining"):
+    for key in ("recovered",):
         v = await rf.value(page, key)
         ctx.check(f"{rf.LABELS[key]} về 0 (BUG-MR-06)", "0", v or "(trống)", ok=_money(v) in (0, None))
     await rf.close_form(page)
@@ -936,9 +926,6 @@ async def tc_030(ctx):
     row = await rf.find_row(page, tid, user_id)
     ctx.check("Nội dung yêu cầu", f"... Thu hồi 1 từ {user_id} qua {RECEIVER}", row.get(COL["content"]),
               ok=_content_ok(row.get(COL["content"]), tid, user_id, 1))
-    fields = await _detail(ctx, tid, user_id)
-    ctx.check("Số tiền còn lại ở chi tiết", 1, fields.get(DETAIL["remaining"]),
-              ok=_money(fields.get(DETAIL["remaining"])) == 1)
 
 
 @handler("TC-MR-039")

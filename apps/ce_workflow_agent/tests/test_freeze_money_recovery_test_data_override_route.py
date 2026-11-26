@@ -383,17 +383,14 @@ class MoneyRecoveryRegressionRunUsesOverrideTest(unittest.IsolatedAsyncioTestCas
              patch.object(webapp.tdovsvc, "get_current_value", side_effect=fake_get_current_value):
             await webapp.money_recovery_regression_run("TC-02", user="qe")
 
-    async def test_tc02_run_uses_generic_default_type_index_not_fixed_8(self):
-        # Đính chính 2026-09-15 (PRD "[CXM][Recall] Phase 2", pageId 316882385 + live-verify
-        # sống): TransID is now ENABLED for every Loại yêu cầu, not just RecallType 9 "Người dùng
-        # chuyển nhầm" (dropdown index 8) as previously believed (2026-09-10 finding, now stale).
-        # MONEY_RECOVERY_TC_CONFIG["TC-02"] no longer pins request_type_index — TC-02 falls back
-        # to brsvc.DEFAULT_REQUEST_TYPE_INDEX (3, "Xử lý giao dịch lỗi do nội bộ"), the very index
-        # that produced a (correctly observed, wrongly explained) disabled field in the
-        # 2026-07-31 run — proving the field now works outside the old special case too.
+    async def test_tc02_run_fills_only_trans_id_with_type_2(self):
+        # QE 18/11: TC-02 chọn loại 2 (chuyển nhầm tiền, index 1) + TransID chuyển tiền thật và
+        # KHÔNG điền User ID (CS Tool tự điền từ TransID) → create_request nhận user_id=None.
         async def fake_create_request(user_id, amount=None, department=None, request_type_index=None,
                                        description=None, trans_id=None, money_source=None, issue_by=None):
-            self.assertEqual(request_type_index, webapp.brsvc.DEFAULT_REQUEST_TYPE_INDEX)
+            self.assertIsNone(user_id)
+            self.assertEqual(request_type_index, 1)
+            self.assertEqual(trans_id, "261125000003816")
             return {"response": {"id": "9973"}}
 
         with patch.object(webapp.brsvc, "create_request", side_effect=fake_create_request), \

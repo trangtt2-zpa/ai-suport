@@ -640,7 +640,19 @@ async def open_detail(page, ticket_id, user_id):
         # readonly cùng 1 div (không phải antd Form/Descriptions) — chờ nhãn đầu tiên rồi chờ API
         # chi tiết điền giá trị.
         await detail.locator("span.ant-typography > strong").first.wait_for(timeout=15000)
-        await detail.wait_for_timeout(1500)
+        # Giá trị do API chi tiết điền SAU khi nhãn hiện (live 18/11: đọc sau 1,5s thấy "User ID nhận tiền"
+        # rỗng dù ticket có 181203000001502) → chờ ô "User ID cần thu hồi", "User ID nhận tiền" và "Mô tả chi tiết giao dịch" có giá trị (TC-MR-060 loại 6).
+        try:
+            await detail.wait_for_function(
+                '''() => ['User ID cần thu hồi', 'User ID nhận tiền', 'Mô tả chi tiết giao dịch'].every(l => {
+                    const s = [...document.querySelectorAll('span.ant-typography > strong')]
+                        .find(e => e.innerText.replace(/[\\s*:]+$/, '').trim() === l);
+                    const i = s && s.parentElement.parentElement.querySelector('input, textarea');
+                    return i && i.value.trim() !== '';
+                })''', timeout=15000)
+        except Exception:
+            pass  # ticket thật sự rỗng ô này → để check của case báo
+        await detail.wait_for_timeout(500)
         return detail, await detail.locator("body").evaluate(_DETAIL_JS)
     except Exception:
         # Lỗi sau khi tab mới đã mở (timeout chờ tiêu đề/nhãn...) — đóng tab trước khi raise lại,

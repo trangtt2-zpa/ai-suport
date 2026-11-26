@@ -306,6 +306,7 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
     page = _session.page
 
     async def _do_create():
+        nonlocal user_id
         await _ensure_logged_in(page)
 
         await page.get_by_role("button", name="Tạo yêu cầu", exact=True).click()
@@ -327,8 +328,11 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
             # quan có thẩm quyền"), field ẩn/optional ở các Loại yêu cầu khác nên chỉ chọn khi
             # caller thật sự truyền issue_by — không tự đoán khi nào field này bắt buộc.
             await _select_by_text(page, _field_id("issueBy"), issue_by)
-        await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
-        await page.locator('[id="amount"]').fill(str(amount))
+        # QE 18/11: loại 2 (chuyển nhầm tiền) lấy User ID cần thu hồi + Số tiền từ TransID nên chỉ
+        # điền TransID, KHÔNG điền user (user_id=None) — userFrom/amount bị khoá tới khi tra được.
+        if user_id is not None:
+            await page.locator(f'[id="{_field_id("userFrom")}"]').fill(str(user_id))
+            await page.locator('[id="amount"]').fill(str(amount))
 
         auto_filled_reason = None
         trans_id_field_disabled = None
@@ -358,7 +362,14 @@ async def create_request(user_id, amount=DEFAULT_AMOUNT, department=DEFAULT_DEPA
                 # (trước khi biết trans_id có phải giao dịch thật hay không) nên phải kiểm tra lại
                 # và điền lại nếu bị reset, không phụ thuộc thứ tự field khai báo trên UI.
                 user_from_field = page.locator(f'[id="{_field_id("userFrom")}"]')
-                if (await user_from_field.input_value()).strip() != str(user_id):
+                if user_id is None:
+                    await page.wait_for_timeout(1500)  # chờ lookup TransID điền User ID
+                    user_id = (await user_from_field.input_value()).strip() or None
+                    if not user_id:
+                        raise BrowserRecoveryError(
+                            f"TransID {trans_id} không điền được User ID cần thu hồi (không phải "
+                            "giao dịch chuyển tiền thu hồi được) — kiểm tra TransID")
+                elif (await user_from_field.input_value()).strip() != str(user_id):
                     await user_from_field.fill(str(user_id))
 
         if not ATTACHMENT_PATH.exists():

@@ -933,7 +933,7 @@ async def submit_documents(ticket_id, user_id=None, bank_source_label="Lịch s�
                 await _user_search_box(cs_page).fill(str(user_id))
             status_dd = cs_page.locator('[id="basic_status"]')
             if await status_dd.count():
-                await status_dd.click(force=True)
+                await _open_status_dropdown(cs_page)
                 status_all = cs_page.get_by_text("Tất cả", exact=False).last
                 await status_all.wait_for(state="visible", timeout=5000)
                 await status_all.click()
@@ -1015,6 +1015,16 @@ REJECT_COMPARE_FIELDS = ("user_id", "request_type", "request_name", "request_sou
                          "phone_number", "phone_zns")
 
 
+
+async def _open_status_dropdown(page):
+    """Mở dropdown Trạng thái. Cửa sổ robot thu nhỏ (760x520) khiến ô nằm ngoài viewport nên
+    `click(force=True)` trên <input> ẩn báo "Element is outside of the viewport" (TC-17 15/11):
+    cuộn khung antd Select (wrapper nhìn thấy được) vào view rồi bấm vào đó."""
+    box = page.locator('[id="basic_status"]').locator('xpath=ancestor::div[contains(@class,"ant-select")][1]')
+    await box.scroll_into_view_if_needed(timeout=5000)
+    await box.click()
+
+
 async def _search_user_tickets_json(page, user_id):
     """Tìm theo user_id với Trạng thái "Tất cả" và trả danh sách ticket (JSON thật của
     pageable-search, đủ trường để so sánh) — danh sách UI chỉ có cột rút gọn, JSON mới có
@@ -1023,7 +1033,7 @@ async def _search_user_tickets_json(page, user_id):
         await _user_search_box(page).fill(str(user_id))
     status_dd = page.locator('[id="basic_status"]')
     if await status_dd.count():
-        await status_dd.click(force=True)
+        await _open_status_dropdown(page)
         status_all = page.get_by_text("Tất cả", exact=False).last
         await status_all.wait_for(state="visible", timeout=5000)
         await status_all.click()
@@ -1468,7 +1478,7 @@ async def approve_ticket(ticket_id, user_id=None, expected_request_type=DEFAULT_
             await _user_search_box(page).fill(str(user_id))
         status_dd = page.locator('[id="basic_status"]')
         if await status_dd.count():
-            await status_dd.click(force=True)
+            await _open_status_dropdown(page)
             status_all = page.get_by_text("Tất cả", exact=False).last
             await status_all.wait_for(state="visible", timeout=5000)
             await status_all.click()
@@ -1607,7 +1617,7 @@ async def _search_and_capture(page):
 
 
 async def _set_status_all(page):
-    await page.locator('[id="basic_status"]').click(force=True)
+    await _open_status_dropdown(page)
     await page.wait_for_timeout(400)
     option = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden) "
                           ".ant-select-item-option-content", has_text="Tất cả").first

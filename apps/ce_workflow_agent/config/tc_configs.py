@@ -335,7 +335,8 @@ MONEY_RECOVERY_TC_CONFIG = {
     # không tạo được ticket) — TC-02 VẪN CHƯA pass thật được. Xem
     # browser_recovery.py::create_request() docstring ("HAI PHÁT HIỆN THẬT KHÁC") và
     # test_data/test_steps bên dưới cho chi tiết đầy đủ.
-    "TC-02": {"trans_id": "260818000001295", "description": None},
+    # QE 18/11: loại 2 "chuyển nhầm tiền" + TransID chuyển tiền thật, KHÔNG điền User ID (tự điền từ TransID).
+    "TC-02": {"trans_id": "261125000003816", "description": None, "request_type_index": 1, "trans_only": True},
     # TC-16..25 — 1 case per RecallType (1-10), index xác nhận live-verify 2026-09-16 (xem Task 1 của
     # docs/superpowers/plans/2026-09-16-money-recovery-tc16-25-automation.md). Không overridable —
     # mỗi TC định nghĩa bởi đúng 1 request_type_index cố định, đó chính là điều đang được test.
