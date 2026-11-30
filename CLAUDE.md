@@ -276,3 +276,12 @@ For route/UI changes, also start uvicorn, log in with `curl` or a browser, open 
 affected route, and check the server log for tracebacks. Browser automation against
 the real CS Tool is not covered by unit tests and must be verified in the visible
 Chromium window on QC.
+
+## TestAZ: tiết kiệm token
+
+`mcp__testaz__get_test_case` luôn trả về cả case (actors, step, test data), thường 10-20k token và không có tham số lọc dòng/trường/thời gian. Vì vậy:
+
+- Chỉ gọi khi cần sửa nội dung hoặc đọc step/check của đúng case đó. Để biết tiêu đề, trạng thái, số revision hay case nào cần xử lý, dùng `search_test_cases` / `list_test_cases` (chỉ trả dòng tóm tắt), và `jq` trên file kết quả khi nó được lưu ra file.
+- Mỗi case đọc đúng một lần mỗi lượt sửa; ghi xong thì dựa vào kết quả `replace_test_case_content`, không đọc lại trừ khi cần kiểm tra lỗi mã hoá.
+- Việc chỉ đọc hàng loạt (quét objective, lọc cờ lỗi) giao cho subagent với `model: "haiku"` và yêu cầu báo mỗi case một dòng; agent ghi dùng Sonnet.
+- Không chạy lại cả node (`test_case_node`) chỉ để rà soát khi chỉ cần vài case: dùng `test_case_selection`.
