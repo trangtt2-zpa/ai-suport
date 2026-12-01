@@ -278,13 +278,14 @@ def add_comment(key, body):
 
 
 def report_bug(story_key, summary, description, priority=None, assignee=None,
-                severity=None, environments=None, epic_link=None):
+                severity=None, environments=None, epic_link=None, sub_domain=None):
     project_key = story_key.split("-")[0]
     try:
         bug_key = jra.create_issue(
             project_key, summary, description=description,
             issue_type="Bug", priority=priority, assignee=assignee,
             severity=severity, environments=environments, epic_link=epic_link,
+            sub_domain=sub_domain,
         )
     except jra.JiraError as e:
         raise JiraError(str(e)) from None

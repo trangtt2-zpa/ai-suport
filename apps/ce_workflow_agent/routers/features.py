@@ -42,6 +42,10 @@ REGRESSION_BUG_STORY = os.getenv("REGRESSION_BUG_STORY", "PCPOP-163623")
 
 REGRESSION_BUG_EPIC = os.getenv("REGRESSION_BUG_EPIC", "PCPOP-163332")
 
+# Field Sub Domain của bug: tính năng chạy trên web/app end-user (in-app) -> "Help Center", còn lại
+# (CS Tool) -> "Internal Tool".
+IN_APP_FEATURE_SLUGS = {"chatbot", "livechat", "submit-ticket"}
+
 @router.post("/features/{slug}/regression/{tc_id}/report-bug")
 async def regression_report_bug(request: Request, slug: str, tc_id: str,
                                 summary: str = Form(...), description: str = Form(...),
@@ -70,6 +74,7 @@ async def regression_report_bug(request: Request, slug: str, tc_id: str,
             REGRESSION_BUG_STORY, summary.strip(), description,
             priority="P3 (Medium)", assignee=None, severity="Medium",
             environments="Sandbox_QC", epic_link=REGRESSION_BUG_EPIC,
+            sub_domain="Help Center" if slug in IN_APP_FEATURE_SLUGS else "Internal Tool",
         )
     except jsvc.JiraError as e:
         return JSONResponse({"detail": f"Lỗi tạo bug: {e}"}, status_code=502)

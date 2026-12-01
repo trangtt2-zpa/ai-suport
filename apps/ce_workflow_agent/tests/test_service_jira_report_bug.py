@@ -12,6 +12,7 @@ class ReportBugTest(unittest.TestCase):
                 "PCPOP-123", "Tóm tắt lỗi", "Mô tả chi tiết",
                 priority="P3 (Medium)", assignee="trangtt2",
                 severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
+                sub_domain="Internal Tool",
             )
         self.assertEqual(bug_key, "PCPOP-999")
         self.assertIsNone(warning)
@@ -19,6 +20,7 @@ class ReportBugTest(unittest.TestCase):
             "PCPOP", "Tóm tắt lỗi", description="Mô tả chi tiết",
             issue_type="Bug", priority="P3 (Medium)", assignee="trangtt2",
             severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-100000",
+            sub_domain="Internal Tool",
         )
         link.assert_called_once_with("PCPOP-999", "PCPOP-123", link_type="Relates")
 
@@ -51,3 +53,16 @@ class ReportBugTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CreateIssueSubDomainTest(unittest.TestCase):
+    def test_sub_domain_is_sent_as_select_value(self):
+        with patch.object(jsvc.jra, "_call", return_value={"key": "PCPOP-1"}) as call:
+            jsvc.jra.create_issue("PCPOP", "S", sub_domain="Help Center")
+        fields = call.call_args.kwargs["body"]["fields"]
+        self.assertEqual(fields[jsvc.jra.SUB_DOMAIN_FIELD], {"value": "Help Center"})
+
+    def test_sub_domain_omitted_when_not_given(self):
+        with patch.object(jsvc.jra, "_call", return_value={"key": "PCPOP-1"}) as call:
+            jsvc.jra.create_issue("PCPOP", "S")
+        self.assertNotIn(jsvc.jra.SUB_DOMAIN_FIELD, call.call_args.kwargs["body"]["fields"])

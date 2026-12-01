@@ -62,13 +62,15 @@ async def jira_report_bug(request: Request, key: str,
                           priority: str = Form("P3 (Medium)"), assignee: str = Form(""),
                           severity: str = Form("Medium"), environments: str = Form("Sandbox_QC"),
                           epic_link: str = Form(""),
+                          sub_domain: str = Form("Internal Tool"),
                           next: str = Form(""),
                           user: str = Depends(require_login)):
     try:
         bug_key, warning = jsvc.report_bug(key, summary, description,
                                            priority=priority, assignee=assignee or None,
                                            severity=severity, environments=environments,
-                                           epic_link=epic_link or None)
+                                           epic_link=epic_link or None,
+                                           sub_domain=sub_domain or None)
         if warning:
             flash(request, warning, "error")
         else:

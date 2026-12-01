@@ -24,14 +24,14 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="Tóm tắt", description="Mô tả",
                 priority="P3 (Medium)", assignee="",
-                severity="Medium", environments="Sandbox_QC", epic_link="",
+                severity="Medium", environments="Sandbox_QC", epic_link="", sub_domain="Internal Tool",
                 next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["location"], "/jira/PCPOP-123")
         report_bug.assert_called_once_with(
             "PCPOP-123", "Tóm tắt", "Mô tả", priority="P3 (Medium)", assignee=None,
-            severity="Medium", environments="Sandbox_QC", epic_link=None,
+            severity="Medium", environments="Sandbox_QC", epic_link=None, sub_domain="Internal Tool",
         )
         flashes = request.session["_flashes"]
         self.assertEqual(len(flashes), 1)
@@ -45,7 +45,7 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
-                severity="Medium", environments="Sandbox_QC", epic_link="",
+                severity="Medium", environments="Sandbox_QC", epic_link="", sub_domain="Internal Tool",
                 next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
@@ -58,7 +58,7 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
             response = await webapp.jira_report_bug(
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
-                severity="Medium", environments="Sandbox_QC", epic_link="",
+                severity="Medium", environments="Sandbox_QC", epic_link="", sub_domain="Internal Tool",
                 next="", user="qe",
             )
         self.assertEqual(response.status_code, 302)
@@ -109,11 +109,12 @@ class JiraReportBugRouteTest(unittest.IsolatedAsyncioTestCase):
                 request, key="PCPOP-123", summary="S", description="D",
                 priority="P3 (Medium)", assignee="",
                 severity="Critical", environments="Production", epic_link="PCPOP-100000",
-                next="", user="qe",
+                sub_domain="Help Center", next="", user="qe",
             )
         report_bug.assert_called_once_with(
             "PCPOP-123", "S", "D", priority="P3 (Medium)", assignee=None,
             severity="Critical", environments="Production", epic_link="PCPOP-100000",
+            sub_domain="Help Center",
         )
 
     def test_safe_next_accepts_relative_path(self):

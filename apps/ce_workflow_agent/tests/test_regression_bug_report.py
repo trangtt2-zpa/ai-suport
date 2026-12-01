@@ -82,8 +82,15 @@ class ReportRouteTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(body["warning"])
             rb.assert_called_once_with(
                 "PCPOP-163623", "[CXM] S", "D", priority="P3 (Medium)", assignee=None,
-                severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-163332")
+                severity="Medium", environments="Sandbox_QC", epic_link="PCPOP-163332",
+                sub_domain="Internal Tool")
             self.assertEqual(rbsvc.latest("money-recovery", "TC-MR-028"), "PCPOP-900")
+
+    async def test_in_app_feature_uses_help_center_sub_domain(self):
+        with _TempDb():
+            resp, rb = await self._post(tc_id="TC-01", slug="chatbot", return_value=("PCPOP-903", None))
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(rb.call_args.kwargs["sub_domain"], "Help Center")
 
     async def test_existing_open_bug_blocks_new_bug(self):
         with _TempDb():

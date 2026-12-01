@@ -94,6 +94,7 @@ def transition_issue(key, transition_id):
 
 
 WORKSTREAM_FIELD = "customfield_12104"  # xác nhận thật qua createmeta PCPOP/Bug, 2026-09-07
+SUB_DOMAIN_FIELD = "customfield_13711"  # field Sub Domain (select): CS Tool -> "Internal Tool", in-app -> "Help Center"
 SEVERITY_FIELD = "customfield_11102"  # xác nhận thật qua createmeta PCPOP/Bug, 2026-09-08
 ENVIRONMENTS_FIELD = "customfield_13800"  # "Bug in Environments", xác nhận thật 2026-09-08
 EPIC_LINK_FIELD = "customfield_10101"  # "Epic Link", xác nhận thật 2026-09-08
@@ -101,7 +102,7 @@ EPIC_LINK_FIELD = "customfield_10101"  # "Epic Link", xác nhận thật 2026-09
 
 def create_issue(project_key, summary, description="", issue_type="Bug",
                   priority=None, assignee=None, workstream="User Operation",
-                  severity=None, environments=None, epic_link=None):
+                  severity=None, environments=None, epic_link=None, sub_domain=None):
     fields = {
         "project": {"key": project_key},
         "summary": summary,
@@ -121,6 +122,8 @@ def create_issue(project_key, summary, description="", issue_type="Bug",
         fields[ENVIRONMENTS_FIELD] = [{"value": environments}]
     if epic_link:
         fields[EPIC_LINK_FIELD] = epic_link
+    if sub_domain:
+        fields[SUB_DOMAIN_FIELD] = {"value": sub_domain}
     result = _call("POST", "/rest/api/2/issue", body={"fields": fields})
     return result.get("key")
 
