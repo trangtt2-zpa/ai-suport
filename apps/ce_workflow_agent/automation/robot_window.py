@@ -2,7 +2,9 @@
 
 Trang web gửi vị trí/kích thước cửa sổ của nó (screenX/Y, outerWidth/Height) khi bấm ▶ Run;
 `apply()` dùng CDP `Browser.setWindowBounds` thu nhỏ và đặt cửa sổ robot đè lên góc đó.
-Chưa có toạ độ (chưa bấm Run từ web app) thì giữ cách cũ (phóng to / BROWSER_WINDOW=corner).
+Mặc định (BROWSER_WINDOW=max từ 2026-12-01) cửa sổ robot phóng to, không thu nhỏ: cửa sổ nhỏ làm CS Tool đổi layout
+mobile nên locator (modal, ô tìm kiếm) timeout. Chỉ khi đặt BROWSER_WINDOW=webapp mới thu nhỏ vào góc cửa sổ web app;
+chưa có toạ độ (chưa bấm Run từ web app) thì giữ cách phóng to / BROWSER_WINDOW=corner.
 Mọi lỗi bị nuốt — đặt vị trí chỉ để tiện xem, không được làm hỏng lần chạy."""
 
 import os
@@ -16,7 +18,7 @@ def set_geometry(x, y, w, h):
 
 
 def enabled():
-    return os.getenv("BROWSER_WINDOW", "webapp").strip().lower() == "webapp"
+    return os.getenv("BROWSER_WINDOW", "max").strip().lower() == "webapp"
 
 
 def target_bounds():

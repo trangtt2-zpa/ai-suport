@@ -69,11 +69,11 @@ def _screen_size():
 
 
 def _window_args():
-    """Đối số cửa sổ Chromium. Mặc định phóng to; robot_window sau đó đặt vào góc cửa sổ webapp khi biết toạ độ (BROWSER_WINDOW=webapp, mặc định; =max luôn toàn màn hình).
+    """Đối số cửa sổ Chromium. Mặc định phóng to; robot_window sau đó đặt vào góc cửa sổ webapp khi biết toạ độ (BROWSER_WINDOW=webapp; mặc định là max = luôn toàn màn hình).
     BROWSER_WINDOW=corner: thu nhỏ (BROWSER_WINDOW_SIZE=WxH, mặc định 760x560) đặt ở góc PHẢI
     trên của màn hình để vừa xem webapp vừa theo dõi robot chạy; BROWSER_WINDOW_POS=X,Y ghi đè
     vị trí. Không biết được vị trí cửa sổ trình duyệt của webapp nên lấy góc phải màn hình."""
-    if os.getenv("BROWSER_WINDOW", "webapp").strip().lower() != "corner":
+    if os.getenv("BROWSER_WINDOW", "max").strip().lower() != "corner":
         return ["--start-maximized"]
     try:
         w, h = (int(v) for v in os.getenv("BROWSER_WINDOW_SIZE", "760x560").lower().split("x"))
