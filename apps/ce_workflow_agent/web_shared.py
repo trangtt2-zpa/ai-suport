@@ -408,6 +408,30 @@ EKYC_REGRESSION_CASES = [
         ("export", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → Tìm kiếm → bấm Xuất EXCEL", "Tải được file Excel không rỗng, hoặc API exportupgradelevellog trả returnCode 1 (nhận yêu cầu xuất — file gửi bất đồng bộ, cần PO xác nhận nơi nhận)"),
         ("export_update", "Bấm Xuất EXCEL (cập nhật)", "Tải được file Excel không rỗng, hoặc API exportadjustekyclog trả returnCode 1"),
     ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-32", "Dữ liệu mọi dòng đủ thông tin qua nhiều trang", [
+        ("search", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → Tìm kiếm", "API trả > 10 hồ sơ"),
+        ("page1", "Đọc trang 1", "Mọi dòng có Mã yêu cầu, Họ và tên, Số giấy tờ (không rỗng)"),
+        ("page2", "Sang trang 2", "Mọi dòng có Mã yêu cầu, Họ và tên, Số giấy tờ (không rỗng)"),
+        ("page3", "Sang trang 3", "Mọi dòng có Mã yêu cầu, Họ và tên, Số giấy tờ (không rỗng)"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-33", "Bảng Cập nhật định danh có cột và dòng đủ dữ liệu", [
+        ("headers", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → Tìm kiếm → xem bảng 'Cập nhật định danh'", "Bảng có các cột"),
+        ("rows", "Đọc các dòng bảng 2", "Không có dòng trống hoàn toàn"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-34", "Kết hợp lọc Trạng thái và Kyc Source", [
+        ("search", f"{_EKYC_OPEN} → Trạng thái AUTO_APPROVE + Kyc Source '6 - ', khoảng ngày → Tìm kiếm", "Có hồ sơ"),
+        ("status", "Đối chiếu cột Trạng thái định danh", "Mọi dòng bắt đầu bằng AUTO_APPROVE"),
+        ("source", "Đối chiếu cột Nguồn yêu cầu", "Mọi dòng bắt đầu bằng '6 - '"),
+    ], [{"label": "Trạng thái", "value": "AUTO_APPROVE"}, {"label": "Kyc Source", "value": "6 - "}, *_ekyc_range_data()]),
+    _ekyc_case("TC-35", "Tìm kiếm lặp 10 lần luôn trả đủ dữ liệu", [
+        ("stable_total", f"{_EKYC_OPEN} → Trạng thái ALL, khoảng ngày → Tìm kiếm 10 lần", "Tổng hồ sơ không đổi giữa các lần"),
+        ("rows_full", "Đọc trang 1 sau mỗi lần tìm", "Luôn 10 dòng, đủ Họ và tên và Số giấy tờ"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
+    _ekyc_case("TC-36", "Tìm theo UserID của 3 hồ sơ khác nhau", [
+        ("user1", f"{_EKYC_OPEN} → Thông tin = UserID của dòng 1 → Tìm kiếm", "Request gửi đúng UserID, ra đúng hồ sơ, có Họ và tên"),
+        ("user2", "Lặp với UserID của dòng 2", "Như trên"),
+        ("user3", "Lặp với UserID của dòng 3", "Như trên"),
+    ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
 ]
 
 OUTAPP_LIST_USER_ID = "250505000000976"

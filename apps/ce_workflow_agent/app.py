@@ -568,6 +568,7 @@ USER_QUERY_TC_OVERRIDE_FIELDS.update({
     "TC-28": [{"key": "status", "label": "Trạng thái", "default": lambda: "POSTPONE_REJECT"}, *_ekyc_date_fields()],
     "TC-29": _ekyc_date_fields(),
     "TC-30": _ekyc_date_fields(),
+    **{tc: _ekyc_date_fields() for tc in ("TC-32", "TC-33", "TC-34", "TC-35", "TC-36")},
 })
 
 

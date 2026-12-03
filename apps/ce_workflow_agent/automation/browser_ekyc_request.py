@@ -429,6 +429,121 @@ async def tc29_view_detail(date_from, date_to):
     return await _run("tc29", go)
 
 
+REQUIRED_COLUMNS = ("Mã yêu cầu", "Họ và tên", "Số giấy tờ")
+
+
+async def _next_page(page, table_index=0):
+    """Bấm trang kế của bảng; False khi không còn trang."""
+    pager = page.locator(".ant-pagination").nth(table_index).locator(".ant-pagination-next").first
+    if await pager.count() == 0 or await pager.get_attribute("aria-disabled") == "true":
+        return False
+    await pager.click()
+    await page.wait_for_timeout(1500)
+    return True
+
+
+async def tc32_rows_complete_over_pages(date_from, date_to, pages=3):
+    """Dữ liệu mọi dòng đủ thông tin qua nhiều trang (bắt lỗi item rỗng của API sau khi nâng Java 11)."""
+    async def go(page):
+        await _fresh(page, "ALL", (date_from, date_to))
+        body, _ = await _search(page)
+        total = _total(body) or 0
+        checks = [check("search", total > 10, f"API trả {total} hồ sơ (cần > 10 dòng để kiểm nhiều trang)")]
+        for n in range(1, pages + 1):
+            cols = {c: await _table_column(page, c) for c in REQUIRED_COLUMNS}
+            missing_cols = [c for c, v in cols.items() if v is None]
+            rows = len(next((v for v in cols.values() if v), []))
+            empty = {c: sum(1 for x in v if not x) for c, v in cols.items() if v}
+            ok = not missing_cols and rows > 0 and not any(empty.values())
+            checks.append(check(f"page{n}", ok, f"Trang {n}: {rows} dòng; thiếu cột {missing_cols or 'không'}; "
+                                                f"số ô rỗng theo cột {empty}"))
+            if n < pages and not await _next_page(page):
+                checks.append(check("paging", False, f"Không sang được trang {n + 1} dù API có {total} hồ sơ"))
+                break
+        return {"checks": checks}
+    return await _run("tc32", go)
+
+
+async def tc33_update_table(date_from, date_to):
+    """Bảng 'Cập nhật định danh': có cột, các dòng (nếu có) không rỗng."""
+    async def go(page):
+        await _fresh(page, "ALL", (date_from, date_to))
+        await _search(page)
+        table = page.locator(".ant-table").nth(1)
+        headers = [h.strip() for h in await table.locator(".ant-table-thead th").all_inner_texts()]
+        rows = await table.locator(".ant-table-tbody tr.ant-table-row").evaluate_all(
+            "rs => rs.map(r => Array.from(r.querySelectorAll('td')).map(td => td.innerText.trim()))")
+        blank = [i + 1 for i, r in enumerate(rows) if not any(r)]
+        return {"checks": [
+            check("headers", len(headers) > 0, f"Bảng 2 có {len(headers)} cột: {headers}"),
+            check("rows", not blank, f"Bảng 2 có {len(rows)} dòng; dòng trống hoàn toàn: {blank or 'không'}; "
+                                      f"dòng đầu: {rows[0] if rows else '(không có dữ liệu)'}"),
+        ]}
+    return await _run("tc33", go)
+
+
+async def tc34_combine_filters(date_from, date_to, status="AUTO_APPROVE", source_prefix="6 - "):
+    """Kết hợp Trạng thái + Kyc Source: mọi dòng thỏa cả hai điều kiện."""
+    async def go(page):
+        await _fresh(page, status, None)
+        await _select(page, "Kyc Source", source_prefix)
+        await _set_range(page, date_from, date_to)
+        body, req = await _search(page)
+        st = await _table_column(page, "Trạng thái định danh") or []
+        src = await _table_column(page, "Nguồn yêu cầu") or []
+        return {"checks": [
+            check("search", (_total(body) or 0) > 0, f"Lọc {status} + '{source_prefix.strip()}': API trả {_total(body)} hồ sơ "
+                                                    f"(request status {req.get('status')}, kycsource {req.get('kycsource')})"),
+            check_column_all("status", st, lambda c: c.startswith(status), f"Trạng thái định danh bắt đầu bằng {status}"),
+            check_column_all("source", src, lambda c: c.startswith(source_prefix), f"Nguồn yêu cầu bắt đầu bằng '{source_prefix.strip()}'"),
+        ]}
+    return await _run("tc34", go)
+
+
+async def tc35_repeat_search(date_from, date_to, times=10):
+    """Lặp cùng 1 tìm kiếm nhiều lần: tổng không đổi, trang 1 luôn đủ dữ liệu (bắt lỗi chập chờn)."""
+    async def go(page):
+        await _fresh(page, "ALL", (date_from, date_to))
+        totals, bad = [], []
+        for i in range(1, times + 1):
+            body, _ = await _search(page)
+            totals.append(_total(body))
+            names = await _table_column(page, "Họ và tên") or []
+            ids = await _table_column(page, "Số giấy tờ") or []
+            if len(names) != 10 or not all(names) or not all(ids):
+                bad.append(f"lần {i}: {len(names)} dòng, tên rỗng {sum(1 for n in names if not n)}, giấy tờ rỗng {sum(1 for n in ids if not n)}")
+        return {"checks": [
+            check("stable_total", len(set(totals)) == 1 and bool(totals[0]), f"{times} lần tìm: tổng hồ sơ {sorted(set(totals))}"),
+            check("rows_full", not bad, f"{times} lần tìm, trang 1 luôn 10 dòng đủ Họ và tên/Số giấy tờ" + (f"; lỗi: {bad[:3]}" if bad else "")),
+        ]}
+    return await _run("tc35", go)
+
+
+async def tc36_search_userid_rows(date_from, date_to, count=3):
+    """Tìm theo UserID của nhiều dòng khác nhau → mỗi lần ra đúng hồ sơ (không dính lỗi SĐT/Số giấy tờ của TC-26)."""
+    async def go(page):
+        await _fresh(page, "ALL", (date_from, date_to))
+        body, _ = await _search(page)
+        content = ((body or {}).get("data") or {}).get("content") or []
+        ids = [str(it.get("userId")) for it in content if it.get("userId")][:count]
+        if len(ids) < count:
+            raise BrowserEkycError(f"Chỉ lấy được {len(ids)} UserID trong {date_from} – {date_to}.")
+        checks = []
+        for i, uid in enumerate(ids, 1):
+            await _fresh(page, "ALL", None)
+            await _select(page, "Thông tin", "UserID")
+            await _type_info(page, uid)
+            await _set_range(page, date_from, date_to)
+            body, req = await _search(page)
+            rows = ((body or {}).get("data") or {}).get("content") or []
+            names = await _table_column(page, "Họ và tên") or []
+            ok = req.get("infovalue") == uid and rows and all(str(r.get("userId")) == uid for r in rows) and all(names)
+            checks.append(check(f"user{i}", bool(ok), f"UserID {uid}: request gửi {req.get('infovalue')!r}; API trả {_total(body)} hồ sơ; "
+                                                     f"Họ và tên hiển thị {names[:2]}"))
+        return {"checks": checks}
+    return await _run("tc36", go)
+
+
 async def _export(page, name):
     """Bấm nút xuất, chờ file tải về ở BẤT KỲ tab nào (nút xuất của CS Tool thường mở tab mới rồi tải
     ở tab đó — page.expect_download() trên tab gốc sẽ bỏ lỡ, xem browser_userquery._verify_exports)."""

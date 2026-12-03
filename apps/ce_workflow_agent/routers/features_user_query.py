@@ -28,6 +28,11 @@ EKYC_TC_RUNNERS = {
     "TC-28": lambda v: bekycsvc.tc28_empty_result(v["date_from"], v["date_to"], v["status"]),
     "TC-29": lambda v: bekycsvc.tc29_view_detail(v["date_from"], v["date_to"]),
     "TC-30": lambda v: bekycsvc.tc30_export(v["date_from"], v["date_to"]),
+    "TC-32": lambda v: bekycsvc.tc32_rows_complete_over_pages(v["date_from"], v["date_to"]),
+    "TC-33": lambda v: bekycsvc.tc33_update_table(v["date_from"], v["date_to"]),
+    "TC-34": lambda v: bekycsvc.tc34_combine_filters(v["date_from"], v["date_to"]),
+    "TC-35": lambda v: bekycsvc.tc35_repeat_search(v["date_from"], v["date_to"]),
+    "TC-36": lambda v: bekycsvc.tc36_search_userid_rows(v["date_from"], v["date_to"]),
 }
 
 async def _run_ekyc_case(tc_id):
