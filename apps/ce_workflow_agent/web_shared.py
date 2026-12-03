@@ -377,6 +377,8 @@ EKYC_REGRESSION_CASES = [
     _ekyc_case("TC-23", "Tìm Trạng thái ALL trong khoảng Ngày tạo có data", [
         ("search", f"{_EKYC_OPEN} → Trạng thái ALL, Ngày tạo = Từ ngày – Đến ngày → Tìm kiếm", "Có kết quả, bảng hiện 10 dòng/trang (hoặc ít hơn nếu tổng < 10)"),
         ("dates", "Đối chiếu cột Ngày tạo", "Mọi dòng có Ngày tạo nằm trong khoảng đã chọn"),
+        ("info_name", "Đối chiếu cột Họ và tên", "Mọi dòng có Họ và tên (không rỗng)"),
+        ("info_idnum", "Đối chiếu cột Số giấy tờ", "Mọi dòng có Số giấy tờ (không rỗng)"),
     ], [{"label": "Trạng thái", "value": "ALL"}, *_ekyc_range_data()]),
     _ekyc_case("TC-24", "Lọc theo Trạng thái trả đúng hồ sơ", [
         ("search", f"{_EKYC_OPEN} → chọn Trạng thái, Ngày tạo = Từ ngày – Đến ngày → Tìm kiếm", "Có kết quả"),

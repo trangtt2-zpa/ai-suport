@@ -312,6 +312,8 @@ async def tc23_search_all(date_from, date_to):
             check("search", total > 0 and len(days) == min(10, total),
                   f"API trả {total} hồ sơ; bảng hiện {len(days)} dòng/trang (request {req.get('transdatefrom')} – {req.get('transdateto')}, status {req.get('status')})"),
             check_dates_in_range("dates", days, date_from, date_to),
+            check_column_all("info_name", await _table_column(page, "Họ và tên") or [], bool, "cột Họ và tên không rỗng"),
+            check_column_all("info_idnum", await _table_column(page, "Số giấy tờ") or [], bool, "cột Số giấy tờ không rỗng"),
         ]}
     return await _run("tc23", go)
 
