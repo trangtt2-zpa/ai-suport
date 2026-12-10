@@ -470,6 +470,49 @@ async def tc_047(ctx):
     await rf.close_form(page)
 
 
+MMF_CREATE_DEPOSIT = 50_000
+
+
+@handler("TC-MR-046")
+async def tc_046(ctx):
+    """Tạo yêu cầu thu hồi nguồn MMF: user test mới có MMF Open 50.000đ → tạo thành công, response
+    source_type = 2, cột Nguồn tiền "MMF", ticket vào bước chờ duyệt đầu tiên (không kẹt Khởi tạo,
+    BUG-MR-12). Ví nạp 100.000đ rồi gửi MMF 50.000đ qua gRPC; nạp lỗi (bảo trì) thì dừng, không tạo ticket."""
+    page = ctx.page
+    user_id = await ctx.fresh_user(100_000)  # ví 100.000đ rồi gửi MMF 50.000đ (nạp MMF trừ ví)
+    created, note = await asyncio.to_thread(mmfaccsvc.ensure_mmf_account, user_id)
+    ctx.note(f"Tạo MMF cho {user_id}: {'đã tạo' if created else note}")
+    try:
+        dep = await asyncio.to_thread(mmfsvc.confirm_order_deposit, user_id, MMF_CREATE_DEPOSIT)
+    except mmfsvc.MmfDepositError as exc:
+        raise CaseAbort(f"Không nạp được MMF cho user test ({exc}) nên không tạo được yêu cầu MMF") from exc
+    if dep.get("code") != 0:
+        raise CaseAbort(f"Nạp MMF không thành công (code={dep.get('code')}, {dep.get('message')})")
+
+    await rf.open_create_form(page)
+    await rf.select_text(page, "source", MMF)
+    await rf.select_text(page, "type", type_name(11))
+    await rf.select_text(page, "department", "CS")
+    lines = (await rf.fill_user(page, user_id))["lines"]
+    balance = next((ln for ln in lines if ln.startswith("Số dư MMF")), "(không có dòng Số dư MMF)")
+    ctx.check("Số dư MMF dưới User ID", MMF_CREATE_DEPOSIT, balance,
+              ok=_money(balance.split(":", 1)[-1]) == MMF_CREATE_DEPOSIT)
+    ctx.check("Trạng thái MMF", "Trạng thái MMF: Open", lines, ok="Trạng thái MMF: Open" in lines)
+    ctx.check("User ID nhận tiền bị khoá", True, await rf.is_locked(page, "receiver"))
+    await rf.fill(page, "amount", 1000)
+    await rf.upload_attachment(page, await _attachment())
+    result = await rf.submit(page)
+    tid = _expect_created(ctx, user_id, result)
+    data = rf.created_data(rf.create_calls(result)[0])
+    ctx.check("response source_type", 2, data.get("source_type"), ok=str(data.get("source_type")) == "2")
+    ctx.check("Modal đóng sau khi tạo", "đóng", "vẫn mở" if result["modal_open"] else "đóng")
+    row = await rf.find_row(page, tid, user_id)
+    ctx.check("Cột Nguồn tiền", MMF, row.get(COL["source"]))
+    status = row.get(COL["status"]) or ""
+    ctx.check("Trạng thái là bước chờ phê duyệt đầu tiên (BUG-MR-12)", "bước chờ phê duyệt đầu tiên",
+              status, ok=_first_approval_status(status))
+
+
 @handler("TC-MR-050")
 async def tc_050(ctx):
     page = ctx.page

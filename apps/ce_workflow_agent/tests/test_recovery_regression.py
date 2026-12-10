@@ -21,7 +21,7 @@ from automation import recovery_form as rf  # noqa: E402
 MR_TD = APP_DIR / "docs" / "features" / "test_design" / "money_recovery.md"
 DOT1 = [f"TC-MR-{n:03d}" for n in (1, 2, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21,
                                     22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33, 39, 41, 42, 43,
-                                    44, 47, 50, 52, 53, 54, 55, 58, 59, 60, 61, 62, 64, 68)]
+                                    44, 46, 47, 50, 52, 53, 54, 55, 58, 59, 60, 61, 62, 64, 68)]
 
 
 class TypeTableTest(unittest.TestCase):
