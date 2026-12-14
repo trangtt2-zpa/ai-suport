@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Merchant Ops Agent{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css{% if static_version is defined %}?v={{ static_version('style.css') }}{% endif %}">
+</head>
+<body>
+{% if user %}
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <a href="/kb">Merchant Ops Agent</a>
+      </div>
+      <nav class="sidenav">
+        <a href="/kb" class="{{ 'active' if section == 'kb' }}">Merchant Knowledge</a>
+      </nav>
+      <div class="sidebar-footer">
+        <span>{{ user }}</span>
+        <a href="/logout">Đăng xuất</a>
+      </div>
+    </aside>
+    <main class="main-content">
+      {% for f in flashes %}
+        <div class="flash flash-{{ f.category }}">{{ f.message }}</div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+{% else %}
+  {% for f in flashes %}
+    <div class="flash flash-{{ f.category }}">{{ f.message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+{% endif %}
+</body>
+</html>
