@@ -1,4 +1,5 @@
 # apps/merchant_workflow_agent/tests/test_web_core.py
+import sys
 import unittest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
@@ -66,6 +67,21 @@ class TestWebCore(unittest.TestCase):
 
     def test_templates_loader_configured(self):
         self.assertIsNotNone(templates.env.loader)
+
+
+class TestRenderLlmMarkdown(unittest.TestCase):
+    def test_renders_markdown_through_normalizer(self):
+        import types
+        from unittest import mock
+
+        import web_core
+
+        fake_llm = types.ModuleType("services.llm")
+        fake_llm.normalize_markdown_lists = lambda text: text  # identity stub; real one is Task 4
+        with mock.patch.dict(sys.modules, {"services.llm": fake_llm}):
+            html = web_core._render_llm_markdown("**đậm** và dòng 2")
+        self.assertIn("<strong>đậm</strong>", html)
+        self.assertIn("<p>", html)
 
 
 if __name__ == "__main__":
