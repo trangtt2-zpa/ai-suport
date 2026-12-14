@@ -22,8 +22,8 @@ class TestContextBlocksToText(unittest.TestCase):
 class TestIterStreamJson(unittest.TestCase):
     def test_yields_text_deltas_and_result(self):
         lines = [
-            '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Xin "}}',
-            '{"type":"content_block_delta","delta":{"type":"text_delta","text":"chào"}}',
+            '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Xin "}}}',
+            '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"chào"}}}',
             '{"type":"result","result":"Xin chào"}',
         ]
         events = list(llm._iter_stream_json(lines))

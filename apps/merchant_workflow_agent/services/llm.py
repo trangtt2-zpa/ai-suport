@@ -73,55 +73,67 @@ def _iter_stream_json(lines):
             continue
         try:
             event = json.loads(line)
-        except json.JSONDecodeError:
+        except ValueError:
             continue
-        event_type = event.get("type")
-        if event_type == "content_block_delta":
-            delta = event.get("delta", {})
-            if delta.get("type") == "text_delta":
-                yield ("text", delta.get("text", ""))
-        elif event_type == "result":
-            yield ("result", event)
+        if event.get("type") == "stream_event":
+            inner = event.get("event") or {}
+            delta = inner.get("delta") or {}
+            if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                if delta.get("text"):
+                    yield "text", delta["text"]
+        elif event.get("type") == "result":
+            yield "result", event
 
 
 def _stream_claude(prompt: str, system_prompt: str, timeout: int = TIMEOUT_SECONDS):
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-        f.write(prompt)
-        prompt_path = f.name
-
-    cmd = [
-        "claude", "-p", "--system-prompt", system_prompt,
+    command = [
+        "claude", "-p", prompt,
+        "--append-system-prompt", system_prompt,
+        "--disallowed-tools", DISALLOWED_TOOLS,
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--disallowedTools", DISALLOWED_TOOLS,
     ]
-    proc = subprocess.Popen(
-        cmd, stdin=open(prompt_path), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    )
+    stderr_file = tempfile.TemporaryFile(mode="w+")
+    try:
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr_file, text=True, bufsize=1)
+    except FileNotFoundError:
+        stderr_file.close()
+        raise LLMError("Không tìm thấy lệnh `claude` trên máy này — cần cài Claude Code CLI.") from None
 
-    timer = threading.Timer(timeout, proc.kill)
+    timed_out = threading.Event()
+
+    def _kill_on_timeout():
+        timed_out.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, _kill_on_timeout)
     timer.start()
     got_text = False
-    last_result = None
+    result = None
     try:
-        for line in proc.stdout:
-            for kind, payload in _iter_stream_json([line]):
-                if kind == "text":
-                    got_text = True
-                    yield payload
-                elif kind == "result":
-                    last_result = payload
+        for kind, value in _iter_stream_json(proc.stdout):
+            if kind == "text":
+                got_text = True
+                yield value
+            else:
+                result = value
         proc.wait()
     finally:
         timer.cancel()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
-    if proc.returncode != 0 and not got_text:
-        stderr = proc.stderr.read() if proc.stderr else ""
-        if proc.returncode == -9:
+    try:
+        if timed_out.is_set():
             raise LLMTimeoutError(f"claude -p timeout sau {timeout}s")
-        raise LLMError(f"claude -p lỗi (code={proc.returncode}): {stderr[:500]}")
-
-    if not got_text and last_result:
-        yield last_result.get("result", "")
+        if result is None or result.get("is_error") or proc.returncode != 0:
+            stderr_file.seek(0)
+            detail = (result or {}).get("result") or stderr_file.read().strip()
+            raise LLMError(f"claude -p lỗi: {str(detail)[:500]}")
+        if not got_text and result.get("result"):
+            yield result["result"]
+    finally:
+        stderr_file.close()
 
 
 def answer_question_stream(question: str, context_blocks: list[dict]):
