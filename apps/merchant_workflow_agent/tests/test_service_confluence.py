@@ -13,6 +13,15 @@ class TestExtractKeywords(unittest.TestCase):
         terms = svc.extract_keywords("merchant onboarding kyc settlement reconciliation wallet disbursement", max_terms=3)
         self.assertLessEqual(len(terms), 3)
 
+    def test_preserves_vietnamese_diacritics(self):
+        terms = svc.extract_keywords("Luồng đối soát giao dịch thất bại ở bước nào?")
+        self.assertIn("đối", terms)
+        self.assertIn("soát", terms)
+        # a broken ASCII-only tokenizer would fragment "đối soát" into single
+        # letters like "i" / "t" — none of those should appear as standalone terms
+        self.assertNotIn("i", terms)
+        self.assertNotIn("t", terms)
+
 
 class TestSearchPages(unittest.TestCase):
     @patch("services.service_confluence.ca")

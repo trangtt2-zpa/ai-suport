@@ -27,15 +27,16 @@ class ConfluenceError(Exception):
 
 
 _STOPWORDS = {
-    "la", "va", "cua", "cho", "voi", "trong", "khi", "nao", "gi", "nhu", "the",
-    "mot", "co", "duoc", "qua", "nay", "do", "den", "theo", "tren", "sau", "truoc",
+    "là", "và", "của", "cho", "với", "trong", "khi", "nào", "gì", "như", "thế",
+    "một", "có", "được", "qua", "này", "do", "đến", "theo", "trên", "sau", "trước",
     "the", "is", "are", "the", "a", "an", "of", "to", "in", "on", "for", "and", "or",
     "what", "how", "when", "where", "does", "do", "did",
 }
 
 
 def _tokenize(text: str) -> list[str]:
-    return re.findall(r"[a-zA-Z0-9\-]+", text.lower())
+    # giữ dấu tiếng Việt và gạch nối để không tách rời tên service dạng "owl-freeze-balance"
+    return re.findall(r"[a-zA-ZÀ-ỹ0-9]+(?:-[a-zA-ZÀ-ỹ0-9]+)*", text.lower())
 
 
 def extract_keywords(question: str, max_terms: int = 4) -> list[str]:
