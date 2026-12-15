@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 
 from app_paths import APP_DIR, REPO_ROOT
 

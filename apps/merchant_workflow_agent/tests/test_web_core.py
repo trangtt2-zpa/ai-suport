@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from starlette.middleware.sessions import SessionMiddleware
 
-from web_core import NotAuthenticated, require_login, flash, pop_flashes, render, templates
+from web_core import NotAuthenticated, require_login, flash, pop_flashes, templates
 
 
 def _build_app():

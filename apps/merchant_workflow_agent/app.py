@@ -10,7 +10,6 @@ from starlette.middleware.sessions import SessionMiddleware
 from app_paths import APP_DIR
 from web_core import render, flash, NotAuthenticated
 from routers.kb import router as kb_router
-from services import llm  # re-exported for tests (webapp.llm.SOURCES_MARKER)
 
 WEB_USER = os.getenv("WEB_USER", "admin")
 WEB_PASSWORD = os.getenv("WEB_PASSWORD", "")

@@ -1,8 +1,5 @@
 """Jinja templates, render helper, flash messages, auth guard — dùng chung mọi router."""
 
-import os
-import time
-
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 

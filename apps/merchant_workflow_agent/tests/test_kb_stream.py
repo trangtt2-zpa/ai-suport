@@ -4,6 +4,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import app as webapp
+from services import llm
 
 
 class TestLoginRequired(unittest.TestCase):
@@ -41,7 +42,7 @@ class TestKbStream(unittest.TestCase):
         )
         mock_stream.return_value = iter([
             "Đây là câu trả lời.\n",
-            f"{webapp.llm.SOURCES_MARKER}\n- Confluence — Settlement V4\n",
+            f"{llm.SOURCES_MARKER}\n- Confluence — Settlement V4\n",
         ])
 
         resp = self.client.get("/kb/stream?q=settlement+v4")
