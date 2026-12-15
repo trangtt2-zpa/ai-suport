@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/style.css{% if static_version is defined %}?v={{ static_version('style.css') }}{% endif %}">
 </head>
 <body>
+{% set page_content %}{% block content %}{% endblock %}{% endset %}
 {% if user %}
   <div class="app-shell">
     <aside class="sidebar">
@@ -25,14 +26,14 @@
       {% for f in flashes %}
         <div class="flash flash-{{ f.category }}">{{ f.message }}</div>
       {% endfor %}
-      {% block content %}{% endblock %}
+      {{ page_content }}
     </main>
   </div>
 {% else %}
   {% for f in flashes %}
     <div class="flash flash-{{ f.category }}">{{ f.message }}</div>
   {% endfor %}
-  {% block content %}{% endblock %}
+  {{ page_content }}
 {% endif %}
 </body>
 </html>
