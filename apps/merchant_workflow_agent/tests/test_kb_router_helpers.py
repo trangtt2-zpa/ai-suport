@@ -70,5 +70,31 @@ class TestKbStreamEventsConfluenceError(unittest.TestCase):
         self.assertIn("message", payload)
 
 
+class TestKbStreamEventsLLMError(unittest.TestCase):
+    def test_emits_sources_then_error_when_llm_fails_mid_stream(self):
+        from services import llm
+
+        def _raising_stream(question, context_blocks):
+            yield "Đang trả lời"
+            raise llm.LLMTimeoutError("claude -p timeout sau 60s")
+
+        with mock.patch(
+            "routers.kb.assistant.gather_context",
+            return_value=([{"label": "X", "body": "y", "url": "https://x/1"}], []),
+        ), mock.patch(
+            "routers.kb.llm.answer_question_stream",
+            side_effect=_raising_stream,
+        ):
+            events = list(_kb_stream_events("câu hỏi bất kỳ"))
+
+        event_names = [e.split("\n", 1)[0] for e in events]
+        self.assertEqual(event_names[0], "event: sources")
+        self.assertEqual(event_names[-1], "event: error")
+        self.assertNotIn("event: done", event_names)
+        data_line = [l for l in events[-1].split("\n") if l.startswith("data: ")][0]
+        payload = json.loads(data_line[len("data: "):])
+        self.assertIn("message", payload)
+
+
 if __name__ == "__main__":
     unittest.main()

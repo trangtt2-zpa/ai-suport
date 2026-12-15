@@ -64,13 +64,17 @@ def _kb_stream_events(question: str):
 
     visible_so_far = ""
     raw = ""
-    for chunk in llm.answer_question_stream(question, context_blocks):
-        raw += chunk
-        visible = _visible_answer(raw)
-        new_text = visible[len(visible_so_far):]
-        if new_text:
-            yield _sse("delta", {"text": new_text})
-        visible_so_far = visible
+    try:
+        for chunk in llm.answer_question_stream(question, context_blocks):
+            raw += chunk
+            visible = _visible_answer(raw)
+            new_text = visible[len(visible_so_far):]
+            if new_text:
+                yield _sse("delta", {"text": new_text})
+            visible_so_far = visible
+    except llm.LLMError as e:  # lỗi gọi claude -p (timeout, không đăng nhập, hết quota, ...)
+        yield _sse("error", {"message": f"Lỗi hỏi đáp: {e}"})
+        return
 
     answer_text, used_labels = llm.parse_answer(raw)
     answer_html = _render_llm_markdown(answer_text)

@@ -27,9 +27,18 @@ app.add_middleware(SessionMiddleware, secret_key=WEB_SECRET_KEY, session_cookie=
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
 
 
+def _safe_next(next_url, fallback):
+    """Chỉ cho phép `next` là đường dẫn cùng gốc (bắt đầu bằng "/" và không phải "//..." —
+    dạng protocol-relative mà trình duyệt vẫn hiểu là domain khác); nếu không, trả về fallback
+    để tránh open redirect qua tham số `next`."""
+    if next_url and next_url.startswith("/") and not next_url.startswith("//"):
+        return next_url
+    return fallback
+
+
 @app.exception_handler(NotAuthenticated)
 async def auth_exception_handler(request: Request, exc: NotAuthenticated):
-    return RedirectResponse(url=f"/login?next={request.url.path}", status_code=302)
+    return RedirectResponse(url=f"/login?next={_safe_next(request.url.path, '/kb')}", status_code=302)
 
 
 app.include_router(kb_router)
@@ -42,18 +51,20 @@ async def root():
 
 @app.get("/login")
 async def login_form(request: Request, next: str = "/kb"):
+    safe_next = _safe_next(next, "/kb")
     if request.session.get("user"):
-        return RedirectResponse(url=next or "/kb", status_code=302)
-    return render(request, "login.html", next=next)
+        return RedirectResponse(url=safe_next, status_code=302)
+    return render(request, "login.html", next=safe_next)
 
 
 @app.post("/login")
 async def login_submit(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/kb")):
+    safe_next = _safe_next(next, "/kb")
     if username == WEB_USER and password == WEB_PASSWORD:
         request.session["user"] = username
-        return RedirectResponse(url=next or "/kb", status_code=302)
+        return RedirectResponse(url=safe_next, status_code=302)
     flash(request, "Sai tài khoản hoặc mật khẩu.", "error")
-    return RedirectResponse(url=f"/login?next={next}", status_code=302)
+    return RedirectResponse(url=f"/login?next={safe_next}", status_code=302)
 
 
 @app.get("/logout")

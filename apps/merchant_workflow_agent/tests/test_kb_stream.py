@@ -24,6 +24,36 @@ class TestLoginRequired(unittest.TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(resp.headers["location"].startswith("/login"))
 
+    def test_login_rejects_open_redirect_via_next(self):
+        resp = self.client.post(
+            "/login",
+            data={
+                "username": webapp.WEB_USER,
+                "password": webapp.WEB_PASSWORD,
+                "next": "https://evil.example",
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(resp.status_code, 302)
+        location = resp.headers["location"]
+        self.assertNotIn("evil.example", location)
+        self.assertEqual(location, "/kb")
+
+    def test_login_rejects_protocol_relative_redirect_via_next(self):
+        resp = self.client.post(
+            "/login",
+            data={
+                "username": webapp.WEB_USER,
+                "password": webapp.WEB_PASSWORD,
+                "next": "//evil.example",
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(resp.status_code, 302)
+        location = resp.headers["location"]
+        self.assertNotIn("evil.example", location)
+        self.assertEqual(location, "/kb")
+
 
 class TestKbStream(unittest.TestCase):
     def setUp(self):
