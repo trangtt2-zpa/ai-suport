@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập — Merchant Ops Agent{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <div class="card login-card">
+    <h1>Merchant Ops Agent</h1>
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-row">
+        <label>Tài khoản</label>
+        <input type="text" name="username" required autofocus>
+      </div>
+      <div class="form-row">
+        <label>Mật khẩu</label>
+        <input type="password" name="password" required>
+      </div>
+      <button class="btn" type="submit" style="width:100%">Đăng nhập</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

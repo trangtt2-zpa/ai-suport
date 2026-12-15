@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Merchant Knowledge — Merchant Ops Agent{% endblock %}
+{% block content %}
+<h1>Merchant Knowledge</h1>
+<p class="muted">Hỏi bất kỳ điều gì về domain Merchant Operation của Zalopay — onboarding, quản lý merchant, thanh toán/hoàn tiền, đối soát/settlement, hợp đồng, công cụ nội bộ...</p>
+
+<form class="toolbar" method="get" action="/kb" id="kb-form">
+  <input type="text" name="q" id="kb-question" value="{{ q }}" placeholder="VD: Luồng Settlement V4 chạy qua service nào?" style="flex:1">
+  <button class="btn" type="submit" id="kb-submit">Hỏi</button>
+</form>
+
+<div class="ai-results-workspace" id="kb-results-workspace">
+<div class="ai-results-empty" id="kb-empty">
+  <strong>Câu trả lời sẽ hiển thị tại đây</strong>
+  <span>Nhập câu hỏi ở phía trên để tra cứu Merchant Knowledge.</span>
+</div>
+<div class="card" id="kb-card" hidden>
+  <h3>Câu hỏi</h3>
+  <p id="kb-card-question" style="margin:0 0 16px; font-weight:600;"></p>
+  <h3>Trang Confluence <span id="kb-sources-title">đang đọc</span></h3>
+  <div id="kb-sources" style="display:flex; flex-direction:column; gap:6px; margin-bottom:16px;"></div>
+  <div id="kb-answer-block" hidden>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <h3 style="margin-right:auto">Trả lời</h3>
+      <span id="kb-status" class="muted" style="font-size:12px"></span>
+      <button type="button" class="btn small secondary" id="kb-stop" hidden>Dừng</button>
+    </div>
+    <div id="kb-answer-stream" class="answer-prose" style="white-space:pre-wrap"></div>
+    <div id="kb-answer" class="answer-prose" hidden></div>
+  </div>
+  <p id="kb-error" class="muted" style="color:var(--danger, #c0392b)" hidden></p>
+</div>
+</div>
+
+<script>
+(function () {
+  const form = document.getElementById('kb-form');
+  const input = document.getElementById('kb-question');
+  const submitBtn = document.getElementById('kb-submit');
+  const el = (id) => document.getElementById(id);
+  let controller = null;
+
+  function renderSources(pages, title) {
+    el('kb-sources-title').textContent = title;
+    const box = el('kb-sources');
+    box.innerHTML = '';
+    if (!pages.length) {
+      box.innerHTML = '<span class="muted">Không có trang nào.</span>';
+      return;
+    }
+    for (const p of pages) {
+      const a = document.createElement('a');
+      a.href = p.url; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = '🔗 ' + p.title + ' ';
+      const space = document.createElement('span');
+      space.className = 'muted';
+      space.textContent = '(' + p.space + ')';
+      a.appendChild(space);
+      box.appendChild(a);
+    }
+  }
+
+  function showError(message) {
+    el('kb-error').textContent = message;
+    el('kb-error').hidden = false;
+  }
+
+  async function ask(question) {
+    el('kb-empty').hidden = true;
+    el('kb-card').hidden = false;
+    el('kb-card-question').textContent = question;
+    el('kb-error').hidden = true;
+    el('kb-answer-block').hidden = false;
+    el('kb-answer-stream').hidden = false;
+    el('kb-answer-stream').textContent = '';
+    el('kb-answer').hidden = true;
+    el('kb-status').textContent = 'Đang tìm kiếm...';
+    submitBtn.disabled = true;
+
+    controller = new AbortController();
+    try {
+      const resp = await fetch('/kb/stream?q=' + encodeURIComponent(question), { signal: controller.signal });
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split('\n\n');
+        buf = parts.pop();
+        for (const part of parts) {
+          const lines = part.split('\n');
+          const eventLine = lines.find((l) => l.startsWith('event: '));
+          const dataLine = lines.find((l) => l.startsWith('data: '));
+          if (!eventLine || !dataLine) continue;
+          const eventName = eventLine.slice('event: '.length);
+          const data = JSON.parse(dataLine.slice('data: '.length));
+          if (eventName === 'sources') {
+            renderSources(data.pages, 'đã đọc');
+            el('kb-status').textContent = 'Đang trả lời...';
+          } else if (eventName === 'delta') {
+            el('kb-answer-stream').textContent += data.text;
+          } else if (eventName === 'done') {
+            el('kb-answer-stream').hidden = true;
+            el('kb-answer').hidden = false;
+            el('kb-answer').innerHTML = data.answer_html;
+            renderSources(data.pages, 'đã dùng');
+            el('kb-status').textContent = '';
+          } else if (eventName === 'error') {
+            el('kb-status').textContent = '';
+            el('kb-answer-block').hidden = true;
+            showError(data.message || 'Đã xảy ra lỗi.');
+          }
+        }
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') showError('Lỗi: ' + err.message);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) return;
+    history.replaceState(null, '', '/kb?q=' + encodeURIComponent(q));
+    ask(q);
+  });
+
+  if (input.value.trim()) {
+    ask(input.value.trim());
+  }
+})();
+</script>
+{% endblock %}
