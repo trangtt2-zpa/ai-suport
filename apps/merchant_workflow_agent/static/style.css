@@ -1,0 +1,21 @@
+/* apps/merchant_workflow_agent/static/style.css */
+body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #0f1115; color: #e5e7eb; }
+.app-shell { display: flex; min-height: 100vh; }
+.sidebar { width: 220px; background: #161a22; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.sidebar-brand a { color: #e5e7eb; text-decoration: none; font-weight: 700; }
+.sidenav a { display: block; padding: 8px 10px; border-radius: 6px; color: #cbd5e1; text-decoration: none; }
+.sidenav a.active { background: #1f2430; color: #fff; }
+.sidebar-footer { margin-top: auto; display: flex; justify-content: space-between; font-size: 12px; }
+.main-content { flex: 1; padding: 24px; max-width: 900px; }
+.card { background: #161a22; border-radius: 10px; padding: 20px; margin-top: 16px; }
+.toolbar { display: flex; gap: 8px; }
+.btn { background: #3b82f6; color: #fff; border: none; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+.muted { color: #94a3b8; }
+input[type=text], input[type=password] { background: #0f1115; border: 1px solid #2a2f3a; color: #e5e7eb; border-radius: 6px; padding: 8px 10px; }
+.flash { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; }
+.flash-error { background: #3b1d1d; color: #fca5a5; }
+.flash-info { background: #1d2a3b; color: #93c5fd; }
+.login-wrap { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+.login-card { width: 320px; }
+.form-row { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
+.answer-prose { line-height: 1.6; }
